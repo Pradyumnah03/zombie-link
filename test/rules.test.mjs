@@ -53,7 +53,7 @@ ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit
   'when the countdown ends everyone drops in with the build they picked');
 const late = g.addPlayer('D', false);
 ok(late.state === 'spec' && g.phase === 'live', 'joining while others are playing means waiting for the next launch');
-const bot = g.addPlayer('🤖 Y', true); g.deploy(bot); park(bot, 2000, 2000);
+const bot = g.addPlayer('Y', true); g.deploy(bot); park(bot, 2000, 2000);
 for (const p of [a, b, c]) g.damageRaider(p, 999, null);
 run(6, () => park(bot, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');
@@ -77,4 +77,53 @@ const S = (await import('../shared/sim.js')).default;
   const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
   ok(S.assistTarget(A, 0, S.ASSIST, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+}
+
+// extraction: salvage from crates and wrecks; stand on an open pad to get out with it
+{
+  const g3 = G.createMatch(), A = g3.addPlayer('A', false), B = g3.addPlayer('B', false), C = g3.addPlayer('C', false);
+  for (const p of [A, B, C]) p.build = '';
+  g3.newMatch(); g3.walls = []; g3.items = []; Object.assign(g3.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const hold = () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); };
+  const step = (s, f = hold) => { for (let i = 0; i < 30 * s; i++) { f(); g3.update(); } };
+  g3.crates = [{ x: 0, y: 0, open: false, t: 0 }]; step(1.2);
+  ok(A.salvage >= 15, `searching a crate gives salvage (A carries ${A.salvage})`);
+  B.salvage = 50; g3.damageRaider(B, 999, C); g3.update();
+  ok(B.salvage === 0 && g3.items.some(i => i.k === 's' && i.v === 50), 'a downed drone drops the salvage it carried');
+  const s0 = C.salvage, drop = g3.items.find(i => i.k === 's'); step(0.2, () => { at(A, 0, 0); at(C, drop.x, drop.y); });
+  ok(C.salvage === s0 + 50, 'walking over salvage picks it up');
+  g3.pads.push({ x: 0, y: 0, open: true, at: 0 });
+  step(G.EXTRACT / 2); g3.damageRaider(A, 1, C); step(1);
+  ok(A.state === 'in' && A.ext < 2, 'a hit breaks off an extraction');
+  const carried = A.salvage; step(G.EXTRACT + 0.5);
+  ok(A.state === 'out' && A.banked === carried && g3.phase === 'over' && C.place === 1, `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage`);
+  ok(C.state === 'out' && C.banked === C.salvage && C.banked >= 100, 'the last drone standing extracts with a bonus');
+}
+
+// a seed replays a match: the same city, the same loot, the same bots' choices
+{
+  const play = () => { const m = G.createMatch({ seed: 7 }); m.syncBots(); m.newMatch(); for (let i = 0; i < 30 * 40; i++) m.update();
+    const r = JSON.stringify([m.walls.length, m.walls[3], m.items.map(i => i.v), Object.values(m.players).map(p => [p.x | 0, p.y | 0, p.hp | 0])]); m.dispose(); return r; };
+  ok(play() === play(), 'the same seed replays the same match');
+}
+
+// relics: found in the ruins, dropped by downed drones, banked on extraction; launching with a build is announced so the phone pays
+{
+  const g4 = G.createMatch({ seed: 3 }), A = g4.addPlayer('A', false), B = g4.addPlayer('B', false), C = g4.addPlayer('C', false);
+  A.build = 'scout';
+  g4.newMatch();
+  const launched = g4.events.find(e => e[0] === 'l' && e[1] === A.id);
+  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it in relics');
+  g4.walls = []; g4.crates = []; g4.items = []; Object.assign(g4.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
+  g4.items.push({ id: 9100, x: 0, y: 0, k: 'r', v: 'A PAPER CRANE' }); step(0.2, () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); });
+  ok(A.relics === 1 && !g4.items.length, 'walking over a relic picks it up');
+  g4.damageRaider(A, 999, B); g4.update();
+  ok(A.relics === 0 && g4.items.filter(i => i.k === 'r').length === 1, 'a downed drone drops its relics');
+  const r = g4.items.find(i => i.k === 'r'); step(0.2, () => { at(B, r.x, r.y); at(C, -600, 0); });
+  g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
+  step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
+  ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
 }

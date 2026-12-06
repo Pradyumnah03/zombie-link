@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "balance": "node tools/balance.js",
+    "playtest": "node tools/playtest.js"
   },
   "license": "ISC",
   "dependencies": {
@@ -15,7 +17,6 @@
     "@dimforge/rapier2d-compat": "^0.21.0",
     "colyseus": "^0.18.12",
     "esbuild": "^0.28.2",
-    "nipplejs": "^1.0.4",
     "phaser": "^4.2.1",
     "phaser4-rex-plugins": "^4.2.0",
     "recast-navigation": "^0.44.0",

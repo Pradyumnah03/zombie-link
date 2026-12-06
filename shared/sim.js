@@ -20,12 +20,19 @@ const GEAR = {
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
 };
-// starter builds: picked while waiting for a match; each adds one piece to the arm pistol, or swaps it
+// extraction: a pad's radius, and how long you stand on an open one to get out
+const PAD_R = 50, EXTRACT = 8;
+// relics: things from before the war, found in the ruins. Get them out and they pay for builds.
+const RELICS = ['A MUSIC BOX', "A CHILD'S DRAWING", 'A WEDDING RING', 'A PAPER CRANE', 'A FAMILY PHOTO', 'A POCKET RADIO', 'A SEED PACKET',
+  'A LIBRARY CARD', 'A SINGING SHELL', 'A GLASS FEATHER', 'A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'];
+// starter builds: picked while waiting for a match, paid for in relics each launch (bots don't pay).
+// Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
-  assault: { name: 'ASSAULT', kit: { weapon: 'rifle', armor: '', gadget: '' } },
-  brawler: { name: 'BRAWLER', kit: { weapon: 'scatter', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  mechanic: { name: 'MECHANIC', kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
+  assault: { name: 'ASSAULT', cost: 2, kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', cost: 2, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', cost: 1, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  mechanic: { name: 'MECHANIC', cost: 1, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
@@ -66,6 +73,14 @@ function moveDrone(phys, col, x, y, dx, dy, speed, dt, half) {
   col.setTranslation({ x, y });
   return { x, y };
 }
+// drones don't overlap: a drone (at me, collider col) overlapping another (at other) is nudged half the overlap
+// away from it, still sliding on walls. The server does this for both drones of every overlapping pair; the
+// phone does it for its own drone against everyone else, so pushing into a drone doesn't jitter.
+function pushApart(phys, col, me, other, dt, half) {
+  const d = Math.hypot(other.x - me.x, other.y - me.y);
+  if (d >= RAIDER_R * 2 || d <= 0) return { x: me.x, y: me.y };
+  return moveDrone(phys, col, me.x, me.y, (me.x - other.x) / d, (me.y - other.y) / d, (RAIDER_R * 2 - d) / 2 / dt, dt, half);
+}
 // can you see from a to b, or is a wall in the way?
 function lineBlocked(phys, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
@@ -100,4 +115,4 @@ function assistTarget(me, a, cone, range, others, blocked) {
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { BUILDS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };

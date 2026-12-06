@@ -22,9 +22,7 @@
   #join button { background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); color: #1a1205; text-transform: uppercase; letter-spacing: 1px; }
   #join button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
   #join input:focus-visible, #join button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 2px; }
-  .stickzone { position: fixed; top: 0; bottom: 0; width: 50%; z-index: 1; }   /* where a thumb drops a joystick (nipplejs) */
-  .stickzone.left { left: 0; } .stickzone.right { right: 0; }
-  #offer { z-index: 2; position: fixed; left: 12px; bottom: max(22px, env(safe-area-inset-bottom)); width: min(250px, 62vw); display: none;
+  #offer { z-index: 2; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(168px + env(safe-area-inset-bottom)); width: min(250px, 62vw);   /* centred, above the thumb sticks (bottom corners, 152px tall) */ display: none;
     background: #16110c; border: 3px solid #e8b830; box-shadow: 4px 4px 0 #000; padding: 10px 12px; box-sizing: border-box;
     font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #d8c8a8; text-align: left; }
   #offer .slot { color: #8a8070; font-size: 11px; letter-spacing: 1px; }
@@ -41,6 +39,11 @@
   #builds button b { display: block; font-size: 15px; letter-spacing: 1px; color: #e8b830; }
   #builds button.on { border-color: #e8b830; background: #2a1f10; }
   #builds button.on b { color: #fff3cf; }
+  #builds button.side { min-height: 40px; text-align: center; }
+  #builds button b i { float: right; font-style: normal; font-size: 11px; color: #bfe8ff; letter-spacing: 0; margin-top: 3px; }
+  #builds button.poor { opacity: 0.4; }
+  #builds button.scav { grid-column: 1 / -1; min-height: 44px; }
+  #builds button.side b { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -49,7 +52,7 @@
 <div id="builds"></div>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Deep underground, people remotely operate raider drones in the ruined city above. Launch with an arm pistol, salvage better parts, and stay ahead of the rust storm.<br>Left thumb moves. Right thumb aims and shoots.<br>Last drone standing claims the salvage.</p>
+  <p class="lead">The war between people and the Visitors ended with no winner. People hide in shelters underground; the Visitors' fleet drifts broken in orbit. Neither can live on the surface now, so both send drones into the ruins to strip what's left, every operator for their own.<br>Left thumb moves. Right thumb aims and shoots.<br>Get your salvage out, or be the last drone standing.</p>
   <p class="stash" id="stash"></p>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
   <button id="go">Launch drone</button>

@@ -1,33 +1,57 @@
 // Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// The lore: people live underground and remotely operate raider drones in the ruined city above. Every drone drops
-// in with an arm pistol; loot salvage crates for better parts, shoot down the other drones (some
-// operated from below, some running on their own) and stay inside the rust storm, which scrambles the
-// signal. The last drone standing claims the salvage. In the code a drone is still called a raider.
+// The lore: a war between people and the Visitors (aliens) ended with no winner. People live in shelters
+// underground, the Visitors' fleet drifts broken in orbit, and neither can survive on the surface, so both
+// send drones into the ruined city to strip it for salvage, every operator for their own. Loot crates
+// for better parts and salvage, shoot down the other drones (some operated, some running on their own),
+// stay inside the rust storm (what's left of the war's last weapon, it scrambles the signal), and get
+// out on an extraction pad. In the code a drone is still called a raider.
 // Libraries: Rapier does collision (shared/sim.js, also run on the phone for prediction), Recast
 // builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
 const S = require('./shared/sim');
 const TICK = 1000 / 30, DT = TICK / 1000;
-const BETWEEN = 6;           // seconds of results after a match
-const LOBBY = 12;            // then this many seconds of matchmaking (pick a build) before everyone drops in together
-const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
+// every tunable number lives here. For playtests, override any of them without editing code:
+//   TUNE='{"LOBBY":3,"PADS":[[5,10]],"PEOPLE":true}' node server.js
+// PEOPLE makes bots treat each other the way they treat a person (slower to react, less accurate,
+// and calm toward them), so a bot-only run approximates a room of people.
+const T = {
+  BETWEEN: 6,           // seconds of results after a match
+  LOBBY: 12,            // then this many seconds of matchmaking (pick a build) before everyone drops in together
+  DONE_GRACE: 4,        // once every human is out of the match, it ends this many seconds later
+  BOT_LEAD: 0.5, BOT_ACQUIRE: 0.4, BOT_SPREAD: 0.06,   // bots aim like a decent human, not a machine
+  // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
+  // and back off once hurt. After that they hunt.
+  BOT_CALM: [140, 190], CALM: { sight: 140, reach: 120, flee: 70 }, HUNT: { sight: 300, flee: 45 },
+  // against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
+  // while calm they only notice a person who comes close or shoots them
+  VS_HUMAN: { acquire: 0.75, spread: 0.1, calmSight: 90 },
+  // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
+  STAGES: [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
+    [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
+  ],
+  // extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
+  // EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
+  // The last drone standing extracts too, with a bonus.
+  PADS: [[95, 110], [130, 145], [165, 180]],   // [announced at, opens at] seconds into the match
+  LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
+  CRATE_RELIC: 0.22, BOT_RELIC: 0.3,   // the chance a crate holds a relic, and that a bot drops in carrying one
+  BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
+  PEOPLE: false,
+};
+const tune = JSON.parse(process.env.TUNE || '{}');
+for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
+Object.assign(T, tune);
+const { BETWEEN, LOBBY, DONE_GRACE, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
+  LAST_BONUS, CRATE_SALVAGE, CRATE_RELIC, BOT_RELIC, BOT_GREED, PEOPLE } = T;
+const { EXTRACT, PAD_R } = S;
+const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
-const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS } = S, SEARCH_TIME = 1;
-const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
-// for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
-// and back off once hurt. After that they hunt.
-const BOT_CALM = [140, 190], CALM = { sight: 140, reach: 120, flee: 70 }, HUNT = { sight: 300, flee: 45 };
-// against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
-// while calm they only notice a person who comes close or shoots them
-const VS_HUMAN = { acquire: 0.75, spread: 0.1, calmSight: 90 };
-// the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
-const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
-  [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
-];
+const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS } = S, SEARCH_TIME = 1;
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
+const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
@@ -35,7 +59,7 @@ const sizeFor = n => Math.min(3300, 1500 + 200 * Math.max(RAIDERS, n));
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#3ddbd9', '#ff9f1c', '#ff6fb5', '#8ce36a', '#e8e0c8'];
 
 // ---------- loading the WebAssembly libraries ----------
-let Recast = null, BT = null;
+let Recast = null, BT = null, Gashapon = null;
 async function init() {
   if (BT) return;
   await S.initPhysics();
@@ -44,19 +68,29 @@ async function init() {
   Recast = { NavMeshQuery: rn.NavMeshQuery, ...(await import('@recast-navigation/generators')) };
   globalThis.window ??= globalThis;   // the behavior tree's id helper looks for window.crypto
   BT = await import('phaser4-rex-plugins/plugins/logic/behaviortree/index.js');
+  // rex's gashapon draws crate loot from a shuffled bag. It imports Phaser for one helper, and Phaser can't
+  // load on a server, so bundle it with a stand-in for that helper (shared/phaser-shim.js)
+  const out = require('esbuild').buildSync({ entryPoints: [require.resolve('phaser4-rex-plugins/plugins/gashapon.js')], bundle: true, write: false,
+    format: 'cjs', platform: 'node', alias: { phaser: require.resolve('./shared/phaser-shim.js') }, logLevel: 'silent' });
+  const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+  Gashapon = mod.exports.default;
 }
+// a small seeded random number generator (mulberry32): every random choice in a match comes from it,
+// so the same seed replays the same match (the balance tool, and "a bot got stuck" reports)
+const seeded = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-function createMatch({ onWalls = () => {} } = {}) {
+function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 0 } = {}) {
+  let random = seeded(seed), matchSeed = seed, lootBag = null;
   let nextItem = 1;
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
-  let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null;
+  let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null, pads = [];
   let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
-  const rand = (a, b) => a + Math.random() * (b - a);
+  const rand = (a, b) => a + random() * (b - a);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const pick = a => a[Math.floor(random() * a.length)];
   const lerp = (a, b, t) => a + (b - a) * t;
   const say = text => feed.push({ text, t: time, match: matchNo });
 
@@ -65,10 +99,10 @@ function createMatch({ onWalls = () => {} } = {}) {
     const out = [], lim = half - 60, n = Math.round((half * half) / 26000);
     const fits = (x, y, w, h, gap) => !out.some(o => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + o.h + gap && y + h + gap > o.y);
     for (let tries = 0; out.length < n && tries < 6000; tries++) {
-      const r = Math.random(); let w, h, k;
+      const r = random(); let w, h, k;
       if (r < 0.45) { k = 'b'; w = Math.round(rand(110, 240)); h = Math.round(rand(90, 200)); }
-      else if (r < 0.72) { k = 'w'; const L = Math.round(rand(140, 320)); [w, h] = Math.random() < 0.5 ? [L, 26] : [26, L]; }
-      else { k = 'c'; [w, h] = Math.random() < 0.6 ? [54, 30] : [30, 54]; }
+      else if (r < 0.72) { k = 'w'; const L = Math.round(rand(140, 320)); [w, h] = random() < 0.5 ? [L, 26] : [26, L]; }
+      else { k = 'c'; [w, h] = random() < 0.6 ? [54, 30] : [30, 54]; }
       const x = Math.round(rand(-lim, lim - w)), y = Math.round(rand(-lim, lim - h));
       if (!fits(x, y, w, h, k === 'c' ? 60 : 90)) continue;
       out.push({ x, y, w, h, k });
@@ -94,7 +128,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       idx.push(b + 4, b + 6, b + 5, b + 4, b + 7, b + 6, b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5,
         b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7);
     }
-    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
+    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2 /* cells: 12 units, just over a drone's radius (10) */, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
       maxEdgeLen: 200, maxSimplificationError: 1.3, minRegionArea: 4, mergeRegionArea: 20, maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1 });
     if (!r.success) throw new Error('navmesh: ' + r.error);
     navMesh = r.navMesh; nav = new Recast.NavMeshQuery(navMesh);
@@ -111,18 +145,24 @@ function createMatch({ onWalls = () => {} } = {}) {
       const s = 20 + i * 8, px = clamp(x + rand(-s, s), -half + pad, half - pad), py = clamp(y + rand(-s, s), -half + pad, half - pad);
       if (!inWall(px, py, pad)) return { x: px, y: py };
     }
-    return { x: 0, y: 0 };
+    // still nothing (a crowded corner of the city): the nearest clear point on a grid over the whole map
+    let best = null, bd = Infinity;
+    for (let gx = -half + pad; gx <= half - pad; gx += 24) for (let gy = -half + pad; gy <= half - pad; gy += 24) {
+      const d = Math.hypot(gx - x, gy - y);
+      if (d < bd && !inWall(gx, gy, pad)) { bd = d; best = { x: gx, y: gy }; }
+    }
+    return best || { x: 0, y: 0 };
   }
 
 
   // ---------- raiders ----------
-  const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash'];
+  const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash', 'Ixil', 'Oro', 'Thessa', 'Quill', 'Ume'];
   const humans = () => Object.values(players).filter(p => !p.bot);
   const raiders = () => Object.values(players).filter(p => p.state === 'in');
   function addPlayer(name, bot) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(Object.keys(BUILDS)) : 'assault', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     // everyone waits for the next launch; a match only bots are left in isn't worth waiting for
@@ -134,7 +174,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     const bots = Object.values(players).filter(p => p.bot), want = Math.max(0, RAIDERS - humans().length);
     for (let i = bots.length; i < want; i++) {
       const taken = new Set(Object.values(players).map(p => p.name));
-      addPlayer('🤖 ' + (BOT_NAMES.find(n => !taken.has('🤖 ' + n)) || 'Bot'), true);
+      addPlayer(BOT_NAMES.find(n => !taken.has(n)) || 'Bot', true);
     }
     for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
   }
@@ -147,16 +187,17 @@ function createMatch({ onWalls = () => {} } = {}) {
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
-    if (p.bot) p.calm = rand(...BOT_CALM);
+    if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); }
+    if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
-    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
     if (p.state !== 'in') return;
     const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
-    p.hurtT = time;
+    p.hurtT = time; p.ext = 0;   // a hit breaks off an extraction
     if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
@@ -166,6 +207,9 @@ function createMatch({ onWalls = () => {} } = {}) {
     p.place = raiders().length;   // 1 + how many are still standing after you
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
+    if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
+    for (let i = 0; i < p.relics; i++) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', pick(RELICS));   // and its relics
+    p.salvage = p.relics = 0;
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
     say(`${by} DOWNED ${p.name}`);
     if (src) src.kills++;
@@ -176,7 +220,7 @@ function createMatch({ onWalls = () => {} } = {}) {
   // ---------- the storm ----------
   function startStage(i) {
     const half = size / 2, [, , frac] = STAGES[i], from = { x: zone.x, y: zone.y, r: zone.r }, nr = frac * half;
-    const room = Math.max(0, from.r - nr) * 0.9, a = rand(0, Math.PI * 2), d = Math.sqrt(Math.random()) * room;   // the next circle sits inside this one
+    const room = Math.max(0, from.r - nr) * 0.9, a = rand(0, Math.PI * 2), d = Math.sqrt(random()) * room;   // the next circle sits inside this one
     const to = { x: clamp(from.x + Math.cos(a) * d, -half + nr, half - nr), y: clamp(from.y + Math.sin(a) * d, -half + nr, half - nr), r: nr };
     Object.assign(zone, { stage: i, t0: time, from, to });
   }
@@ -193,6 +237,9 @@ function createMatch({ onWalls = () => {} } = {}) {
   // ---------- a new match: fresh ruins and crates, everyone drops in ----------
   function newMatch() {
     matchNo++;
+    matchSeed = (seed + Math.imul(matchNo - 1, 0x9e3779b9)) >>> 0; random = seeded(matchSeed);   // each match has its own seed (the first uses the room's seed as is, so SEED=<a logged seed> replays that match)
+    // crate gear comes from a shuffled bag (rex gashapon): every piece turns up before any repeats
+    lootBag = new Gashapon({ mode: 'shuffle', reload: true, items: Object.fromEntries(LOOT.map(k => [k, 2])), rnd: { frac: () => random() } });
     size = sizeFor(Object.keys(players).length);
     const half = size / 2;
     walls = makeWalls(half); buildWorld();
@@ -205,7 +252,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       if (inWall(c.x, c.y, 14) || Math.abs(c.x) > half - 30 || Math.abs(c.y) > half - 30 || crates.some(o => dist(o, c) < 100)) continue;
       crates.push({ x: c.x, y: c.y, open: false, t: 0, claim: 0, claimT: 0 });
     }
-    bullets = []; items = []; time = 0; phase = 'live'; overT = 0; doneT = null;
+    bullets = []; items = []; pads = []; time = 0; phase = 'live'; overT = 0; doneT = null;
     zone = { x: 0, y: 0, r: half * 1.45 }; startStage(0); updateZone();
     onWalls(walls);
     for (const p of Object.values(players)) deploy(p);
@@ -213,11 +260,32 @@ function createMatch({ onWalls = () => {} } = {}) {
   // matchmaking: nobody's in the field; everyone drops in when the countdown ends
   function startLobby() {
     phase = 'lobby'; lobbyT = 0; doneT = null;
-    for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(Object.keys(BUILDS)); }
+    for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(PAID); }
   }
+  // a drone leaves the city with what it carries
+  function extract(p, bonus = 0) {
+    p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics;
+    if (!p.place) p.place = raiders().length;
+    events.push(['e', p.id, p.banked, p.relics]);
+    say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
+    Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false });
+    dropDrone(p);
+  }
+  // the pads for this point in the match: announce, then open, each inside the circle that will be safe
+  function updatePads() {
+    PADS.forEach(([at, open], i) => {
+      if (!pads[i] && time >= at) {
+        const a = rand(0, Math.PI * 2), r = Math.sqrt(random()) * zone.to.r * 0.6;
+        pads[i] = { ...freeSpot(zone.to.x + Math.cos(a) * r, zone.to.y + Math.sin(a) * r, PAD_R, size / 2), open: false, at: open };
+        say(`EXTRACTION PAD OPENS IN ${open - at}`);
+      }
+      if (pads[i] && !pads[i].open && time >= open) { pads[i].open = true; say('EXTRACTION PAD OPEN'); }
+    });
+  }
+  const padAt = p => pads.find(d => d.open && dist(p, d) < PAD_R);
   function endMatch(winner) {
     phase = 'over'; overT = 0;
-    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST DRONE STANDING`); }
+    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST DRONE STANDING`); extract(winner, LAST_BONUS); }
     for (const p of raiders()) if (!p.place) p.place = 1;
   }
 
@@ -257,7 +325,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     const tree = new BehaviorTree();
     tree.setRoot(new Sequence({ children: [
       new Do('look', look),
-      new Selector({ children: [new Do('storm', stormRun), new Do('flee', flee), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
+      new Selector({ children: [new Do('storm', stormRun), new Do('flee', flee), new Do('extract', goExtract), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
     ] }));
     return tree;
   }
@@ -268,8 +336,8 @@ function createMatch({ onWalls = () => {} } = {}) {
     const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
     const sight = time < b.calm ? CALM.sight : HUNT.sight;
     b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
-    for (const o of raiders()) if (o !== b && dist(b, o) < (o.bot || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
-    if (Math.random() < 0.15) b.strafe = -b.strafe;
+    for (const o of raiders()) if (o !== b && dist(b, o) < (asBot(o) || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
+    if (random() < 0.15) b.strafe = -b.strafe;
     return true;
   }
   function stormRun(b) {   // head for the next safe circle when it's about to close, or when it's already on us
@@ -290,6 +358,15 @@ function createMatch({ onWalls = () => {} } = {}) {
     if (!losing && !early) return false;
     const d = dist(b, f) || 1;
     navTo(b, { x: clamp(b.x - (f.x - b.x) / d * 200, -H, H), y: clamp(b.y - (f.y - b.y) / d * 200, -H, H) }); return true;
+  }
+  function goExtract(b) {   // carrying enough (or it's late, or we're hurt and have something): get to a pad
+    const near = pads.filter(d => d.open || d.at - time < 8).sort((x, y) => dist(b, x) - dist(b, y))[0];
+    if (!near) return false;
+    const want = b.salvage >= b.greed || zone.stage >= 3 || (b.salvage > 0 && b.hp + b.ar < 50);
+    const busy = b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150 && b.ext < 1;   // a fight right here comes first
+    if (!want || busy) return false;
+    if (dist(b, near) > PAD_R * 0.5) navTo(b, near); else { b.dx = b.dy = 0; b.path = null; }
+    return true;
   }
   function fight(b) {
     const f = b.foe;
@@ -315,7 +392,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       let best = null, bs = 1100;
       for (const it of items) {
         if (!ok(it) || (it.k === 'g' && !better(b, it.v)) || (it.k === 'm' && b.hp > 85)) continue;
-        const s = dist(b, it) - (it.k === 'g' ? 220 : it.k === 'm' && b.hp < 50 ? 300 : 40);
+        const s = dist(b, it) - (it.k === 'g' ? 220 : it.k === 's' || it.k === 'r' ? 260 : it.k === 'm' && b.hp < 50 ? 300 : 40);
         if (s < bs) { bs = s; best = it; }
       }
       for (const c of crates) {
@@ -337,7 +414,7 @@ function createMatch({ onWalls = () => {} } = {}) {
 
   // ---------- shooting: players aim and pull the trigger; bots pick a target and aim for it ----------
   function fire(p, W, a) {
-    const spread = W.spread + (p.bot ? (p.tgt && !p.tgt.bot ? VS_HUMAN.spread : BOT_SPREAD) : 0);
+    const spread = W.spread + (p.bot ? (p.tgt && !asBot(p.tgt) ? VS_HUMAN.spread : BOT_SPREAD) : 0);
     for (let i = 0; i < (W.pellets || 1); i++) {
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
@@ -364,7 +441,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
     const reach = time < p.calm && time - p.hurtT > 3 ? CALM.reach : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
-    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < (t.bot || time >= p.calm || t === p.foe ? reach : VS_HUMAN.calmSight);
+    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < (asBot(t) || time >= p.calm || t === p.foe ? reach : VS_HUMAN.calmSight);
     if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
       let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
       const cands = raiders().filter(ok).sort((a, b) => dist(p, a) - dist(p, b));
@@ -376,7 +453,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     p.acq += DT;
     const t = p.tgt, lead = BOT_LEAD * dist(p, t) / W.speed;   // half-lead moving targets: dodging works on bots
     p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
-    if (p.acq >= (t.bot ? BOT_ACQUIRE : VS_HUMAN.acquire) && p.cool <= 0) fire(p, W, p.aim);
+    if (p.acq >= (asBot(t) ? BOT_ACQUIRE : VS_HUMAN.acquire) && p.cool <= 0) fire(p, W, p.aim);
   }
   function equip(p, it) {
     const g = GEAR[it.v], old = p.kit[g.slot];
@@ -408,12 +485,8 @@ function createMatch({ onWalls = () => {} } = {}) {
       if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
     }
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
-      const a = rs[i], b = rs[j], d = dist(a, b);
-      if (d < RAIDER_R * 2 && d > 0) {
-        const o = (RAIDER_R * 2 - d) / 2 / DT, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
-        Object.assign(a, S.moveDrone(phys, a.col, a.x, a.y, -ux, -uy, o, DT, half));
-        Object.assign(b, S.moveDrone(phys, b.col, b.x, b.y, ux, uy, o, DT, half));
-      }
+      const a = rs[i], b = rs[j], a0 = { x: a.x, y: a.y };
+      if (dist(a, b) < RAIDER_R * 2) { Object.assign(a, S.pushApart(phys, a.col, a, b, DT, half)); Object.assign(b, S.pushApart(phys, b.col, b, a0, DT, half)); }
     }
     S.syncQueries(phys);   // shots and sight see where everyone now is
     for (const p of rs) (p.bot ? botFire : playerFire)(p);
@@ -449,10 +522,12 @@ function createMatch({ onWalls = () => {} } = {}) {
       c.t = by ? c.t + DT : Math.max(0, c.t - DT);
       if (by && c.t >= SEARCH_TIME) {
         c.open = true;
+        const sv = Math.round(rand(...CRATE_SALVAGE)); by.salvage += sv; events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
-        drop('g', pick(LOOT));
-        if (Math.random() < 0.35) drop('g', pick(LOOT));
-        if (Math.random() < 0.4) drop('m', 50);
+        drop('g', lootBag.next());
+        if (random() < CRATE_RELIC) drop('r', pick(RELICS));
+        if (random() < 0.35) drop('g', lootBag.next());
+        if (random() < 0.4) drop('m', 50);
       }
     }
     // walk over med kits to heal. Gear is a choice: players get an offer to equip it,
@@ -461,12 +536,20 @@ function createMatch({ onWalls = () => {} } = {}) {
     for (const it of [...items]) {
       for (const p of rs) {
         if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? 30 : 22)) continue;
-        if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
+        if (it.k === 'r') { p.relics++; events.push(['p', p.id, `RELIC: ${it.v}`, '#bfe8ff']); items.splice(items.indexOf(it), 1); }
+        else if (it.k === 's') { p.salvage += it.v; events.push(['p', p.id, `+${it.v} SALVAGE`, '#e8b830']); items.splice(items.indexOf(it), 1); }
+        else if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
         else if (it.k === 'g' && it.v !== p.kit[GEAR[it.v].slot]) {
           if (!p.bot) { if (it !== p.ignore) p.offer = p.offer || it; }
           else if (better(p, it.v)) equip(p, it);
         }
       }
+    }
+
+    // extraction: standing on an open pad
+    if (phase === 'live') {
+      updatePads();
+      for (const p of rs) if (p.state === 'in') { p.ext = padAt(p) ? p.ext + DT : 0; if (p.ext >= EXTRACT) extract(p); }
     }
 
     // the end: one raider left standing, or every human is out (no point making them wait)
@@ -499,7 +582,8 @@ function createMatch({ onWalls = () => {} } = {}) {
       if (it && p.state === 'in' && dist(p, it) < 40) equip(p, it);
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
-    if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
+    if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
+    if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
   function dispose() { if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
@@ -512,11 +596,11 @@ function createMatch({ onWalls = () => {} } = {}) {
 
   return {
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
-    get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
-    get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
+    get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
+    get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
   };
 }
 
-module.exports = { init, createMatch, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
