@@ -88,10 +88,10 @@ function buildSolid() {
   for (let c = 0; c < GN * GN; c++) { const p = cellCenter(c); if (inWall(p.x, p.y, 16)) solid[c] = 1; }
 }
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function buildFlow(alive) {
+function buildFlow(sources, flow) {
   flow.fill(-1);
   let head = 0, tail = 0;
-  for (const p of alive) { const c = cellOf(p.x, p.y); if (c >= 0 && flow[c] < 0) { flow[c] = 0; queue[tail++] = c; } }
+  for (const p of sources) { const c = cellOf(p.x, p.y); if (c >= 0 && flow[c] < 0) { flow[c] = 0; queue[tail++] = c; } }
   while (head < tail) {
     const c = queue[head++], i = c % GN, j = (c / GN) | 0;
     for (const [di, dj] of DIRS) {
@@ -104,22 +104,75 @@ function buildFlow(alive) {
     }
   }
 }
-// where a zombie should head next
-function zombieGoal(z, target) {
-  // re-check line of sight every 5 ticks per zombie (staggered) to save CPU
-  if (z.seen === undefined || (tick + z.id) % 5 === 0) z.seen = dist(z, target) < 400 && !blocked(z, target);
-  if (z.seen) return target;
-  const c = cellOf(z.x, z.y);
+// next waypoint downhill on a flow field (or the target itself if there's nothing better)
+function downhill(p, target, field) {
+  const c = cellOf(p.x, p.y);
   if (c < 0) return target;
-  let best = -1, bestV = flow[c] >= 0 ? flow[c] : Infinity;
+  let best = -1, bestV = field[c] >= 0 ? field[c] : Infinity;
   const i = c % GN, j = (c / GN) | 0;
   for (const [di, dj] of DIRS) {
     const ni = i + di, nj = j + dj;
     if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
     const n = nj * GN + ni;
-    if (flow[n] >= 0 && flow[n] < bestV) { bestV = flow[n]; best = n; }
+    if (field[n] >= 0 && field[n] < bestV) { bestV = field[n]; best = n; }
   }
   return best >= 0 ? cellCenter(best) : target;
+}
+// where a zombie should head next
+function zombieGoal(z, target) {
+  // re-check line of sight every 5 ticks per zombie (staggered) to save CPU
+  if (z.seen === undefined || (tick + z.id) % 5 === 0) z.seen = dist(z, target) < 400 && !blocked(z, target);
+  return z.seen ? target : downhill(z, target, flow);
+}
+
+// ---------- friendly bots ----------
+// Three AI teammates keep a lone player company, and leave as soon as a second real player joins
+// (and come back if that player is alone again). They keep a triangle
+// formation around the nearest real player (so everyone stays linked), revive the fallen,
+// grab medkits when hurt, and sidestep zombies that get too close.
+const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
+const botFlow = new Int32Array(GN * GN);   // walking distance to the nearest living real player
+const humans = () => Object.values(players).filter(p => !p.bot);
+function addPlayer(name, bot) {
+  const used = new Set(Object.values(players).map(p => p.color));
+  const color = COLORS.find(c => !used.has(c)) || COLORS[nextId % COLORS.length];
+  const p = { id: nextId++, name, color, dx: 0, dy: 0, score: 0, bot };
+  spawnPlayer(p);
+  players[p.id] = p;
+  return p;
+}
+function syncBots() {
+  const bots = Object.values(players).filter(p => p.bot);
+  if (humans().length === 1) { if (!bots.length) BOT_NAMES.forEach(n => addPlayer(n, true)); }
+  else for (const b of bots) delete players[b.id];
+}
+function botThink(b, slot, all) {
+  const nearest = list => list.reduce((best, q) => (!best || dist(b, q) < dist(b, best) ? q : best), null);
+  let goal = null, field = null, stopAt = 25;
+  const fallen = nearest(all.filter(p => p.dead));
+  if (fallen && dist(b, fallen) < 700) { goal = fallen; stopAt = 8; }
+  else if (b.hp < 60) { const k = nearest(medkits); if (k && dist(b, k) < 450) { goal = k; stopAt = 0; } }
+  if (!goal) {
+    const h = nearest(all.filter(p => !p.bot && !p.dead));
+    if (h) {
+      const a = (slot / BOT_NAMES.length) * Math.PI * 2 - Math.PI / 2;
+      goal = { x: h.x + Math.cos(a) * 90, y: h.y + Math.sin(a) * 90 };
+      field = botFlow;
+    }
+  }
+  let dx = 0, dy = 0;
+  if (goal && dist(b, goal) > stopAt) {
+    const wp = blocked(b, goal) && field ? downhill(b, goal, field) : goal;
+    const d = dist(b, wp) || 1;
+    dx = (wp.x - b.x) / d; dy = (wp.y - b.y) / d;
+  }
+  for (const z of zombies) {               // back away from zombies that get close
+    const d = dist(b, z);
+    if (d < 110 && d > 0) { const k = ((110 - d) / 110) * 1.8; dx += ((b.x - z.x) / d) * k; dy += ((b.y - z.y) / d) * k; }
+  }
+  const l = Math.hypot(dx, dy);
+  if (l > 1) { dx /= l; dy /= l; }
+  b.dx = dx; b.dy = dy;
 }
 function broadcast(msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
@@ -145,11 +198,10 @@ function reset() {
 }
 
 wss.on('connection', ws => {
-  const used = new Set(Object.values(players).map(p => p.color));
-  const color = COLORS.find(c => !used.has(c)) || COLORS[nextId % COLORS.length];
-  const p = { id: nextId++, name: 'Player', color, dx: 0, dy: 0, score: 0 };
-  spawnPlayer(p);
-  players[p.id] = p;
+  const first = humans().length === 0;
+  const p = addPlayer('Player', false);
+  syncBots();
+  if (first) reset();
   ws.send(JSON.stringify({ type: 'you', id: p.id }));
   ws.send(JSON.stringify({ type: 'walls', walls }));
   ws.on('message', m => {
@@ -161,10 +213,10 @@ wss.on('connection', ws => {
         if (l > 1) { dx /= l; dy /= l; }
         p.dx = dx; p.dy = dy;
       }
-      if (d.type === 'name') p.name = String(d.name).slice(0, 12) || 'Player';
+      if (d.type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Player';
     } catch {}
   });
-  ws.on('close', () => delete players[p.id]);
+  ws.on('close', () => { delete players[p.id]; syncBots(); });
 });
 
 function links(alive) {
@@ -197,6 +249,9 @@ function update() {
     const x = t.x + Math.cos(a) * 600, y = t.y + Math.sin(a) * 600;
     if (!inWall(x, y, 30)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
   }
+
+  if (tick % 10 === 0) buildFlow(alive.filter(p => !p.bot), botFlow);
+  all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, BOT_NAMES.indexOf(b.name), all));
 
   const linked = links(alive);
   const linkedSet = new Set(linked.flat());
@@ -254,7 +309,7 @@ function update() {
     return false;
   });
 
-  if (tick++ % 10 === 0) buildFlow(alive);
+  if (tick++ % 10 === 0) buildFlow(alive, flow);
   for (const z of zombies) {
     // chase nearest living player, walking around walls
     let t = null, td = Infinity;
