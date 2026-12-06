@@ -267,6 +267,18 @@ function draw() {
   const lowFlick = (fuel, seed) => (fuel < 0.25 ? 1 - 0.12 * Math.max(0, Math.sin(now / 70 + seed)) : 1);
   const step = Math.floor(now / 160) % 2;
   const lampsArr = st.lamps || [];
+  // per lamp: 0 safe, 1 a monster is closing in, 2 a monster is smothering it
+  const threat = lampsArr.map(([x, y, lit, , fuel]) => {
+    if (!lit) return 0;
+    let t = 0;
+    for (const [zx, zy, zr] of st.zombies) {
+      const d = Math.hypot(zx - x, zy - y);
+      if (d < 22 + zr) return 2;
+      if (d < lampR(lit, fuel) + 90) t = 1;
+    }
+    return t;
+  });
+  const alarm = Math.floor(now / 250) % 2 === 0;
 
   lx.setTransform(1, 0, 0, 1, ox, oy);
   // cobbles inside the town walls
@@ -315,12 +327,12 @@ function draw() {
 
   // y-sorted sprites: lamps, herbs, spectres, wraiths, lamplighters
   const things = [];
-  for (const [x, y, lit, prog, fuel] of lampsArr) things.push({ y, d: () => {
+  lampsArr.forEach(([x, y, lit, prog, fuel], li) => things.push({ y, d: () => {
     const X = P(x), Y = P(y);
     if (lit) dotRing(lx, X, Y, lampR(lit, fuel) / U, 'rgba(255,200,110,0.35)', 5, now / 4000);
     lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 2, 7, 2);
     // a monster at the lamp is smothering it: the flame gutters and black smoke curls up
-    const smothered = lit && st.zombies.some(([zx, zy, zr]) => Math.hypot(zx - x, zy - y) < 22 + zr);
+    const smothered = threat[li] === 2;
     blit(lx, lampSpr(!lit ? 'off' : (smothered || fuel < 0.25) && Math.sin(now / (smothered ? 40 : 60) + x) > 0.3 ? 'dim' : 'lit'), X, Y + 3);
     if (smothered) for (let k = 0; k < 4; k++) {
       const e = (now / 700 + k * 0.25) % 1;
@@ -332,7 +344,8 @@ function draw() {
       lx.fillStyle = !lit ? '#fff1c4' : fuel < 0.25 ? '#ff5a36' : '#ffb84d';
       lx.fillRect(X - 5, Y + 5, Math.max(1, Math.round(11 * (lit ? fuel : prog))), 1);
     }
-  } });
+    if (smothered && alarm) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 2, Y - 22, 5, 8); lx.fillStyle = '#ff4a3a'; lx.fillRect(X - 1, Y - 21, 3, 4); lx.fillRect(X - 1, Y - 16, 3, 1); }
+  } }));
   for (const [x, y] of st.medkits || []) things.push({ y, d: () => {
     const X = P(x), Y = P(y);
     lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 1, 7, 1);
@@ -399,17 +412,32 @@ function draw() {
     lx.globalAlpha = 1 - k; text(lx, '+' + f.n, P(p.x), P(p.y) - 30 - Math.round(k * 10), 1, '#8fe07a', 'center'); lx.globalAlpha = 1;
   }
 
-  // edge markers: unlit lamps (gold crosses) and teammates (their colour)
+  // edge markers: unlit lamps (gold crosses), lamps under attack, and teammates (their colour)
   lx.setTransform(1, 0, 0, 1, 0, 0);
   const edge = (wx, wy, drawFn) => {
     const dx = (wx - self.x) / U, dy = (wy - self.y) / U;
     if (Math.abs(dx) < LW / 2 - 6 && Math.abs(dy) < LH / 2 - 6) return;
     const a = Math.atan2(dy, dx), s = Math.min((LW / 2 - 8) / Math.abs(Math.cos(a)), (LH / 2 - 8) / Math.abs(Math.sin(a)));
-    drawFn(Math.round(LW / 2 + Math.cos(a) * s), Math.max(24, Math.round(LH / 2 + Math.sin(a) * s)));   // keep clear of the HUD
+    drawFn(Math.round(LW / 2 + Math.cos(a) * s), Math.max(28, Math.round(LH / 2 + Math.sin(a) * s)));   // keep clear of the HUD
   };
   for (const [x, y, lit] of lampsArr) if (!lit) edge(x, y, (X, Y) => {
     lx.fillStyle = '#2a1405'; lx.fillRect(X - 1, Y - 3, 3, 7); lx.fillRect(X - 3, Y - 1, 7, 3);
     lx.fillStyle = '#ffb84d'; lx.fillRect(X, Y - 2, 1, 5); lx.fillRect(X - 2, Y, 5, 1); lx.fillRect(X - 1, Y - 1, 3, 3);
+  });
+  // lamps under attack: amber when a monster is closing in, flashing red while it's being
+  // smothered, with the lamp's oil underneath so you can see how long it has left
+  lampsArr.forEach(([x, y, lit, , fuel], li) => {
+    if (!threat[li]) return;
+    edge(x, y, (X, Y) => {
+      const red = threat[li] === 2, frame = red ? (alarm ? '#ff4a3a' : '#7a1410') : '#ffb84d';
+      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y - 7, 13, 15);
+      lx.fillStyle = frame; lx.fillRect(X - 5, Y - 6, 11, 13);
+      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 4, Y - 5, 9, 11);
+      lx.fillStyle = red && !alarm ? '#b8742e' : '#fff4c8'; lx.fillRect(X - 1, Y - 4, 3, 3);   // the lamp's flame
+      lx.fillStyle = '#4b4552'; lx.fillRect(X, Y - 1, 1, 3);                                      // its post
+      lx.fillStyle = '#3a0c10'; lx.fillRect(X - 3, Y + 3, 7, 2);
+      lx.fillStyle = fuel < 0.25 ? '#ff5a36' : '#ffb84d'; lx.fillRect(X - 3, Y + 3, Math.max(1, Math.round(7 * fuel)), 2);
+    });
   });
   for (const p of st.players) if (p.id !== me) edge(p.x, p.y, (X, Y) => {
     lx.fillStyle = '#0b0a10'; lx.fillRect(X - 3, Y - 3, 7, 7); lx.fillStyle = p.color; lx.fillRect(X - 2, Y - 2, 5, 5);
@@ -428,6 +456,8 @@ function draw() {
   ctx.drawImage(lampSpr('lit'), 12, 10, 14, 28);
   text(ctx, `${lit}/${lampsArr.length}`, 32, 14, 3, '#ffd27a');
   text(ctx, `NIGHT ${st.nights + (st.dawn ? 0 : 1)}`, 32, 36, 2, '#a8b4d8');
+  const smotherN = threat.filter(t => t === 2).length;
+  if (smotherN && !st.dawn) text(ctx, smotherN === 1 ? 'A LAMP IS BEING SMOTHERED!' : `${smotherN} LAMPS BEING SMOTHERED!`, 12, 56, 2, alarm ? '#ff4a3a' : '#c0302a');
   [...st.players].sort((a, b) => b.score - a.score).slice(0, 5)
     .forEach((p, i) => text(ctx, `${clean(p.name)} ${p.score}`, w - 10, 12 + i * 16, 2, p.color, 'right'));
   if (st.dawn) {
