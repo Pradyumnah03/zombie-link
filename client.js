@@ -60,7 +60,7 @@ const mix = (h1, h2, t) => { const a = hex(h1), b = hex(h2), f = s => Math.round
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
 // a raider drone (11x14): a humanoid frame in pale plating, a faceless helmet with a visor slit that
-// glows in the operator's colour (red on drones running on their own), shoulder plates and a chest core.
+// glows in the operator's colour (bots too: nothing marks a rig as a bot), shoulder plates and a chest core.
 // Drawn three-quarter, facing right (flipped for left); seen from behind (no visor, no core) when walking up.
 const RAIDER = ['....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk', '.kkAaaaAkk.', '...kAsAk...'];
 // the legs: standing, then a four-step walk (stride, right foot lifted, stride, left foot lifted)
@@ -185,9 +185,9 @@ document.getElementById('stash').textContent = `Stash: ${stash} salvage, ${relic
 
 // operator logs, one shown while waiting for each launch: the world the drones fight over
 const LOGS = [
-  'LOG: THE BIRDS CAME BACK TO THE OVERPASS.', "LOG: NOBODY REMEMBERS WHO FIRED FIRST.", 'LOG: A VISITOR DRONE STOOD BY THE RIVER ALL NIGHT.',
+  'LOG: THE BIRDS CAME BACK TO THE OVERPASS.', "LOG: NOBODY REMEMBERS WHO FIRED FIRST.", 'LOG: A VISITOR RIG STOOD BY THE RIVER ALL NIGHT.',
   'LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.', "LOG: THE STORM SOUNDS LIKE RAIN IF YOU DON'T LISTEN.", 'LOG: THEIR SHIP STILL BLINKS ABOVE US. NOBODY ANSWERS.',
-  'LOG: THE SHELTER LIGHTS FLICKERED AGAIN.', 'LOG: SOME DRONES HUM WHEN THEY THINK NO ONE IS WATCHING.', 'LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.',
+  'LOG: THE SHELTER LIGHTS FLICKERED AGAIN.', 'LOG: SOME RIGS HUM WHEN THEY THINK NO ONE IS WATCHING.', 'LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.',
   'LOG: FLOWERS GROW BEST IN THE CRATERS.',
 ];
 
@@ -499,7 +499,7 @@ class Battle extends Phaser.Scene {
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(14, x / U, y / U - 4);
         if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
-        if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); stash += S.KILL_BOUNTY; saveStash(); pickBuild(build); }   // the bounty is yours at once
+        if (e[3] === me) { this.floater('RIG DOWN', '#ff5a3a'); stash += S.KILL_BOUNTY; saveStash(); pickBuild(build); }   // the bounty is yours at once
         if (e[4] === me) this.kickFrom(e[3], 4, 320);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
       else if (k === 'l' && e[1] === me) { stash = Math.max(0, stash - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveStash(); pickBuild(build); }   // launched: pay for the build
@@ -683,7 +683,7 @@ class Battle extends Phaser.Scene {
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
-      const spr = raiderSpr(p.color, frame, flip, p.hurt, p.bot, p.side === 'visitor', back);
+      const spr = raiderSpr(p.color, frame, flip, p.hurt, false, p.side === 'visitor', back);   // a bot looks like anyone else
       this.img(spr.key, spr, X, Y + 4 - bob, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2), gy = Y - 3 - bob;
@@ -818,7 +818,7 @@ class Battle extends Phaser.Scene {
 
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
-    if (st.phase !== 'lobby') this.text('h', `${st.alive} ${st.alive === 1 ? 'DRONE' : 'DRONES'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
+    if (st.phase !== 'lobby') this.text('h', `${st.alive} ${st.alive === 1 ? 'RIG' : 'RIGS'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
     if (st.phase === 'live') {
       const msg2 = inStorm ? 'SIGNAL FAILING: LEAVE THE STORM' : z.shrinking ? `STORM CLOSING ${z.left}` : z.tr < z.r - 2 ? `STORM MOVES IN ${z.left}` : '';
       if (msg2) this.text('h', msg2, w / 2, 32, 2, inStorm ? (blink ? '#ff7a3a' : '#ffd27a') : z.shrinking ? '#ff9a5a' : '#c8bca0', 'center');
@@ -844,7 +844,6 @@ class Battle extends Phaser.Scene {
       if (fp) {
         const x = this.text('h', `FEED ${String(fp.id).padStart(2, '0')}  ${clean(fp.name)}`, 22, h - 22, 1, '#d8d0c0');
         if (blink) { ui.fillStyle(0xff3a2a, 1); ui.fillRect(10, h - 22, 5, 5); }
-        if (fp.bot) this.text('h', 'AUTONOMOUS', 32 + x, h - 22, 1, '#ff7a6a');
       }
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
@@ -864,10 +863,10 @@ class Battle extends Phaser.Scene {
       const fp = players.find(p => p.id === watchId && p.s === 'in'), y0 = STRIP_Y;
       ui.fillStyle(0x0e0a06, 0.72); ui.fillRect(0, y0, w, STRIP_H); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0 + STRIP_H - 2, w, 2);
       this.text('h', head + (fp ? `  WATCHING ${clean(fp.name)}` : ''), w / 2, y0 + 5, 1, col, 'center', 2);
-      this.text('h', st.next > 0 ? `NEXT LAUNCH IN ${st.next}` : 'WATCHING DRONE FEEDS', w / 2, y0 + 17, 1, '#a89f8e', 'center', 2);
+      this.text('h', st.next > 0 ? `NEXT LAUNCH IN ${st.next}` : 'WATCHING RIG FEEDS', w / 2, y0 + 17, 1, '#a89f8e', 'center', 2);
     };
     const settled = st.phase === 'live' && self.s !== 'in' && (self.s === 'spec' || now - (this.leftT ?? -1e9) > 2500);
-    const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
+    const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING RIG FEEDS', 1, '#a89f8e']];
     if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
       // as many rows as fit above the build picker; you're always on it
@@ -879,11 +878,11 @@ class Battle extends Phaser.Scene {
         .map(p => [`${ranked.indexOf(p) + 1}. ${clean(p.name)}  ${p.score}  ${p.kills}K`, 2, p.id === me ? '#ffffff' : p.color]);
       const top = ranked[0] && ranked[0].score > 0 ? ranked[0] : null;
       msg([[top && top.id === me ? 'TOP SCORE!' : top ? `${clean(top.name)} TOPS IT` : 'MATCH OVER', 3, top && top.id === me ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  SCORE ${self.score}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'DRONES IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
+    } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  SCORE ${self.score}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'RIGS IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
     else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
     else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
       [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
-    else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
+    else if (self.s === 'spec') msg([['RIGS IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // a crosshair on the aim stick while it's at rest, so it reads as the fire button
     if (live && TOUCH && !aiming && aimA === null) {
