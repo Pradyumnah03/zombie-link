@@ -195,9 +195,11 @@ class BattleRoom extends Room {
   }
 
   onJoin(client, options) {
-    // the join's options are the phone's name, build and side: checked like the messages they stand for
-    const o = options || {}, opt = (S, v) => (S.safeParse(v).success ? v : undefined);
-    const p = this.match.addPlayer('Raider', false, { name: opt(Name, { name: o.name }) && o.name, build: opt(Build, { id: o.build }) && o.build, side: opt(Side, { id: o.side }) && o.side });
+    // the join's options are the phone's name, build and side: the messages they stand for, checked the same way
+    const o = options || {};
+    const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }]]
+      .filter(([, schema, d]) => schema.safeParse(d).success).map(([type, , d]) => [type, d]);
+    const p = this.match.addPlayer('Raider', false, join);
     this.match.syncBots();
     client.userData = { p, seen: new Set() };
     client.view = new StateView();

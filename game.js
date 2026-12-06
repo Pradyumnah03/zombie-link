@@ -161,13 +161,14 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const humans = () => Object.values(players).filter(p => !p.bot);
   const raiders = () => Object.values(players).filter(p => p.state === 'in');
   // a person's name, build and side come with their join (opts), so a drone that drops straight in launches as picked
-  function addPlayer(name, bot, opts = {}) {
+  // join: the person's opening messages ([type, data] pairs, already checked), applied before they're placed
+  function addPlayer(name, bot, join = []) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
       x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9, hitT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
-    if (!bot) for (const k of ['name', 'build', 'side']) if (opts[k] !== undefined) input(p, k, k === 'name' ? { name: opts.name } : { id: opts[k] });
+    for (const [type, d] of join) input(p, type, d);
     // people play together: early in a match you drop straight in; later you wait for the next launch,
     // unless only bots are left in it (then it isn't worth waiting for)
     if (!bot && phase === 'live') {
@@ -278,9 +279,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (!p.place) p.place = raiders().length;
     events.push(['e', p.id, p.banked, p.relics]);
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
-    Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false });
-    dropDrone(p);
+    leaveField(p);
   }
+  function leaveField(p) { Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false }); dropDrone(p); }
   // the pads for this point in the match: announce, then open, each inside the circle that will be safe
   function updatePads() {
     PADS.forEach(([at, open], i) => {
@@ -299,7 +300,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // no last drone (every person is out): the bots still standing leave the field together, tied, so the
     // results don't change under you while they keep fighting
     const left = raiders();
-    for (const p of left) { p.place = left.length; Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false }); dropDrone(p); }
+    for (const p of left) { p.place = left.length; leaveField(p); }
   }
 
   // ---------- bot raiders ----------

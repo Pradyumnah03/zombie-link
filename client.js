@@ -41,9 +41,12 @@ const hex = c => parseInt(c.slice(1), 16);
 
 // ---------- sprites: strings of palette letters, baked once into little canvases ----------
 const cache = {};
+// 1 when an effect starts at t0, easing to 0 over len ms
+const fade = (now, t0, len) => Math.max(0, 1 - (now - t0) / len);
 function sprite(key, rows, pal, flip) {
   const id = key + (flip ? '<' : '>');
   if (cache[id]) return cache[id];
+  if (typeof pal === 'function') pal = pal();   // a palette can be built lazily, only when the sprite isn't cached yet
   const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
   const g = c.getContext('2d');
   rows.forEach((r, y) => [...(flip ? [...r].reverse().join('') : r)].forEach((ch, x) => {
@@ -74,14 +77,16 @@ const VTAIL = ['...kAsAk...', '....kak....', '....kAk....', '.....k.....', '....
 const shift = (r, n) => (n > 0 ? '.'.repeat(n) + r.slice(0, r.length - n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
 const VSWAY = [[0, 0, 0, 0, 0], [0, 0, 1, 1, 2], [0, 0, 0, 0, 0], [0, 0, -1, -1, -2], [0, 0, 0, 0, 0]];   // per walk step, how far each tail row trails
 const backOf = rows => rows.map(r => r.replace(/[eE]/g, 'A').replace(/c/g, 'a'));   // from behind: no visor or eye, no core
+// the rows for each look (raider/visitor × front/back × walk frame), built once
+const RROWS = {};
+for (const visitor of [false, true]) for (const back of [false, true]) for (let f = 0; f < 5; f++) {
+  const rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[f][i]))] : [...RAIDER, ...RLEGS[f]];
+  RROWS[(visitor ? 'v' : '') + (back ? 'b' : '') + f] = back ? backOf(rows) : rows;
+}
 function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
-  let rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[frame][i]))] : [...RAIDER, ...RLEGS[frame]];
-  if (back) rows = backOf(rows);
-  const v = (visitor ? 'v' : '') + (back ? 'b' : '');
-  if (hurt) return sprite('rh' + v + frame, rows, white(rows), flip);
-  const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
-  const pal = visitor ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow } : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow };
-  return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, pal, flip);
+  const v = (visitor ? 'v' : '') + (back ? 'b' : ''), rows = RROWS[v + frame];
+  if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
+  return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, () => { const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3); return visitor ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow } : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow }; }, flip);
 }
 const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
@@ -367,6 +372,7 @@ class Battle extends Phaser.Scene {
 
   resize() {
     dpr = window.devicePixelRatio || 1;
+    this.barTop = buildBar.style.display === 'grid' ? buildBar.getBoundingClientRect().top : screenH();
     const w = screenW(), h = screenH();
     this.scale.resize(Math.round(w * dpr), Math.round(h * dpr)); this.scale.setZoom(1 / dpr);
     this.cameras.main.setSize(this.scale.width, this.scale.height);
@@ -438,8 +444,7 @@ class Battle extends Phaser.Scene {
         if (e[3] === me) { this.hitMark = this.time.now; sfx('hit'); }
         if (e[4] === me) {   // you were hit: a red flash at the edges and a small recoil away from the shooter (no random shake: on a phone it jitters)
           sfx('hurt'); this.hurtT = this.time.now;
-          const sh = room.state.players.get(String(e[3])), m = meState();
-          if (sh && m) this.kick(m.x - sh.x, m.y - sh.y, 2, 160);
+          this.kickFrom(e[3], 2, 160, false);
         }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
@@ -447,7 +452,7 @@ class Battle extends Phaser.Scene {
         this.fx.x.explode(14, x / U, y / U - 4);
         if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
         if (e[3] === me) this.floater('DRONE DOWN', '#ff5a3a');
-        if (e[4] === me) { const sh = room.state.players.get(String(e[3])), m = meState(); this.kick(sh && m ? m.x - sh.x : 0, sh && m ? m.y - sh.y : 1, 4, 320); }
+        if (e[4] === me) this.kickFrom(e[3], 4, 320);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
       else if (k === 'l' && e[1] === me) { relics = Math.max(0, relics - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveRelics(); pickBuild(build); }   // launched: pay for the build
       else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics]
@@ -460,9 +465,14 @@ class Battle extends Phaser.Scene {
   // the camera recoils up to px art pixels in direction (dx, dy) and eases back over ms; a new kick only
   // replaces a weaker or older one, so steady fire doesn't keep the view moving
   kick(dx, dy, px, ms) {
-    const now = this.time.now, left = Math.max(0, 1 - (now - this.kickT) / this.kickLen), d = Math.hypot(dx, dy) || 1;
-    if (left * Math.hypot(this.kickX, this.kickY) > px * 0.5) return;
+    const now = this.time.now, d = Math.hypot(dx, dy) || 1;
+    if (fade(now, this.kickT, this.kickLen) * Math.hypot(this.kickX, this.kickY) > px * 0.5) return;
     this.kickT = now; this.kickLen = ms; this.kickX = (dx / d) * px; this.kickY = (dy / d) * px;
+  }
+  // a kick away from the drone that shot you; if it's gone from view, straight down, or none (orDown false)
+  kickFrom(shooter, px, ms, orDown = true) {
+    const sh = room.state.players.get(String(shooter)), m = meState();
+    if (sh && m) this.kick(m.x - sh.x, m.y - sh.y, px, ms); else if (orDown) this.kick(0, 1, px, ms);
   }
   cut(len, label = '', pow = 1) { this.cutT = this.time.now; this.cutLen = len * 1000; this.cutLabel = label; this.cutPow = pow; }
   // a blast ring out from a wreck at world (x, y), drawn with the tracers (no camera filter: on iPhone those
@@ -575,9 +585,9 @@ class Battle extends Phaser.Scene {
     if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); sfx('lost'); }
     if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; }
     this.prevS = self.s;
-    const kk = Math.max(0, 1 - (now - this.kickT) / this.kickLen) ** 2;   // the recoil, easing out
+    const kk = fade(now, this.kickT, this.kickLen) ** 2;   // the recoil, easing out
     this.cameras.main.centerOn(Math.round(this.camX / U + this.kickX * kk), Math.round(this.camY / U + this.kickY * kk));
-    const step = Math.floor(now / 140) % 2, blink = Math.floor(now / 250) % 2 === 0;
+    const blink = Math.floor(now / 250) % 2 === 0;
     const lo = this.low, top = this.top;
 
     // loot on the ground
@@ -619,16 +629,16 @@ class Battle extends Phaser.Scene {
       const moving = now - s.moving < 150, frame = moving ? 1 + (Math.floor(s.walk / 9) % 4) : 0;
       const flip = moving ? (Math.abs(s.vx) > 0.05 ? s.vx < 0 : !!s.flip) : Math.cos(aim) < 0; s.flip = flip;
       const back = moving && s.vy < 0 && Math.abs(s.vy) > Math.abs(s.vx) * 1.2, gunBehind = back ? Math.sin(aim) > 0 : Math.sin(aim) < 0;
-      const bob = frame === 2 || frame === 4 ? 1 : 0;   // the body rises as a foot lifts
+      const bob = p.side !== 'visitor' && (frame === 2 || frame === 4) ? 1 : 0;   // the body rises as a foot lifts (Visitors hover)
       lo.fillStyle(0, 0.5); lo.fillRect(X - 4, Y + 3, 9, 2);
       if (p.ext > 0) {   // extracting: everyone sees a ring fill around the drone
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
       const spr = raiderSpr(p.color, frame, flip, p.hurt, p.bot, p.side === 'visitor', back);
-      this.img(spr.key, spr, X, Y + 4 - (p.side === 'visitor' ? 0 : bob), s.ry / U);
+      this.img(spr.key, spr, X, Y + 4 - bob, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
-      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (Math.cos(aim) < 0 ? -2 : 2), gy = Y - 3 - (p.side === 'visitor' ? 0 : bob);
+      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2), gy = Y - 3 - bob;
       for (let i = 2; i < 8; i++) { gg.fillStyle(i === 7 ? hex((GEAR[p.weapon] || {}).color || '#cccccc') : 0x1e1c1a, 1); gg.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
       if (now - (this.lastShot[p.id] ?? -1e9) < 70) {   // muzzle flash
         gg.fillStyle(0xfff4a0, 1); gg.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2);
@@ -698,23 +708,27 @@ class Battle extends Phaser.Scene {
     const inStorm = self.s === 'in' && Math.hypot(self.x - z.x, self.y - z.y) > z.r;
     if (inStorm) for (let i = 0; i < 60; i++) rect(Math.round((i * 131 + now / 3) % LW), Math.round((i * 71 + now / 5 + i * i) % LH), 2, 1, i % 2 ? 0xff7832 : 0x78280f, i % 2 ? 0.5 : 0.6);
     { // hit: a red glow at the screen's edges that fades in a quarter second
-      const hk = Math.max(0, 1 - (now - this.hurtT) / 260);
+      const hk = fade(now, this.hurtT, 260);
       if (hk > 0) for (let i = 0; i < 4; i++) { const t = 2 + i * 2, a = 0.22 * hk * (1 - i / 4);
         rect(0, 0, LW, t, 0xd8232e, a); rect(0, LH - t, LW, t, 0xd8232e, a); rect(0, t, t, LH - 2 * t, 0xd8232e, a); rect(LW - t, t, t, LH - 2 * t, 0xd8232e, a); }
     }
     // static: a little while the storm scrambles your signal, a lot when the feed cuts
-    const cutK = Math.max(0, 1 - (now - this.cutT) / this.cutLen), amt = Math.max(inStorm ? 0.22 : 0, cutK * this.cutPow);
+    const cutK = fade(now, this.cutT, this.cutLen), amt = Math.max(inStorm ? 0.22 : 0, cutK * this.cutPow);
     if (amt > 0) {
       if (amt > 0.5) rect(0, 0, LW, LH, 0x0b0a08, (amt - 0.5) * 1.4);
       for (let i = 0; i < amt * 380; i++) { const v = 60 + ((Math.random() * 170) | 0); rect((Math.random() * LW) | 0, (Math.random() * LH) | 0, 1 + ((Math.random() * 5) | 0), 1, (v << 16) | (v << 8) | v, 0.3 + 0.5 * amt); }
       for (let i = 0; i < 3; i++) rect(0, (Math.random() * LH) | 0, LW, 1 + ((Math.random() * 2) | 0), 0xd8d0c0, 0.2 * amt);
     }
     const ox = LW / 2 - this.camX / U, oy = LH / 2 - this.camY / U;   // world (art px) to screen (art px)
-    const BOT = TOUCH ? Math.floor((h - 40 - 2 * STICK_R - 12) / PX) : LH;   // edge markers stay above the thumb sticks
+    const BOT = TOUCH ? Math.floor((stickAt(w, h).top - 12) / PX) : LH;   // edge markers stay above the thumb sticks
+    // a point off screen gets a marker at the edge: where (or null when it's in view); lo/hi keep the marker's size inside
+    const edge = (X, Y, lo, hi) => (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3 ? null
+      : [Math.round(Math.max(lo, Math.min(LW - hi, X))), Math.round(Math.max(30 + lo, Math.min(BOT - hi, Y)))]);
     { // when the safe circle is out of view, a marker at the screen edge points to it
       const X = P(z.tx) + ox, Y = P(z.ty) + oy, d = Math.hypot(self.x - z.tx, self.y - z.ty);
-      if (self.s === 'in' && d > z.tr * 0.9 && (X < 3 || X > LW - 3 || Y < 20 || Y > LH - 3)) {
-        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(BOT - 7, Y)));
+      const at = self.s === 'in' && d > z.tr * 0.9 && edge(X, Y, 6, 7);
+      if (at) {
+        const [mx, my] = at;
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, inStorm && blink ? 0xff7a3a : 0xf0ece0); rect(mx - 1, my - 1, 3, 3, 0x0b0a08);
         this.text('h', 'SAFE', Math.max(10, Math.min(LW - 10, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
       }
@@ -722,8 +736,9 @@ class Battle extends Phaser.Scene {
     { // the nearest extraction pad (announced or open), when it's out of view
       const d = self.s === 'in' && [...st.pads].sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y))[0];
       const X = d && P(d.x) + ox, Y = d && P(d.y) + oy;
-      if (d && (X < 3 || X > LW - 3 || Y < 20 || Y > LH - 3)) {
-        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(BOT - 7, Y)));
+      const at = d && edge(X, Y, 6, 7);
+      if (at) {
+        const [mx, my] = at;
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, d.open ? 0x8ce36a : 0x8a8070); rect(mx - 1, my - 3, 1, 7, 0x0b0a08); rect(mx - 3, my - 1, 7, 1, 0x0b0a08);
         this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, Math.max(14, Math.min(LW - 14, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
       }
@@ -731,8 +746,8 @@ class Battle extends Phaser.Scene {
     if (self.s === 'in' && self.gadget === 'scanner') for (const p of players) {   // scanner: raiders nearby but out of view show at the edge
       if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
       const X = P(p.x) + ox, Y = P(p.y) + oy;
-      if (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3) continue;
-      const mx = Math.round(Math.max(4, Math.min(LW - 5, X))), my = Math.round(Math.max(34, Math.min(BOT - 5, Y)));
+      const at = edge(X, Y, 4, 5); if (!at) continue;
+      const [mx, my] = at;
       rect(mx - 3, my - 3, 7, 7, blink ? 0xff3a2a : 0x7a1a10); rect(mx - 1, my - 1, 3, 3, hex(p.color));
     }
 
@@ -751,7 +766,7 @@ class Battle extends Phaser.Scene {
     }
 
     const waiting = st.phase !== 'live';   // the build picker: before a launch and on the results, not over a feed you're watching
-    if ((buildBar.style.display === 'grid') !== waiting) buildBar.style.display = waiting ? 'grid' : 'none';
+    if ((buildBar.style.display === 'grid') !== waiting) { buildBar.style.display = waiting ? 'grid' : 'none'; this.barTop = waiting ? buildBar.getBoundingClientRect().top : h; }
 
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
@@ -784,18 +799,20 @@ class Battle extends Phaser.Scene {
       }
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
-    st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? 82 : 28) + i * 9, 1, '#d8c8a8', 'right'));
+    const STRIP_Y = 44, STRIP_H = 30;   // the watching strip under the HUD; the feed moves below it while you watch
+    st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? STRIP_Y + STRIP_H + 8 : 28) + i * 9, 1, '#d8c8a8', 'right'));
 
     // big messages on a dark band
+    const bandY = Math.max(46, h / 2 - 170);   // the band's top; each line takes 24 px, plus 24 of padding
     const msg = lines => {
-      const y0 = Math.max(46, h / 2 - 170), hh = 24 + lines.length * 24;
+      const y0 = bandY, hh = 24 + lines.length * 24;
       ui.fillStyle(0x0e0a06, 0.82); ui.fillRect(0, y0, w, hh); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0, w, 2); ui.fillRect(0, y0 + hh - 2, w, 2);
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
     // while you watch a match you're out of: one small strip under the HUD, so the feed stays visible
     const strip = (head, col) => {
-      const fp = players.find(p => p.id === watchId && p.s === 'in'), y0 = 44;
-      ui.fillStyle(0x0e0a06, 0.72); ui.fillRect(0, y0, w, 30); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0 + 28, w, 2);
+      const fp = players.find(p => p.id === watchId && p.s === 'in'), y0 = STRIP_Y;
+      ui.fillStyle(0x0e0a06, 0.72); ui.fillRect(0, y0, w, STRIP_H); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0 + STRIP_H - 2, w, 2);
       this.text('h', head + (fp ? `  WATCHING ${clean(fp.name)}` : ''), w / 2, y0 + 5, 1, col, 'center', 2);
       this.text('h', st.next > 0 ? `NEXT LAUNCH IN ${st.next}` : 'WATCHING DRONE FEEDS', w / 2, y0 + 17, 1, '#a89f8e', 'center', 2);
     };
@@ -805,8 +822,8 @@ class Battle extends Phaser.Scene {
     else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       // as many rows as fit above the build picker; you're always on it
-      const y0 = Math.max(46, h / 2 - 170), room = Math.floor((buildBar.getBoundingClientRect().top - y0 - 12 - 24 - 30 - 6) / 24);
-      const ranked = players.filter(p => p.place).sort((a, b) => a.place - b.place), fit = Math.max(2, Math.min(8, room));
+      const lines = Math.floor(((this.barTop ?? h) - bandY - 24) / 24), fit = Math.max(2, Math.min(8, lines - 2));   // less the title and footer
+      const ranked = players.filter(p => p.place).sort((a, b) => a.place - b.place);
       let shownRows = ranked.slice(0, fit);
       if (!shownRows.some(p => p.id === me) && ranked.some(p => p.id === me)) shownRows = [...ranked.slice(0, fit - 1), ranked.find(p => p.id === me)];
       const rows = shownRows
@@ -820,7 +837,7 @@ class Battle extends Phaser.Scene {
 
     // a crosshair on the aim stick while it's at rest, so it reads as the fire button
     if (live && TOUCH && !aiming && aimA === null) {
-      const bx = w - 24 - STICK_R, by = h - 40 - STICK_R;
+      const { rx: bx, y: by } = stickAt(w, h);
       ui.fillStyle(0xfff3cf, 1); ui.fillRect(bx - 9, by - 1, 7, 2); ui.fillRect(bx + 3, by - 1, 7, 2); ui.fillRect(bx - 1, by - 9, 2, 7); ui.fillRect(bx - 1, by + 3, 2, 7);
     }
   }
@@ -829,7 +846,8 @@ class Battle extends Phaser.Scene {
 // ---------- the sticks: two Rex virtual joysticks, fixed in the bottom corners, drawn over the game ----------
 // Their own scene, whose camera shows screen (CSS) pixels, so a thumb's position needs no converting.
 // Left: move (how far you push is how fast). Right: drag to aim and fire; a tap fires the way you face.
-const STICK_R = 56;
+const STICK_R = 56, STICK_IN = 24, STICK_UP = 40;   // stick radius; its gap from the side and from the bottom
+const stickAt = (w, h) => ({ lx: STICK_IN + STICK_R, rx: w - STICK_IN - STICK_R, y: h - STICK_UP - STICK_R, top: h - STICK_UP - 2 * STICK_R });
 class Sticks extends Phaser.Scene {
   constructor() { super({ key: 'sticks', active: true }); }
   create() {
@@ -853,7 +871,7 @@ class Sticks extends Phaser.Scene {
   place() {   // after the game's own resize: the camera shows CSS pixels, the sticks sit in the corners
     const w = screenW(), h = screenH(), dpr = window.devicePixelRatio || 1;
     this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setScroll(0, 0);
-    this.move.setPosition(24 + STICK_R, h - 40 - STICK_R); this.aim.setPosition(w - 24 - STICK_R, h - 40 - STICK_R);
+    const at = stickAt(w, h); this.move.setPosition(at.lx, at.y); this.aim.setPosition(at.rx, at.y);
   }
   update() {   // only while your drone is in the field (the build picker and results need the screen)
     if (!this.move) return;

@@ -23,7 +23,7 @@ const BUILD = arg('build', 'scavenger'), SIDE = arg('side', 'human'), RELICS = +
 const VERBOSE = process.argv.includes('--verbose'), SHOTS = arg('shots', ''), SEED = arg('seed', ''), TUNE = arg('tune', process.env.TUNE || '');
 const SIDES = ['human', 'visitor'], BUILDS = Object.keys(S.BUILDS);
 const buildOf = n => (BUILD === 'mix' ? BUILDS[(n - 1) % BUILDS.length] : BUILD), sideOf = n => (SIDE === 'mix' ? SIDES[(n - 1) % 2] : SIDE);
-if (BUILD !== 'mix' && !S.BUILDS[BUILD]) throw new Error(`unknown build ${BUILD}: ${Object.keys(S.BUILDS).join(' ')}`);
+if (BUILD !== 'mix' && !BUILDS.includes(BUILD)) throw new Error(`unknown build ${BUILD}: ${BUILDS.join(' ')}`);
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const SCORE = Object.fromEntries(Object.entries(S.GEAR).map(([k, g]) => [k, g.score]));
 const SLOT = Object.fromEntries(Object.entries(S.GEAR).map(([k, g]) => [k, ['weapon', 'armor', 'gadget'].indexOf(g.slot)]));
