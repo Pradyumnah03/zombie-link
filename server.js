@@ -174,6 +174,33 @@ function botThink(b, slot, all) {
   if (l > 1) { dx /= l; dy /= l; }
   b.dx = dx; b.dy = dy;
 }
+// Zombies push apart when they overlap; heavier (bigger) ones shove lighter ones more.
+// A flat bucket grid (linked lists in typed arrays) keeps it cheap: each zombie only checks
+// the 3x3 buckets around it, and each pair is handled once.
+const SEP_CELL = 50, SN = Math.ceil((2 * EXT) / SEP_CELL);
+const sepHead = new Int32Array(SN * SN), sepNext = new Int32Array(1024);
+const sepCell = v => Math.max(0, Math.min(SN - 1, Math.floor((v + EXT) / SEP_CELL)));
+function separateZombies() {
+  sepHead.fill(-1);
+  const n = Math.min(zombies.length, sepNext.length);
+  for (let i = 0; i < n; i++) { const c = sepCell(zombies[i].y) * SN + sepCell(zombies[i].x); sepNext[i] = sepHead[c]; sepHead[c] = i; }
+  for (let i = 0; i < n; i++) {
+    const z = zombies[i], cx = sepCell(z.x), cy = sepCell(z.y);
+    for (let gy = Math.max(0, cy - 1); gy <= Math.min(SN - 1, cy + 1); gy++)
+      for (let gx = Math.max(0, cx - 1); gx <= Math.min(SN - 1, cx + 1); gx++)
+        for (let j = sepHead[gy * SN + gx]; j >= 0; j = sepNext[j]) {
+          if (j <= i) continue;                          // each pair once
+          const o = zombies[j];
+          let dx = o.x - z.x, dy = o.y - z.y, d = Math.hypot(dx, dy);
+          const overlap = z.r + o.r - d;
+          if (overlap <= 0) continue;
+          if (d === 0) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+          const mz = z.r * z.r, mo = o.r * o.r, ux = dx / d, uy = dy / d;
+          z.x -= ux * overlap * (mo / (mz + mo)); z.y -= uy * overlap * (mo / (mz + mo));
+          o.x += ux * overlap * (mz / (mz + mo)); o.y += uy * overlap * (mz / (mz + mo));
+        }
+  }
+}
 function broadcast(msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
 // distance from point p to segment a-b
@@ -317,13 +344,14 @@ function update() {
     if (t) {
       const g = zombieGoal(z, t), a = Math.atan2(g.y - z.y, g.x - z.x);
       z.x += Math.cos(a) * z.sp * dt; z.y += Math.sin(a) * z.sp * dt;
-      pushOut(z, z.r);
       if (td < z.r + 14) { t.hp -= 25 * dt; if (t.hp <= 0) { t.dead = true; t.hp = 0; } }
     }
     // the link beam between two players burns zombies that cross it
     for (const [a, b] of linked) if (segDist(z, a, b) < z.r) z.hp -= 60 * dt;
   }
   zombies = zombies.filter(z => z.hp > 0);
+  separateZombies();
+  for (const z of zombies) pushOut(z, z.r);   // walls win over crowd shoves
 
   const state = JSON.stringify({
     type: 'state', t: time | 0, reset: resetTimer, size,
