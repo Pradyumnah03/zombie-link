@@ -22,5 +22,3 @@ Open http://<your-computer-ip>:3000 on phones on the same Wi-Fi.
 ## Deploy
 
 Click the button above (or create a Render Blueprint from this repo). `render.yaml` sets up a free Node web service.
-
-`artifact/index.html` is a serverless version that runs as a Claude artifact, with one player's phone acting as host.
