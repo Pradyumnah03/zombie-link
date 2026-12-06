@@ -96,19 +96,23 @@ function castShot(phys, x, y, vx, vy, dt, shooter) {
   return { t: hit.time_of_impact ?? hit.timeOfImpact, drone: phys.owner.get(hit.collider.handle) || null };
 }
 // ---------- aim assist (always on): a shot aimed close to a drone bends onto it; the phone marks that drone ----------
-const ASSIST = 0.22;   // how far off your aim (radians, about 12 degrees) a drone can be
+// A drone counts when it's near your aim line: within `width` of it (and no more than `cone` radians off), so a
+// near drone, which covers a wide angle, is easy to hit and a far one still needs a steady thumb. Once locked
+// on (prev), you stay on that drone in a wider window, so the lock doesn't flick between two drones; a tap
+// (no drag) picks the drone you're roughly facing.
+const ASSIST = { width: 30, cone: 0.45, sticky: { width: 48, cone: 0.6 }, tap: { width: 140, cone: 0.9 } };
 const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-// the drone to lock onto: in range, within cone of aim angle a, not behind a wall; mostly the one closest to your aim line
-function assistTarget(me, a, cone, range, others, blocked) {
-  let best = null, bs = Infinity;
-  for (const t of others) {
+// the drone to lock onto: in range, close to the aim line at angle a, not behind a wall
+function assistTarget(me, a, range, others, blocked, { prev = null, tap = false } = {}) {
+  const fits = (t, win) => {   // how far t is from the aim line, if it's inside the window (else -1)
     const d = Math.hypot(t.x - me.x, t.y - me.y);
-    if (d > range || d < 1) continue;
-    const off = angleOff(Math.atan2(t.y - me.y, t.x - me.x), a);
-    if (off > cone) continue;
-    const s = off + 0.3 * d / range;   // a nearer drone wins a close call
-    if (s < bs && !blocked(me, t)) { bs = s; best = t; }
-  }
+    if (d > range || d < 1) return -1;
+    const off = angleOff(Math.atan2(t.y - me.y, t.x - me.x), a), side = d * Math.sin(Math.min(off, Math.PI / 2));
+    return off > win.cone || side > win.width ? -1 : side + 0.1 * d;   // nearest to the line wins; a nearer drone wins a close call
+  };
+  if (prev && others.includes(prev) && fits(prev, ASSIST.sticky) >= 0 && !blocked(me, prev)) return prev;   // the lock holds
+  let best = null, bs = Infinity;
+  for (const t of others) { const s = fits(t, tap ? ASSIST.tap : ASSIST); if (s >= 0 && s < bs && !blocked(me, t)) { bs = s; best = t; } }
   return best;
 }
 

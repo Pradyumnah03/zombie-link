@@ -51,8 +51,12 @@ g.input(a, 'build', { id: 'brawler' }); g.input(b, 'build', { id: 'scout' }); g.
 run(G.LOBBY + 0.5);
 ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit.armor === 'rig' && b.ar === 25 && c.kit.weapon === 'pistol',
   'when the countdown ends everyone drops in with the build they picked');
+const early = g.addPlayer('F', false);
+ok(early.state === 'in' && g.phase === 'live', 'joining early in a match drops you straight in');
+g.removePlayer(early);
+run(G.JOIN_WINDOW + 1, () => { for (const p of [a, b, c]) { p.hp = 100; } });
 const late = g.addPlayer('D', false);
-ok(late.state === 'spec' && g.phase === 'live', 'joining while others are playing means waiting for the next launch');
+ok(late.state === 'spec' && g.phase === 'live', 'joining later in a match means waiting for the next launch');
 const bot = g.addPlayer('Y', true); g.deploy(bot); park(bot, 2000, 2000);
 for (const p of [a, b, c]) g.damageRaider(p, 999, null);
 run(6, () => park(bot, 0, 0));
@@ -76,7 +80,13 @@ const S = (await import('../shared/sim.js')).default;
   ok(B.hp === 100, 'a tap facing away from a drone misses it');
   const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
-  ok(S.assistTarget(A, 0, S.ASSIST, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+  ok(S.assistTarget(A, 0, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+  const open = () => false, near = { x: 60, y: 0 }, far = { x: 290, y: 0 };
+  ok(S.assistTarget(A, 0.4, 300, [near], open) === near && S.assistTarget(A, 0.4, 300, [far], open) === null,
+    'aim assist is forgiving up close and needs a steadier aim far away');
+  const one = { x: 200, y: 20 }, two = { x: 200, y: -20 };
+  ok(S.assistTarget(A, -0.08, 300, [one, two], open, { prev: one }) === one, 'once locked on, the lock holds against a drone just as close to your aim');
+  ok(S.assistTarget(A, 0.7, 300, [one], open, { tap: true }) === one, 'a tap fires at a drone you are roughly facing');
 }
 
 // extraction: salvage from crates and wrecks; stand on an open pad to get out with it
@@ -126,4 +136,15 @@ const S = (await import('../shared/sim.js')).default;
   g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
   step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
   ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
+}
+{ // every person out, bots still fighting: the match ends, and the bots left standing leave together, tied
+  const g5 = G.createMatch({ seed: 5 }); const h = g5.addPlayer('H', false); g5.syncBots(); g5.newMatch();
+  for (let i = 0; i < 30 && g5.phase === 'live'; i++) g5.update();
+  g5.damageRaider(h, 999, null);
+  for (let i = 0; i < 30 * 6 && g5.phase === 'live'; i++) g5.update();
+  const rest = Object.values(g5.players).filter(p => p !== h);
+  const places = new Set(rest.filter(p => p.state === 'out').map(p => p.place));
+  ok(g5.phase === 'over' && rest.every(p => p.state !== 'in') && places.size === 1 && !places.has(1),
+    `with no person left the match ends and the bots still up leave tied (places ${[...places]})`);
+  g5.dispose();
 }

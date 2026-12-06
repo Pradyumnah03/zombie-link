@@ -65,7 +65,7 @@ const ZONE = {
 };
 const PLAYER = {
   id: p => p.id, name: p => p.name, color: p => p.color, s: p => p.state,
-  x: p => p.x, y: p => p.y, aim: p => Math.round(p.aim * 50) / 50, hurt: (p, m) => m.time - p.hurtT < 0.15, stim: p => p.stimT > 0,
+  x: p => p.x, y: p => p.y, aim: p => Math.round(p.aim * 50) / 50, hurt: (p, m) => m.time - p.hitT < 0.15, stim: p => p.stimT > 0,
   hp: p => Math.max(0, Math.ceil(p.hp)), ar: p => Math.ceil(p.ar), arMax: p => armorOf(p),
   weapon: p => p.kit.weapon, armor: p => p.kit.armor, gadget: p => p.kit.gadget, offer: p => (p.offer ? p.offer.id : 0),
   kills: p => p.kills, place: p => p.place, killer: p => p.killer || '', build: p => p.build, side: p => p.side, bot: p => !!p.bot,
@@ -183,10 +183,10 @@ class BattleRoom extends Room {
     const m = this.match, st = this.state;
     for (const client of this.clients) {
       const p = client.userData && client.userData.p, v = client.view; if (!p || !v) continue;
-      const eye = eyeOf(m, p);
-      const show = (obj, x, y) => {
-        const d = eye ? Math.hypot(x - eye.x, y - eye.y) : 0, has = v.has(obj);
-        if (!has && d < VIEW) v.add(obj); else if (has && d > VIEW_OUT) v.remove(obj);
+      const eye = eyeOf(m, p), seen = client.userData.seen;   // what this phone is sent (StateView's own has() can't be trusted
+      const show = (obj, x, y) => {                          // for a drone that's in more than one phone's view)
+        const d = eye ? Math.hypot(x - eye.x, y - eye.y) : 0, has = seen.has(obj);
+        if (!has && d < VIEW) { v.add(obj); seen.add(obj); } else if (has && d > VIEW_OUT) { v.remove(obj); seen.delete(obj); }
       };
       for (const q of Object.values(m.players)) { const s = st.players.get(String(q.id)); if (s) show(s, q === p ? (eye ? eye.x : 0) : q.x, q === p ? (eye ? eye.y : 0) : q.y); }
       st.items.forEach(s => show(s, s.x, s.y));
@@ -195,10 +195,11 @@ class BattleRoom extends Room {
   }
 
   onJoin(client, options) {
-    const p = this.match.addPlayer('Raider', false);
-    this.match.input(p, 'name', { name: options && options.name });
+    // the join's options are the phone's name, build and side: checked like the messages they stand for
+    const o = options || {}, opt = (S, v) => (S.safeParse(v).success ? v : undefined);
+    const p = this.match.addPlayer('Raider', false, { name: opt(Name, { name: o.name }) && o.name, build: opt(Build, { id: o.build }) && o.build, side: opt(Side, { id: o.side }) && o.side });
     this.match.syncBots();
-    client.userData = { p };
+    client.userData = { p, seen: new Set() };
     client.view = new StateView();
     client.send('you', { id: p.id });
     mirror(this.match, this.state);
@@ -241,7 +242,8 @@ async function main() {
       });
     },
   });
-  gameServer.define('battle', BattleRoom);
+  // a phone joins the fullest room with space, so people end up in the same matches (not one each, with bots)
+  gameServer.define('battle', BattleRoom).sortBy({ clients: -1 });
   await gameServer.listen(PORT);
   console.log(`Rustfall running on http://localhost:${PORT}`);
 }
