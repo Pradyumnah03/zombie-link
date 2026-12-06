@@ -55,15 +55,19 @@ const early = g.addPlayer('F', false);
 ok(early.state === 'in' && g.phase === 'live', 'joining early in a match drops you straight in');
 g.removePlayer(early);
 run(G.JOIN_WINDOW + 1, () => { for (const p of [a, b, c]) { p.hp = 100; } });
+const mid = g.addPlayer('D', false);
+ok(mid.state === 'in' && g.phase === 'live' && Math.hypot(mid.x - g.zone.to.x, mid.y - g.zone.to.y) < g.zone.to.r, 'joining mid-match still drops you in, inside the safe circle');
+g.removePlayer(mid);
+run(G.LATE_JOIN - G.JOIN_WINDOW, () => { for (const p of [a, b, c]) { p.hp = 100; } });
 const late = g.addPlayer('D', false);
-ok(late.state === 'spec' && g.phase === 'live', 'joining later in a match means waiting for the next launch');
+ok(late.state === 'spec' && g.phase === 'live', 'joining near the end of a match means waiting for the next launch');
 const bot = g.addPlayer('Y', true); g.deploy(bot); park(bot, 2000, 2000);
 for (const p of [a, b, c]) g.damageRaider(p, 999, null);
 run(6, () => park(bot, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');
 run(G.BETWEEN + G.LOBBY + 1); for (const p of [a, b, c, late]) g.damageRaider(p, 999, null);
 const solo = g.addPlayer('E', false);
-ok(g.phase === 'lobby' && solo.state === 'spec', 'joining a match only bots are left in starts matchmaking right away');
+ok(g.phase === 'live' && solo.state === 'in', 'joining early in a match only bots are in drops you straight in');
 
 // aim assist (always on): a shot aimed close to a drone bends onto it; it never fires for you
 const S = (await import('../shared/sim.js')).default;

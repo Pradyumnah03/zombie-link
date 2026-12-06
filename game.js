@@ -19,7 +19,8 @@ const T = {
   BETWEEN: 6,           // seconds of results after a match
   LOBBY: 12,            // then this many seconds of matchmaking (pick a build) before everyone drops in together
   DONE_GRACE: 4,        // once every human is out of the match, it ends this many seconds later
-  JOIN_WINDOW: 20,      // a person who arrives this early in a match drops straight in (a bot makes room); later, they wait
+  JOIN_WINDOW: 20,      // a person who arrives this early in a match drops straight in, and a bot makes room
+  LATE_JOIN: 100,       // up to this far in they still drop in (inside the safe circle, as an extra drone); later, they wait
   BOT_LEAD: 0.5, BOT_ACQUIRE: 0.4, BOT_SPREAD: 0.06,   // bots aim like a decent human, not a machine
   // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
   // and back off once hurt. After that they hunt.
@@ -43,7 +44,7 @@ const T = {
 const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
-const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
+const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
   LAST_BONUS, CRATE_SALVAGE, CRATE_RELIC, BOT_RELIC, BOT_GREED, PEOPLE } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
@@ -169,11 +170,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     for (const [type, d] of join) input(p, type, d);
-    // people play together: early in a match you drop straight in; later you wait for the next launch,
-    // unless only bots are left in it (then it isn't worth waiting for)
+    // people play together, and play at once: during most of a match you drop straight in (early on a bot makes
+    // room; later you're one drone more, inside the safe circle). Only near the end do you wait for the next launch,
+    // and if only bots are left in it then, a new one starts right away.
     if (!bot && phase === 'live') {
-      if (!humans().some(h => h !== p && h.state === 'in')) startLobby();
-      else if (time < JOIN_WINDOW) { syncBots(); deploy(p); }
+      if (time < JOIN_WINDOW) { syncBots(); deploy(p); }
+      else if (time < LATE_JOIN) deploy(p);
+      else if (!humans().some(h => h !== p && h.state === 'in')) startLobby();
     }
     return p;
   }
@@ -191,9 +194,12 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // drop in somewhere in the city, as far as possible from everyone else, with your build
   function deploy(p) {
     const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
+    // at the launch anywhere in the city; once the storm is moving, inside the circle that will be safe
+    const late = phase === 'live' && time > 1, a0 = rand(0, Math.PI * 2);
     let best = null, bestD = -1;
     for (let i = 0; i < 24; i++) {
-      const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
+      const r = Math.sqrt(random()) * zone.to.r * 0.8, a = a0 + i * 2.4;
+      const s = late ? freeSpot(zone.to.x + Math.cos(a) * r, zone.to.y + Math.sin(a) * r, 20, half) : freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
@@ -626,4 +632,4 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
