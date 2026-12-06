@@ -53,7 +53,7 @@ ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit
   'when the countdown ends everyone drops in with the build they picked');
 const late = g.addPlayer('D', false);
 ok(late.state === 'spec' && g.phase === 'live', 'joining while others are playing means waiting for the next launch');
-const bot = g.addPlayer('🤖 Y', true); g.deploy(bot); park(bot, 2000, 2000);
+const bot = g.addPlayer('Y', true); g.deploy(bot); park(bot, 2000, 2000);
 for (const p of [a, b, c]) g.damageRaider(p, 999, null);
 run(6, () => park(bot, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');

@@ -24,7 +24,7 @@
   #join input:focus-visible, #join button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 2px; }
   .stickzone { position: fixed; top: 0; bottom: 0; width: 50%; z-index: 1; }   /* where a thumb drops a joystick (nipplejs) */
   .stickzone.left { left: 0; } .stickzone.right { right: 0; }
-  #offer { z-index: 2; position: fixed; left: 12px; bottom: max(22px, env(safe-area-inset-bottom)); width: min(250px, 62vw); display: none;
+  #offer { z-index: 2; position: fixed; left: 50%; transform: translateX(-50%); bottom: max(22px, env(safe-area-inset-bottom)); width: min(250px, 62vw);   /* centred: off the move thumb's resting spot */ display: none;
     background: #16110c; border: 3px solid #e8b830; box-shadow: 4px 4px 0 #000; padding: 10px 12px; box-sizing: border-box;
     font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #d8c8a8; text-align: left; }
   #offer .slot { color: #8a8070; font-size: 11px; letter-spacing: 1px; }

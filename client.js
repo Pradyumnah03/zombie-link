@@ -176,7 +176,16 @@ function sfx(name, vol = 1) {
 // On touch screens the sticks are nipplejs joysticks that appear wherever a thumb lands on each half.
 let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.25;
 const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
-const sendAim = (a, f) => room && room.send('aim', { a: a ?? null, f: f ? 1 : 0 });
+// aim goes out at most once per server step: a trigger press or release, or starting or stopping aiming,
+// goes at once; a moved angle waits for the next step (a mouse can fire hundreds of moves a second)
+let aimSent = null, aimSentT = 0, aimWaiting = null;
+function sendAim(a, f) {
+  if (!room) return;
+  const m = { a: a ?? null, f: f ? 1 : 0 }, now = performance.now();
+  const urgent = !aimSent || aimSent.f !== m.f || (aimSent.a === null) !== (m.a === null);
+  if (urgent || now - aimSentT >= 1000 / 30) { room.send('aim', m); aimSent = m; aimSentT = now; aimWaiting = null; } else aimWaiting = m;
+}
+const flushAim = () => { if (aimWaiting && performance.now() - aimSentT >= 1000 / 30) { const m = aimWaiting; aimWaiting = null; sendAim(m.a, m.f); } };
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
 const facing = () => { const m = meState(); return m ? m.aim : 0; };
 function bindInput(canvas) {
@@ -225,6 +234,7 @@ function sendSteps() {   // one input per fixed step that's due
   predictSelf();
   const n = predict.tick(performance.now());
   for (let i = 0; i < n; i++) { moveInput.data.dx = mv.dx; moveInput.data.dy = mv.dy; moveInput.send(); }
+  flushAim();
 }
 // the screen's size in CSS pixels: the layout viewport, which a pinch zoom doesn't change (innerWidth does, on iPhone)
 const screenW = () => document.documentElement.clientWidth, screenH = () => document.documentElement.clientHeight;
@@ -485,7 +495,7 @@ class Battle extends Phaser.Scene {
     if (self.s === 'in' || !this.camSet) { const s = pos(self); this.camX = s.rx; this.camY = s.ry; this.camSet = true; }
     else {
       const live = players.filter(p => p.s === 'in');
-      const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.name.includes('🤖')) || live[0];
+      const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.bot) || live[0];
       if (f && f.id !== watchId) {   // cut to another drone's feed
         if (watchId && this.time.now - this.cutT > this.cutLen) this.cut(0.35, 'SWITCHING FEED', 0.8);
         watchId = f.id; this.camX = pos(f).rx; this.camY = pos(f).ry;
@@ -540,7 +550,7 @@ class Battle extends Phaser.Scene {
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
-      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.name.includes('🤖'), p.side === 'visitor');
+      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.bot, p.side === 'visitor');
       this.img(spr.key, spr, X, Y + 4, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
@@ -685,7 +695,7 @@ class Battle extends Phaser.Scene {
       if (fp) {
         const x = this.text('h', `FEED ${String(fp.id).padStart(2, '0')}  ${clean(fp.name)}`, 22, h - 22, 1, '#d8d0c0');
         if (blink) { ui.fillStyle(0xff3a2a, 1); ui.fillRect(10, h - 22, 5, 5); }
-        if (fp.name.includes('🤖')) this.text('h', 'AUTONOMOUS', 32 + x, h - 22, 1, '#ff7a6a');
+        if (fp.bot) this.text('h', 'AUTONOMOUS', 32 + x, h - 22, 1, '#ff7a6a');
       }
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);

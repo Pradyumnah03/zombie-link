@@ -112,7 +112,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       idx.push(b + 4, b + 6, b + 5, b + 4, b + 7, b + 6, b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5,
         b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7);
     }
-    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
+    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2 /* cells: 12 units, just over a drone's radius (10) */, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
       maxEdgeLen: 200, maxSimplificationError: 1.3, minRegionArea: 4, mergeRegionArea: 20, maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1 });
     if (!r.success) throw new Error('navmesh: ' + r.error);
     navMesh = r.navMesh; nav = new Recast.NavMeshQuery(navMesh);
@@ -158,7 +158,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const bots = Object.values(players).filter(p => p.bot), want = Math.max(0, RAIDERS - humans().length);
     for (let i = bots.length; i < want; i++) {
       const taken = new Set(Object.values(players).map(p => p.name));
-      addPlayer('🤖 ' + (BOT_NAMES.find(n => !taken.has('🤖 ' + n)) || 'Bot'), true);
+      addPlayer(BOT_NAMES.find(n => !taken.has(n)) || 'Bot', true);
     }
     for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
   }
@@ -567,7 +567,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
-    if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
+    if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
   function dispose() { if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
