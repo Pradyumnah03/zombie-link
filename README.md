@@ -9,13 +9,13 @@ Tiny multiplayer night-time co-op game with 8-bit art, built for phones. Light e
 A dark-fantasy 8-bit town at night. No weapons: light is all you have.
 
 - Drag anywhere on the screen to walk.
-- Stand at a lamp to light it (faster together). A lit lamp burns oil: its light shrinks as the oil runs low and it goes out when empty. Stand at a lit lamp to top it up and make it **flare**.
-- Shades hunt oil. Small ones go for the nearest flame, a lantern or a lamp; wraiths go for the lamps. Any light burns them: a little in a lamp's glow or a lone lantern, a lot in a flare or where friends' lanterns merge into one light pool (which also slows them).
-- A shade that reaches an untended lamp drinks its oil. A shade that reaches you drains your lantern.
-- Dawn breaks only when every lamp is lit at once. Each night after that brings more shades.
+- Stand at a lamp to light it (faster together). A lit lamp burns oil: its light shrinks as the oil runs low and it goes out when empty. Stand at a lit lamp to top it up.
+- Spectres and wraiths hunt oil. Both go for the nearest flame, a lamplighter's lantern or a lit lamp; wraiths would rather put out lamps but turn on anyone close. Light burns them: lamplight, a lone lantern, and most of all friends' lanterns merged into one light pool (which also slows them).
+- A monster that reaches a lamp drinks its oil. One that reaches you drains your lantern.
+- Dawn breaks only when every lamp is lit at once. Each night after that brings more monsters.
 - Oil flasks refill your lantern and are shared across your light pool, most hurt first. Stand on a fallen friend for 1.5s to relight them. If everyone goes out, the night starts over.
 - Gold markers at the screen edge point to unlit lamps; coloured squares point to teammates.
-- Playing alone? Three AI lamplighters (Ava, Max and Zed) keep you company until a second real player joins. Each plays on its own: they light new lamps or guard ones wraiths are after, let small shades burn in their light, dodge wraiths, and relight fallen players.
+- Playing alone? Three AI lamplighters (Ava, Max and Zed) keep you company until a second real player joins. Each plays on its own: they light new lamps or guard ones wraiths are after, let spectres burn in their light, dodge wraiths, and relight fallen players.
 
 ## Run locally
 

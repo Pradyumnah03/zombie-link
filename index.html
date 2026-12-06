@@ -29,10 +29,10 @@
 <canvas id="c"></canvas>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Light every lamp in town before the shades drink all the oil.</p>
+  <p class="lead">Light every lamp in town before the spectres and wraiths drink all the oil.</p>
   <ul>
-    <li>Drag to walk. Stand at a lamp to light it. Stand at a lit one to top up its oil and make it flare.</li>
-    <li>Shades hunt oil. Light burns them: a little in lamplight or your lantern, a lot in a flare or merged lanterns.</li>
+    <li>Drag to walk. Stand at a lamp to light it. Stand at a lit one to top up its oil.</li>
+    <li>Spectres and wraiths hunt oil: they put out lamps and attack lamplighters. Light burns them: lamplight, your lantern, and most of all friends' lanterns merged together.</li>
     <li>Wraiths drink untended lamps dry. Light every lamp at once to bring the dawn.</li>
   </ul>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
@@ -44,7 +44,7 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const lc = document.createElement('canvas'), lx = lc.getContext('2d');   // low-res world
 const fc = document.createElement('canvas'), fx = fc.getContext('2d');   // low-res fog
 const PX = 3;                                    // screen px per art pixel
-const LAMP_R = 150, LAMP_MIN_R = 60, FLARE = 60;
+const LAMP_R = 150, LAMP_MIN_R = 60;
 const lampR = (lit, fuel) => (lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * fuel : 0);
 let me = null, st = null, ws, floaters = [], walls = [], roofs = [], dawnAt = 0, dpr = 1;
 const seen = {};                                 // per player: last position, facing, last time moving
@@ -120,10 +120,10 @@ function hoodSprite(color, frame, flip, dead) {
 }
 const lanternSpr = () => sprite('lantern', LANTERN, { m: '#6b6470', k: '#2b2630', y: '#ffb84d', Y: '#fff4c8' });
 
-// a shade (9x9) with two tatter frames
-const SHADE = ['..kkkkk..', '.kprrppk.', 'kprppppk.', 'kpppppppk', 'kpppppppk', 'kpppppppk', 'kpppppppk'];
-const SHADE_TAIL = [['.kpkpkpk.', '..k...k..'], ['kpkpkpkp.', '.k...k...']];
-const shadeSpr = f => sprite('shade' + f, [...SHADE, ...SHADE_TAIL[f]], { k: '#06050b', p: '#221c40', r: '#5a5296' });
+// a spectre (9x9) with two tatter frames
+const SPECTRE = ['..kkkkk..', '.kprrppk.', 'kprppppk.', 'kpppppppk', 'kpppppppk', 'kpppppppk', 'kpppppppk'];
+const SPECTRE_TAIL = [['.kpkpkpk.', '..k...k..'], ['kpkpkpkp.', '.k...k...']];
+const spectreSpr = f => sprite('spectre' + f, [...SPECTRE, ...SPECTRE_TAIL[f]], { k: '#06050b', p: '#221c40', r: '#5a5296' });
 // a wraith (15x17): tall hood, hollow face, spectral teal rim
 const WRAITH = [
   '......kkk......',
@@ -274,10 +274,9 @@ function draw() {
 
   // warm light on the ground
   lx.globalCompositeOperation = 'lighter';
-  for (const [x, y, lit, prog, fuel, flare] of lampsArr) {
+  for (const [x, y, lit, prog, fuel] of lampsArr) {
     if (lit) bands(lx, P(x), P(y), (lampR(lit, fuel) * lowFlick(fuel, x)) / U, '255,170,80', 0.3, 4);
-    if (flare) bands(lx, P(x), P(y), (lampR(lit, fuel) + FLARE) / U, '255,225,150', 0.12, 3);
-    else if (!lit && prog > 0) bands(lx, P(x), P(y), (30 + 60 * prog) / U, '255,170,80', 0.25 * prog, 3);
+    else if (prog > 0) bands(lx, P(x), P(y), (30 + 60 * prog) / U, '255,170,80', 0.25 * prog, 3);
   }
   for (const p of st.players) if (!p.dead) bands(lx, P(p.x), P(p.y), (p.light * flick(p.id)) / U, '255,190,110', p.pool > 1 ? 0.24 : 0.14, 3);
   lx.globalCompositeOperation = 'source-over';
@@ -314,7 +313,7 @@ function draw() {
   lx.fillRect(W0 - 2, W0 - 2, W1 - W0 + 4, 2); lx.fillRect(W0 - 2, W1, W1 - W0 + 4, 2);
   lx.fillRect(W0 - 2, W0 - 2, 2, W1 - W0 + 4); lx.fillRect(W1, W0 - 2, 2, W1 - W0 + 4);
 
-  // y-sorted sprites: lamps, flasks, shades, wraiths, lamplighters
+  // y-sorted sprites: lamps, flasks, spectres, wraiths, lamplighters
   const things = [];
   for (const [x, y, lit, prog, fuel] of lampsArr) things.push({ y, d: () => {
     const X = P(x), Y = P(y);
@@ -335,7 +334,7 @@ function draw() {
   st.zombies.forEach(([x, y, r], i) => things.push({ y, d: () => {
     const big = r > 15;
     lx.globalAlpha = big ? 0.92 : 0.88;
-    blit(lx, big ? wraithSpr((step + i) % 2) : shadeSpr((step + i) % 2), P(x), P(y) + (big ? 6 : 4) + (Math.sin(now / 200 + i) > 0 ? 1 : 0));
+    blit(lx, big ? wraithSpr((step + i) % 2) : spectreSpr((step + i) % 2), P(x), P(y) + (big ? 6 : 4) + (Math.sin(now / 200 + i) > 0 ? 1 : 0));
     lx.globalAlpha = 1;
   } }));
   for (const p of st.players) things.push({ y: p.y, d: () => {
@@ -356,17 +355,15 @@ function draw() {
   fx.setTransform(1, 0, 0, 1, ox, oy); fx.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r) => bands(fx, P(x), P(y), r / U, '0,0,0', 1, 4);
   for (const p of st.players) hole(p.x, p.y, p.dead ? 45 : p.light * 1.3 * flick(p.id));
-  for (const [x, y, lit, prog, fuel, flare] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + (flare ? FLARE + 70 : 60) : 40 + 70 * prog);
+  for (const [x, y, lit, prog, fuel] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + 60 : 40 + 70 * prog);
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(fc, 0, 0);
 
-  // above the fog: flares, burning shades, eyes, names, flame bars
+  // above the fog: burning monsters, eyes, names, flame bars
   lx.setTransform(1, 0, 0, 1, ox, oy);
-  for (const [x, y, lit, , fuel, flare] of lampsArr)
-    if (flare) dotRing(lx, P(x), P(y), (lampR(lit, fuel) + FLARE) / U, Math.sin(now / 120 + x) > 0 ? '#fff1c4' : '#ffb84d', 3, now / 2000);
   st.zombies.forEach(([x, y, r], i) => {
     const X = P(x), Y = P(y), big = r > 15, bob = Math.sin(now / 200 + i) > 0 ? 1 : 0;
-    let hot = false;   // burning in a lamp's light, a flare, or a lantern's glow
-    for (const [lx0, ly0, lit, , fuel, flare] of lampsArr) if (lit && Math.hypot(x - lx0, y - ly0) < lampR(lit, fuel) + (flare ? FLARE + r : 0)) hot = true;
+    let hot = false;   // burning in a lamp's light or a lantern's glow
+    for (const [lx0, ly0, lit, , fuel] of lampsArr) if (lit && Math.hypot(x - lx0, y - ly0) < lampR(lit, fuel)) hot = true;
     for (const p of st.players) if (!p.dead && Math.hypot(x - p.x, y - p.y) < p.light) hot = true;
     if (hot) for (let k = 0; k < (big ? 6 : 3); k++) {
       const e = (now / 500 + k * 0.29 + i * 0.13) % 1, a = k * 2.1 + i;

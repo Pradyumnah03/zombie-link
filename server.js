@@ -1,5 +1,5 @@
-// Lamplighters — tiny multiplayer survival game: light every street lamp before the shadows get you.
-// (Internally the shadows are still called zombies and oil cans are medkits.)
+// Lamplighters — tiny multiplayer survival game: light every street lamp before the monsters get you.
+// (Internally the monsters are still called zombies and oil cans are medkits.)
 // Run: npm install && node server.js   then open http://localhost:3000
 const http = require('http');
 const fs = require('fs');
@@ -12,7 +12,7 @@ const sizeFor = n => Math.min(5000, 1500 + 250 * n);
 let size = sizeFor(1);
 // Lantern light: everyone lights a small circle. Lanterns whose lights touch (with no wall between)
 // merge into one pool, chains included; every lantern in a pool shines further, and pooled light
-// burns and slows shadows inside it, warms everyone in it, and shares oil across the whole pool.
+// burns and slows monsters inside it, warms everyone in it, and shares oil across the whole pool.
 const LIGHT_BASE = 110, LIGHT_STEP = 35, LIGHT_MAX = 220;
 const TICK = 1000 / 30;
 // zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
@@ -20,10 +20,10 @@ const SPAWN_BASE = 0.35, SPAWN_RAMP = 160, SPAWN_PEAK = 120;   // ramps for SPAW
 const MEDKIT_HEAL = 60;            // one oil can, shared across your light pool, most hurt first
 // Street lamps: stand near an unlit lamp to light it (faster with more lighters). A lit lamp burns
 // oil: its light shrinks as the oil runs down and it goes out when empty. Standing at a lit lamp tops
-// it up and makes it flare. Shadows hunt oil: they walk into lamp light (which burns them a little)
-// to drink an untended lamp dry, or go for your lantern. Wraiths (the big shadows) hunt lamps only.
-// Dawn comes when every lamp is lit at the same time. Each night survived brings NIGHT_RAMP more shadows.
-const LAMP_R = 150, LAMP_MIN_R = 60, LIGHT_TIME = 4, LAMP_FUEL = 60, REFUEL = 15, WRAITH_DRAIN = 3, FLARE = 60, FLARE_BURN = 30, LAMP_BURN = 20, LANTERN_BURN = 16, POOL_BURN = 25, SHADOW_DRAIN = 1, NIGHT_RAMP = 0.4, lampsFor = n => Math.min(20, 5 + 2 * n);
+// it up. Spectres and wraiths hunt oil: spectres go for the nearest flame (a lantern or a lamp),
+// wraiths for the lamps. They walk into lamplight, which burns them, to drink the lamp dry.
+// Dawn comes when every lamp is lit at the same time. Each night survived brings NIGHT_RAMP more monsters.
+const LAMP_R = 150, LAMP_MIN_R = 60, LIGHT_TIME = 4, LAMP_FUEL = 60, REFUEL = 15, WRAITH_DRAIN = 3, LAMP_BURN = 20, LANTERN_BURN = 16, POOL_BURN = 25, SPECTRE_DRAIN = 1, WRAITH_LAMP_PULL = 0.5, NIGHT_RAMP = 0.4, lampsFor = n => Math.min(20, 5 + 2 * n);
 const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 // distinct player colors, handed out in order (none are zombie-green)
@@ -140,12 +140,12 @@ const lampFlow = new Int32Array(GN * GN);   // walking distance to the nearest l
 // ---------- friendly bots ----------
 // Three AI teammates keep a lone player company, and leave as soon as a second real player joins
 // (and come back if that player is alone again). Each one plays on its own: it keeps away from
-// shadows (nearer and bigger ones are scarier), chooses between guarding lamps that wraiths are
+// monsters (nearer and bigger ones are scarier), chooses between guarding lamps that wraiths are
 // after and lighting / topping up lamps, roams when there's nothing to do, grabs oil when hurt and
 // relights fallen players when it's safe.
 const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
 // a little personality each: how scared of zombies, and how often they seek company
-// caution: fear of shadows; social: how often they roam toward teammates;
+// caution: fear of monsters; social: how often they roam toward teammates;
 // guard / light: how much they like defending a threatened lamp vs lighting and topping up lamps
 const BOT_STYLE = {
   '🤖 Ava': { caution: 1.3, social: 0.6, guard: 0.6, light: 1.3 },
@@ -233,7 +233,7 @@ function botThink(b, all, half) {
     }
     const d = dist(b, wp) || 1; gx = (wp.x - b.x) / d; gy = (wp.y - b.y) / d;
   }
-  // flee from shadows: wraiths from far off, but small shadows only once they're close, since
+  // flee from monsters: wraiths from far off, but spectres only once they're close, since
   // a lantern burns them as they come (and a shared light pool burns them much faster)
   let fx = 0, fy = 0, danger = 0;
   const pooled = b.pool && b.pool.length > 1;
@@ -243,7 +243,7 @@ function botThink(b, all, half) {
     const w = ((R - d) / R) ** 2 * (z.r > 15 ? 1.6 : 1) * st.caution;
     fx += ((b.x - z.x) / d) * w; fy += ((b.y - z.y) / d) * w; danger += w;
   }
-  // in danger the plan matters less, except a medkit run. Inside a lamp's light, shadows can't
+  // in danger the plan matters less, except a medkit run. Inside a lamp's light, monsters burn as they
   // reach you, so a bot tending or guarding a lamp mostly holds its ground.
   const sheltered = plan && (plan.kind === 'guard' || plan.kind === 'light') && inLight(b.x, b.y, -20);
   const fw = sheltered ? 0.5 : 2.5;
@@ -374,10 +374,10 @@ function update() {
     resetTimer += dt;
     if (resetTimer > 4) { reset(); resetTimer = 0; }
   } else resetTimer = 0;
-  // every lamp lit -> dawn: shadows vanish, next night after 6s
+  // every lamp lit -> dawn: monsters vanish, next night after 6s
   if (wonTimer) { wonTimer += dt; if (wonTimer > 6) reset(true); }
 
-  // spawn shadows around players, faster over time (never inside a lamp's light, never at dawn)
+  // spawn monsters around players, faster over time (never inside a lamp's light, never at dawn)
   const rate = (SPAWN_BASE + Math.min(time, SPAWN_PEAK) / SPAWN_RAMP) * (1 + NIGHT_RAMP * nights) * Math.max(1, alive.length) * dt;
   if (alive.length && !wonTimer && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
@@ -409,7 +409,6 @@ function update() {
   // lamps: light the unlit ones, burn oil on the lit ones, top up whoever's tending them
   for (const l of lamps) {
     const tenders = alive.filter(p => Math.hypot(p.x - l.x, p.y - l.y) < 45);
-    l.flare = l.lit && tenders.length > 0;   // a tended lamp flares up and its glow burns wraiths
     if (!l.lit) {
       if (tenders.length) l.prog += dt * tenders.length;
       else l.prog = Math.max(0, l.prog - dt * 0.5);
@@ -449,16 +448,16 @@ function update() {
   const litLamps = lamps.filter(l => l.lit);
   if (tick++ % 10 === 0) { buildFlow(alive, flow); buildFlow(litLamps, lampFlow); }
   for (const z of zombies) {
-    // shadows hunt oil: small ones go for the nearest flame (a lantern or a lit lamp),
-    // wraiths go for the nearest lit lamp
+    // monsters hunt oil: each goes for the nearest flame, a lamplighter's lantern or a lit lamp.
+    // Wraiths would rather put out a lamp (it counts as half as far), but will turn on anyone close.
     let t = null, td = Infinity;
     for (const p of alive) { const d = dist(p, z); if (d < td) { td = d; t = p; } }
     let goalT = t, field = flow;
     if (litLamps.length) {
       const l = litLamps.reduce((a, l) => (dist(z, l) < dist(z, a) ? l : a));
-      if (isWraith(z) || dist(z, l) < td) { goalT = l; field = lampFlow; }
+      if (dist(z, l) * (isWraith(z) ? WRAITH_LAMP_PULL : 1) < td) { goalT = l; field = lampFlow; }
     }
-    // lantern light burns shadows a little (hottest near the lantern); a shared light pool burns
+    // lantern light burns monsters a little (hottest near the lantern); a shared light pool burns
     // much harder and slows them to half speed
     let burn = 0, slow = false;
     for (const p of alive) {
@@ -477,21 +476,20 @@ function update() {
   }
   zombies = zombies.filter(z => z.hp > 0);
   separateZombies();
-  // lamp light: shadows can walk in after the oil, but the light burns them a little the whole
-  // way; a flaring (tended) lamp scorches them. Any that reach an untended lamp drink its oil.
+  // lamp light: monsters walk in after the oil, and the light burns them the whole way.
+  // Any that reach the lamp itself drink its oil.
   for (const z of zombies) for (const l of lamps) {
     if (!l.lit) continue;
     const d = dist(z, l), r = lampR(l);
-    if (l.flare && d < r + FLARE + z.r) z.hp -= FLARE_BURN * dt;
-    else if (d < r + z.r * 0.5) z.hp -= LAMP_BURN * dt;
-    if (!l.flare && d < 18 + z.r) l.fuel -= (isWraith(z) ? WRAITH_DRAIN : SHADOW_DRAIN) * dt;
+    if (d < r + z.r * 0.5) z.hp -= LAMP_BURN * dt;
+    if (d < 18 + z.r) l.fuel -= (isWraith(z) ? WRAITH_DRAIN : SPECTRE_DRAIN) * dt;
   }
   zombies = zombies.filter(z => z.hp > 0);
   for (const z of zombies) pushOut(z, z.r);   // walls win over crowd shoves
 
   const state = JSON.stringify({
     type: 'state', t: time | 0, reset: resetTimer, size, nights, dawn: wonTimer > 0,
-    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1, (l.fuel / LAMP_FUEL).toFixed(2) * 1, l.flare ? 1 : 0]),
+    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1, (l.fuel / LAMP_FUEL).toFixed(2) * 1]),
     players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
       light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
