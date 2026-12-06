@@ -29,11 +29,11 @@
 <canvas id="c"></canvas>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Light every lamp in town before the spectres and wraiths drink all the oil.</p>
+  <p class="lead">Light every lamp in town and keep them burning through the night.</p>
   <ul>
     <li>Drag to walk. Stand at a lamp to light it. Stand at a lit one to top up its oil.</li>
-    <li>Spectres and wraiths hunt oil: they put out lamps and attack lamplighters. Light burns them: lamplight, your lantern, and most of all friends' lanterns merged together.</li>
-    <li>Wraiths drink untended lamps dry. Light every lamp at once to bring the dawn.</li>
+    <li>Spectres and wraiths attack you and smother the lamps. Light burns them, most of all where friends' lanterns merge.</li>
+    <li>Herbs heal you and friends in your light. Light every lamp at once to bring the dawn.</li>
   </ul>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
   <button id="go">Light the lamps</button>
@@ -148,9 +148,9 @@ const LAMP = ['..kkk..', '.kmmmk.', 'kgGGGgk', 'kgGGGgk', 'kgGGGgk', '.kmmmk.', 
   '...m...', '...m...', '...m...', '...m...', '...m...', '..kmk..', '.kmmmk.'];
 const lampSpr = s => sprite('lamp' + s, LAMP, { k: '#0b0a10', m: '#4b4552',
   g: s === 'lit' ? '#ffb84d' : s === 'dim' ? '#b8742e' : '#2b2a38', G: s === 'lit' ? '#fff4c8' : s === 'dim' ? '#e0a050' : '#3c3d52' });
-// oil flask (7x9)
-const FLASK = ['..kmk..', '..kmk..', '.kkkkk.', 'kooooOk', 'kooYoOk', 'koYYYok', 'kooYook', 'kooooOk', '.kkkkk.'];
-const flaskSpr = () => sprite('flask', FLASK, { k: '#0b0a10', m: '#8a8290', o: '#7a3e1c', O: '#c77a3a', Y: '#ffd27a' });
+// a bundle of healing herbs tied with twine (9x9)
+const HERBS = ['.g..L..g.', 'gLg.g.gLg', '.gLgLgLg.', '..gLgLg..', '...gLg...', '..ttttt..', '...sss...', '...s.s...', '..s...s..'];
+const herbSpr = () => sprite('herbs', HERBS, { g: '#3f7a35', L: '#7cc45a', t: '#b08a52', s: '#4a6b2e' });
 
 // ---------- the town: cobbles and rooftops ----------
 function seeded(a, b) { let s = ((a * 73856093) ^ (b * 19349663)) & 0x7fffffff || 1; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); }
@@ -313,13 +313,20 @@ function draw() {
   lx.fillRect(W0 - 2, W0 - 2, W1 - W0 + 4, 2); lx.fillRect(W0 - 2, W1, W1 - W0 + 4, 2);
   lx.fillRect(W0 - 2, W0 - 2, 2, W1 - W0 + 4); lx.fillRect(W1, W0 - 2, 2, W1 - W0 + 4);
 
-  // y-sorted sprites: lamps, flasks, spectres, wraiths, lamplighters
+  // y-sorted sprites: lamps, herbs, spectres, wraiths, lamplighters
   const things = [];
   for (const [x, y, lit, prog, fuel] of lampsArr) things.push({ y, d: () => {
     const X = P(x), Y = P(y);
     if (lit) dotRing(lx, X, Y, lampR(lit, fuel) / U, 'rgba(255,200,110,0.35)', 5, now / 4000);
     lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 2, 7, 2);
-    blit(lx, lampSpr(!lit ? 'off' : fuel < 0.25 && Math.sin(now / 60 + x) > 0.3 ? 'dim' : 'lit'), X, Y + 3);
+    // a monster at the lamp is smothering it: the flame gutters and black smoke curls up
+    const smothered = lit && st.zombies.some(([zx, zy, zr]) => Math.hypot(zx - x, zy - y) < 22 + zr);
+    blit(lx, lampSpr(!lit ? 'off' : (smothered || fuel < 0.25) && Math.sin(now / (smothered ? 40 : 60) + x) > 0.3 ? 'dim' : 'lit'), X, Y + 3);
+    if (smothered) for (let k = 0; k < 4; k++) {
+      const e = (now / 700 + k * 0.25) % 1;
+      lx.fillStyle = e < 0.5 ? '#2a2630' : '#17151c';
+      lx.fillRect(X + Math.round(Math.sin(e * 6 + k) * 2), Y - 12 - Math.round(e * 12), e < 0.5 ? 1 : 2, e < 0.5 ? 1 : 2);
+    }
     if (lit || prog > 0) {   // oil gauge (lit) or lighting progress (unlit) under the lamp
       lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y + 4, 13, 3);
       lx.fillStyle = !lit ? '#fff1c4' : fuel < 0.25 ? '#ff5a36' : '#ffb84d';
@@ -329,7 +336,7 @@ function draw() {
   for (const [x, y] of st.medkits || []) things.push({ y, d: () => {
     const X = P(x), Y = P(y);
     lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 1, 7, 1);
-    blit(lx, flaskSpr(), X, Y + Math.round(Math.sin(now / 250)));
+    blit(lx, herbSpr(), X, Y + Math.round(Math.sin(now / 250)));
   } });
   st.zombies.forEach(([x, y, r], i) => things.push({ y, d: () => {
     const big = r > 15;
@@ -358,8 +365,14 @@ function draw() {
   for (const [x, y, lit, prog, fuel] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + 60 : 40 + 70 * prog);
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(fc, 0, 0);
 
-  // above the fog: burning monsters, eyes, names, flame bars
+  // above the fog: herb glints, burning monsters, eyes, names, health bars
   lx.setTransform(1, 0, 0, 1, ox, oy);
+  for (const [x, y] of st.medkits || []) {
+    const t = (now / 900 + x * 0.01) % 1;
+    lx.fillStyle = t < 0.5 ? '#c8ff9a' : '#5fae48';
+    lx.fillRect(P(x), P(y) - 10, 1, 1);
+    if (t < 0.25) { lx.fillRect(P(x) - 1, P(y) - 10, 3, 1); lx.fillRect(P(x), P(y) - 11, 1, 3); }
+  }
   st.zombies.forEach(([x, y, r], i) => {
     const X = P(x), Y = P(y), big = r > 15, bob = Math.sin(now / 200 + i) > 0 ? 1 : 0;
     let hot = false;   // burning in a lamp's light or a lantern's glow
@@ -376,14 +389,14 @@ function draw() {
   });
   for (const p of st.players) {
     const X = P(p.x), Y = P(p.y);
-    text(lx, p.dead ? clean(p.name) + ' (OUT)' : p.name, X, Y - 24, 1, p.id === me ? '#ffffff' : p.color, 'center');
-    if (!p.dead) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y - 18, 13, 3); lx.fillStyle = p.hp < 30 ? '#ff5a36' : '#ffb84d'; lx.fillRect(X - 5, Y - 17, Math.max(1, Math.round(11 * p.hp / 100)), 1); }
+    text(lx, p.dead ? clean(p.name) + ' (DOWN)' : p.name, X, Y - 24, 1, p.id === me ? '#ffffff' : p.color, 'center');
+    if (!p.dead) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 7, Y - 19, 15, 4); lx.fillStyle = '#3a0c10'; lx.fillRect(X - 6, Y - 18, 13, 2); lx.fillStyle = p.hp < 30 && Math.sin(now / 90) > 0 ? '#ff8a8a' : '#d8232e'; lx.fillRect(X - 6, Y - 18, Math.max(1, Math.round(13 * p.hp / 100)), 2); }
   }
   floaters = floaters.filter(f => now - f.t < 1200);
   for (const f of floaters) {
     const p = byId[f.id]; if (!p) continue;
     const k = (now - f.t) / 1200;
-    lx.globalAlpha = 1 - k; text(lx, '+' + f.n, P(p.x), P(p.y) - 30 - Math.round(k * 10), 1, '#ffd27a', 'center'); lx.globalAlpha = 1;
+    lx.globalAlpha = 1 - k; text(lx, '+' + f.n, P(p.x), P(p.y) - 30 - Math.round(k * 10), 1, '#8fe07a', 'center'); lx.globalAlpha = 1;
   }
 
   // edge markers: unlit lamps (gold crosses) and teammates (their colour)
@@ -422,7 +435,7 @@ function draw() {
     text(ctx, 'DAWN BREAKS', w / 2, h / 2 - 90, Math.min(6, Math.floor(w / 50)), '#fff1c4', 'center', '#3a1a05');
     text(ctx, `NIGHTS SURVIVED: ${st.nights}`, w / 2, h / 2 - 40, 3, '#ffd27a', 'center');
   } else if (self.dead) {
-    text(ctx, st.reset ? 'EVERY LANTERN IS OUT' : 'YOUR LANTERN WENT OUT!', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
+    text(ctx, st.reset ? 'EVERY LAMPLIGHTER HAS FALLEN' : 'YOU HAVE FALLEN!', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
     text(ctx, st.reset ? 'THE NIGHT IS LOST' : 'WAIT FOR A FRIEND', w / 2, h / 2 - 66, 3, '#ff9a6a', 'center');
   }
 }
