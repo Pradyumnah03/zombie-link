@@ -1,7 +1,9 @@
 // Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// Everyone drops into a ruined city with a pistol. Loot crates for better gear, aim and shoot
-// to take out other raiders (humans and bots), and stay inside the closing storm. Last one standing wins.
+// The lore: people live underground and fly raider drones up into the ruined city. Every drone drops
+// in with an arm pistol; loot salvage crates for better parts, shoot down the other drones (some
+// piloted from below, some running on their own) and stay inside the rust storm, which scrambles the
+// signal. The last drone standing claims the salvage. In the code a drone is still called a raider.
 const TICK = 1000 / 30, DT = TICK / 1000;
 const BETWEEN = 8;           // seconds of results between matches
 const JOIN_WINDOW = 12;      // you can still drop into a match this many seconds after it starts
@@ -16,16 +18,16 @@ const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, d
 // ---------- gear: three slots, and every piece is a trade-off. Loot crates to build your raider ----------
 const SLOTS = ['weapon', 'armor', 'gadget'];
 const GEAR = {
-  pistol:  { slot: 'weapon', name: 'PIPE PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
-  rifle:   { slot: 'weapon', name: 'SCRAP RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
-  scatter: { slot: 'weapon', name: 'SCATTERGUN', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
-  rail:    { slot: 'weapon', name: 'RAIL CARBINE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
-  vest:    { slot: 'armor', name: 'SCRAP VEST', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
-  plate:   { slot: 'armor', name: 'RIOT PLATE', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
-  rig:     { slot: 'armor', name: 'RUNNER RIG', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
-  medic:   { slot: 'gadget', name: 'MED INJECTOR', desc: 'HEALS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
-  stim:    { slot: 'gadget', name: 'STIM', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
-  scanner: { slot: 'gadget', name: 'SCANNER', desc: 'SHOWS RAIDERS NEARBY', color: '#7fe0ff', score: 1 },
+  pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
+  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
+  scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
+  vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
+  plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
+  rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
+  medic:   { slot: 'gadget', name: 'REPAIR NANITES', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
+  stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
+  scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
 };
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // everyone drops in with this
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
@@ -195,7 +197,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
-    say(`${by} KILLED ${p.name}`);
+    say(`${by} DOWNED ${p.name}`);
     if (src) src.kills++;
     Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
   }
@@ -239,7 +241,7 @@ function createMatch({ onWalls = () => {} } = {}) {
   }
   function endMatch(winner) {
     phase = 'over'; overT = 0;
-    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST ONE STANDING`); }
+    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST DRONE STANDING`); }
     for (const p of raiders()) if (!p.place) p.place = 1;
   }
 

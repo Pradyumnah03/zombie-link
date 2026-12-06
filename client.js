@@ -49,17 +49,18 @@ const mix = (h1, h2, t) => { const a = hex(h1), b = hex(h2), f = s => Math.round
   return '#' + ((f(16) << 16) | (f(8) << 8) | f(0)).toString(16).padStart(6, '0'); };
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
-// a raider (11x14): dusty hood, goggles, gas mask, a scarf and jacket in their colour, a backpack
+// a raider drone (11x14): a humanoid frame in pale plating, a faceless helmet with a visor slit that
+// glows in the operator's colour (red on drones running on their own), shoulder plates and a chest core
 const RAIDER = [
-  '...kkkkk...', '..khhhhhk..', '.khhhhhhhk.', '.khgGkGghk.', '.khmmmmmhk.', '..kmMMMmk..', '.kssssssskk',
-  'kjjjsjjjbbk', 'kjJjjjJjbbk', 'kjjjjjjjbbk', 'kjjJjjjJbbk', '.kjjjjjjkk.', '.kppkkppk..',
+  '....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk',
+  '.kkAaaaAkk.', '...kAsAk...', '..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..',
 ];
-const RFEET = ['.kk.....kk.', '..kk...kk..'];
-function raiderSpr(color, frame, flip, hurt) {
+const RFEET = ['..kkk.kkk..', '.kkk...kkk.'];
+function raiderSpr(color, frame, flip, hurt, auto) {
   const rows = [...RAIDER, RFEET[frame]];
   if (hurt) return sprite('rh' + frame, rows, white(rows), flip);
-  return sprite('r' + color + frame, rows, { k: '#0d0b09', h: '#8a7a5c', g: '#7fe0ff', G: '#d8fbff', m: '#6a6660', M: '#3e3b38',
-    s: color, j: mix(color, '#6b5a40', 0.55), J: mix(color, '#3a3024', 0.6), b: '#5a4632', p: '#3a3530' }, flip);
+  const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
+  return sprite('r' + color + frame + (auto ? 'a' : ''), rows, { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow }, flip);
 }
 const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
@@ -240,7 +241,7 @@ class Battle extends Phaser.Scene {
     this.pools = { wimg: [], wtxt: [], htxt: [], wgfx: [] };
     this.wallImgs = []; this.wallU = 0; this.mapKey = '';
     this.camX = 0; this.camY = 0; this.camSet = false;
-    this.seen = {}; this.shots = []; this.lastShot = {}; this.hitMark = 0;
+    this.seen = {}; this.shots = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = '';
 
     // sparks, dust and blood: Phaser particle emitters, fired in bursts
     const em = (tints, speed, life, scale = 1) => { const e = this.add.particles(0, 0, 'dot', { speed: { min: speed * 0.3, max: speed }, angle: { min: 0, max: 360 },
@@ -271,6 +272,12 @@ class Battle extends Phaser.Scene {
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * 0.35, LW / 2, LH / 2, Math.max(LW, LH) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); vx.fillStyle = vg; vx.fillRect(0, 0, LW, LH);
     if (this.vignette) { this.vignette.destroy(); this.textures.remove('vignette'); }
+    if (!this.scan) {   // scanlines: every third screen pixel row is a little darker, like a camera feed
+      const c = document.createElement('canvas'); c.width = 1; c.height = 3; const g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, 2, 1, 1);
+      this.textures.addCanvas('scan', c);
+      this.scan = this.add.tileSprite(0, 0, 4, 4, 'scan').setOrigin(0, 0).setDepth(0.5); this.hud.add(this.scan);
+    }
+    this.scan.setSize(w, h);
     this.textures.addCanvas('vignette', vc);
     this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setScale(PX).setDepth(-2); this.hud.add(this.vignette);
   }
@@ -327,17 +334,19 @@ class Battle extends Phaser.Scene {
         this.fx.h.explode(4, x / U, y / U - 4);
         const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40); if (i >= 0) this.shots.splice(i, 1);
         if (e[3] === me) { this.hitMark = this.time.now; blip(1800, 0.05, 'square', 0.05); }
-        if (e[4] === me) { this.cameras.main.shake(120, 0.004); blip(160, 0.12, 'sawtooth', 0.06, -80); }
+        if (e[4] === me) { this.cameras.main.shake(120, 0.004); blip(160, 0.12, 'sawtooth', 0.06, -80); if (this.time.now - this.cutT > this.cutLen) this.cut(0.18, '', 0.45); }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(14, x / U, y / U - 4);
         if (near(x, y)) blip(300, 0.35, 'square', 0.05, 0, true);
-        if (e[3] === me) { this.floater('KILL!', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
+        if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
         if (e[4] === me) this.cameras.main.shake(300, 0.01);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); blip(660, 0.12, 'triangle', 0.05, 440); }
     }
   }
+  // a burst of static across the feed: hits, death, and switching between drones' feeds
+  cut(len, label = '', pow = 1) { this.cutT = this.time.now; this.cutLen = len * 1000; this.cutLabel = label; this.cutPow = pow; }
   // floating text over you that rises and fades: a Phaser tween
   floater(s, col) {
     const U = this.U, x = Math.round(this.camX / U), y = Math.round(this.camY / U) - 30;
@@ -408,8 +417,15 @@ class Battle extends Phaser.Scene {
     else {
       const live = players.filter(p => p.s === 'in');
       const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.name.includes('🤖')) || live[0];
-      if (f) { watchId = f.id; this.camX += (pos(f).rx - this.camX) * Math.min(1, dt * 4); this.camY += (pos(f).ry - this.camY) * Math.min(1, dt * 4); }
+      if (f && f.id !== watchId) {   // cut to another drone's feed
+        if (watchId && this.time.now - this.cutT > this.cutLen) this.cut(0.35, 'SWITCHING FEED', 0.8);
+        watchId = f.id; this.camX = pos(f).rx; this.camY = pos(f).ry;
+      }
+      if (f) { this.camX += (pos(f).rx - this.camX) * Math.min(1, dt * 8); this.camY += (pos(f).ry - this.camY) * Math.min(1, dt * 8); }
     }
+    if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); blip(120, 0.6, 'square', 0.06, 0, true); }
+    if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; }
+    this.prevS = self.s;
     this.cameras.main.centerOn(Math.round(this.camX / U), Math.round(this.camY / U));
     const step = Math.floor(now / 140) % 2, blink = Math.floor(now / 250) % 2 === 0;
     const lo = this.low, top = this.top;
@@ -441,7 +457,7 @@ class Battle extends Phaser.Scene {
       const aim = p.id === me && aimA !== null ? aimA : p.aim;   // your own aim shows instantly
       const moving = now - s.moving < 150, flip = Math.cos(aim) < 0, gunBehind = Math.sin(aim) < 0;
       lo.fillStyle(0, 0.5); lo.fillRect(X - 4, Y + 3, 9, 2);
-      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt);
+      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.name.includes('🤖'));
       this.img(spr.key, spr, X, Y + 4, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
@@ -493,7 +509,13 @@ class Battle extends Phaser.Scene {
     for (let i = 0; i < 24; i++) { const sx = ((i * 97 + now / (40 + i)) % (LW + 20)) - 10, sy = (i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH; rect(Math.round(sx), Math.round(sy), 1, 1, 0xe8c896, 0.35); }
     const inStorm = self.s === 'in' && Math.hypot(self.x - z.x, self.y - z.y) > z.r;
     if (inStorm) for (let i = 0; i < 60; i++) rect(Math.round((i * 131 + now / 3) % LW), Math.round((i * 71 + now / 5 + i * i) % LH), 2, 1, i % 2 ? 0xff7832 : 0x78280f, i % 2 ? 0.5 : 0.6);
-    if (self.s === 'in' && self.hurt) rect(0, 0, LW, LH, 0xc8140a, 0.18);
+    // static: a little while the storm scrambles your signal, a burst on a hit, a lot when the feed cuts
+    const cutK = Math.max(0, 1 - (now - this.cutT) / this.cutLen), amt = Math.max(inStorm ? 0.22 : 0, cutK * this.cutPow);
+    if (amt > 0) {
+      if (amt > 0.5) rect(0, 0, LW, LH, 0x0b0a08, (amt - 0.5) * 1.4);
+      for (let i = 0; i < amt * 380; i++) { const v = 60 + ((Math.random() * 170) | 0); rect((Math.random() * LW) | 0, (Math.random() * LH) | 0, 1 + ((Math.random() * 5) | 0), 1, (v << 16) | (v << 8) | v, 0.3 + 0.5 * amt); }
+      for (let i = 0; i < 3; i++) rect(0, (Math.random() * LH) | 0, LW, 1 + ((Math.random() * 2) | 0), 0xd8d0c0, 0.2 * amt);
+    }
     const ox = LW / 2 - this.camX / U, oy = LH / 2 - this.camY / U;   // world (art px) to screen (art px)
     { // when the safe circle is out of view, a marker at the screen edge points to it
       const X = P(z.tx) + ox, Y = P(z.ty) + oy, d = Math.hypot(self.x - z.tx, self.y - z.ty);
@@ -527,9 +549,9 @@ class Battle extends Phaser.Scene {
 
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
-    this.text('h', `${st.alive} ALIVE`, w / 2, 10, 3, '#e8dcc0', 'center');
+    this.text('h', `${st.alive} ${st.alive === 1 ? 'DRONE' : 'DRONES'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
     if (st.phase === 'live') {
-      const msg2 = inStorm ? 'GET OUT OF THE STORM!' : z.shrinking ? `STORM CLOSING ${z.left}` : z.tr < z.r - 2 ? `STORM MOVES IN ${z.left}` : '';
+      const msg2 = inStorm ? 'SIGNAL FAILING: LEAVE THE STORM' : z.shrinking ? `STORM CLOSING ${z.left}` : z.tr < z.r - 2 ? `STORM MOVES IN ${z.left}` : '';
       if (msg2) this.text('h', msg2, w / 2, 32, 2, inStorm ? (blink ? '#ff7a3a' : '#ffd27a') : z.shrinking ? '#ff9a5a' : '#c8bca0', 'center');
     }
     if (live) {
@@ -543,6 +565,15 @@ class Battle extends Phaser.Scene {
       }
     }
     this.text('h', `KILLS ${self.kills || 0}`, w - 10, 10, 2, '#c8bca0', 'right');
+    { // the feed readout: which drone's camera you're looking through
+      const fp = self.s === 'in' ? self : st.players.get(String(watchId));
+      if (fp) {
+        const x = this.text('h', `FEED ${String(fp.id).padStart(2, '0')}  ${clean(fp.name)}`, 22, h - 22, 1, '#d8d0c0');
+        if (blink) { ui.fillStyle(0xff3a2a, 1); ui.fillRect(10, h - 22, 5, 5); }
+        if (fp.name.includes('🤖')) this.text('h', 'AUTONOMOUS', 32 + x, h - 22, 1, '#ff7a6a');
+      }
+    }
+    if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
     st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, 28 + i * 9, 1, '#d8c8a8', 'right'));
 
     // big messages on a dark band
@@ -551,14 +582,14 @@ class Battle extends Phaser.Scene {
       ui.fillStyle(0x0e0a06, 0.82); ui.fillRect(0, y0, w, hh); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0, w, 2); ui.fillRect(0, y0 + hh - 2, w, 2);
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
-    const soon = st.next > 0 ? [[`NEXT MATCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING THE MATCH', 1, '#a89f8e']];
+    const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
     if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
         .map(p => [`#${p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
-      msg([[self.place === 1 ? 'LAST ONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT MATCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (self.s === 'dead') msg([[`YOU PLACED #${self.place}`, 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [`${self.kills} KILLS`, 2, '#ffd27a'], ...soon]);
-    else if (self.s === 'spec') msg([['MATCH IN PROGRESS', 3, '#e8b830'], ...soon]);
+      msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
+    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ...soon]);
+    else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // the sticks: move on the left; aim and fire on the right (a resting fire button shows where)
     if (stick) {
