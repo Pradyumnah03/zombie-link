@@ -229,14 +229,38 @@ const facing = () => {
 };
 const TOUCH = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;   // any touch screen gets the sticks
 function bindInput(canvas) {
+  // with a mouse (as suroi and survev do it): aim from the middle of the screen, where your drone is; hold the button
+  // to fire. Firing stops when the button comes up anywhere, or the pointer leaves the page; the right-click menu
+  // (ctrl-click or a two-finger tap on a Mac) never opens over the game.
+  let mouseDown = false;
   if (!TOUCH) {
-    canvas.addEventListener('pointerdown', () => { mouseAim = true; fireHeld = true; });
-    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); fireHeld = !!(e.buttons & 1); });
-    addEventListener('pointerup', () => { fireHeld = false; });
+    canvas.style.cursor = 'crosshair';
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || e.ctrlKey) return; mouseAim = true; mouseDown = fireHeld = true; });
+    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); if (mouseDown && !(e.buttons & 1)) mouseDown = fireHeld = false; });
+    addEventListener('pointerup', () => { mouseDown = fireHeld = false; });
+    document.documentElement.addEventListener('pointerleave', () => { mouseDown = fireHeld = false; });
   }
-  const keyInput = () => { mv.dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); mv.dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (k === ' ') { fireHeld = true; return; } if (!keys[k]) { keys[k] = 1; keyInput(); } });
-  addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ') { fireHeld = false; return; } keys[k] = 0; keyInput(); });
+  // keys by where they are on the keyboard (e.code), so a modifier (shift, option) or another layout never leaves one
+  // stuck down: WASD or the arrows walk, space fires
+  const DIRS = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+  const keyInput = () => { mv.dx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0); mv.dy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0); };
+  const releaseAll = () => { for (const k in keys) keys[k] = 0; keyInput(); mouseDown = fireHeld = false; };
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.metaKey) return;   // ⌘-shortcuts are the browser's (and a Mac sends no key-up under ⌘)
+    if (e.code === 'Space') { e.preventDefault(); fireHeld = true; return; }
+    const d = DIRS[e.code]; if (!d) return;
+    e.preventDefault(); keys[e.code] = 1; keys[d] = 1; keyInput();
+  });
+  addEventListener('keyup', e => {
+    if (e.code === 'Space') { if (!mouseDown) fireHeld = false; return; }
+    if (e.key === 'Meta') { releaseAll(); return; }   // after a ⌘-shortcut, start clean
+    const d = DIRS[e.code]; if (!d) return;
+    keys[e.code] = 0; keys[d] = Object.keys(DIRS).some(c => DIRS[c] === d && keys[c]) ? 1 : 0; keyInput();   // W and ↑ both held: still up
+  });
+  // switching away (⌘-tab, another window, a hidden tab) lets go of everything, so you don't come back walking or firing
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 }
 // ---------- prediction: your own drone moves the moment you push the stick ----------
 // Colyseus runs the same movement step as the server (shared/sim.js, Rapier against the walls) on
