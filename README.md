@@ -15,6 +15,13 @@ Tiny multiplayer 8-bit battle royale for phones. Drop into a ruined city with a 
 - **The storm.** A rust storm closes in, in stages. A dotted line shows where it will close to next, and a SAFE marker points there when it's off screen. Outside the storm you lose health every second, more with each stage, and armor doesn't help.
 - **One life.** When you die, your gear spills on the ground and you watch the rest of the match. The last one standing wins; the results rank everyone by place. If every human is out, the next match starts a few seconds later.
 - You can join a match in its first 12 seconds; after that you watch until the next one. Your wins are kept on your phone.
+- **Rooms.** Each room holds up to 8 people. When one fills up, the next player gets a new room, so several matches can run at once.
+
+## How it's built
+
+- **Server:** [Colyseus](https://colyseus.io) (`server.js`). Each room runs one match from `game.js` (the rules, storm and bots) at 30 ticks a second. Colyseus handles matchmaking and sends each phone only what changed in the room's state. Shots, hits and deaths go out as events, and each phone draws its own tracers and sparks.
+- **Client:** [Phaser](https://phaser.io) (`client.js`). All the 8-bit art is built in code from strings of palette letters. The world camera zooms in so one art pixel is three screen pixels, and a second camera draws the HUD. Phaser also supplies the particles, tweens, screen shake and sound.
+- There's no build step: the page loads Phaser and the Colyseus client straight from `node_modules`. Needs Node 22 or newer.
 
 ## Run locally
 
