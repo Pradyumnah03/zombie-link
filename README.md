@@ -8,7 +8,7 @@ The war between people and the Visitors ended with no winner. People hide in she
 
 ## Play
 
-- **Controls.** Left thumb: drag anywhere on the left half to walk. Right thumb: drag on the right half to aim, and you fire while you hold it; a quick tap fires once the way you're facing. A dotted line shows your aim out to your gun's range. On a computer: WASD to walk, the mouse to aim, click (or space) to shoot.
+- **Controls.** Left thumb: the move stick in the bottom left. Right thumb: the aim stick in the bottom right. A small drag aims and shows a faint dotted line out to your gun's range; drag past the ring and you fire. A quick tap fires once the way you're facing. When you aren't aiming, the gun points the way you last walked (after you let go of an aim it holds there half a second first). Firing slows you a little for a moment, more with heavier guns. On a computer: WASD to walk, the mouse to aim, click (or space) to shoot.
 - **Everyone launches together** with an arm pistol, spread out across the city. Up to 8 drones per match. Drones with no operator (Rook, Ixil, Kade and friends, with red visors) fill the empty places. While waiting for a launch you pick your side, a human shelter's walker or a Visitor's hovering one-eyed drone; it only changes the look, since everyone fights everyone.
 - **Loot.** Stand at a crate for a second to search it. Crates drop drone parts and repair kits. Stand on gear to see how it compares with what you have, then tap EQUIP to swap; what you had drops on the ground. Every piece is a trade-off:
   - Weapon: arm pistol (starter), pulse rifle (rapid, mid range), scatter cannon (close burst), rail lance (long range, hits hard, but heavy)

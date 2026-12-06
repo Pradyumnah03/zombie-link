@@ -45,10 +45,13 @@ const State = schema({
   players: t.map(Player).view(), items: t.map(Item).view(), crates: t.map(Crate).view(),
 }, 'State');
 // one step of the move stick (length up to 1): what the phone sends 30 times a second
-const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0) }, 'MoveInput');
+// one step of a phone's thumbs: the move stick, the aim (a, while aiming) and the trigger (f), sent together so the
+// server fires on the same step the phone predicted. s: the phone's own guess that this step is slowed by recoil,
+// which only its prediction uses (the server works the slowdown out itself)
+const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0), a: t.float32().default(0), aiming: t.boolean().default(false),
+  f: t.boolean().default(false), s: t.boolean().default(false) }, 'MoveInput');
 
 // every other message is checked before it reaches the game (zod); Colyseus disconnects a phone that sends a malformed one
-const Aim = z.object({ a: z.number().finite().nullable(), f: z.union([z.literal(0), z.literal(1)]) });
 const Equip = z.object({ id: z.number().int().positive() });
 const Name = z.object({ name: z.string().max(40) });
 const Build = z.object({ id: z.enum(Object.keys(BUILDS)) });
@@ -132,10 +135,9 @@ const eyeOf = (m, p) => (m.phase === 'live' && p && p.state === 'in' ? p : null)
 class BattleRoom extends Room {
   maxClients = 8;   // people; bots fill the rest of the match
 
-  inputs = this.defineInput(MoveInput);   // the move stick, buffered per phone
+  inputs = this.defineInput(MoveInput);   // the thumbs (move, aim, trigger), one buffered step at a time per phone
 
   messages = {
-    aim: validate(Aim, (client, d) => this.match.input(client.userData.p, 'aim', d)),       // aim stick and trigger
     equip: validate(Equip, (client, d) => this.match.input(client.userData.p, 'equip', d)), // take the gear you're standing on
     name: validate(Name, (client, d) => this.match.input(client.userData.p, 'name', d)),
     build: validate(Build, (client, d) => this.match.input(client.userData.p, 'build', d)),   // the starter build for your next launch

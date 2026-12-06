@@ -204,30 +204,33 @@ function sfx(name, vol = 1) {
 
 // ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
 // On touch screens the sticks are Rex virtual joysticks in the bottom corners (the Sticks scene below).
-let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.15;   // how far (of the stick's reach) a drag goes before it aims
+let aimA = null, aiming = false, mouseAim = false;
+// the aim stick has two zones: past DEAD (of its reach) you aim and see the line; past FIRE you shoot
+const DEAD = 0.15, FIRE = 0.45;
+// your trigger, sent with each step (a tap is one step's pull); the phone runs the server's cooldown on the same
+// steps, so it knows which steps a shot's recoil slows (see S.RECOIL)
+let fireHeld = false, tapShot = false, pull = false, cool = 0, recoilN = 0;
 const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
-// aim goes out at most once per server step: a trigger press or release, or starting or stopping aiming,
-// goes at once; a moved angle waits for the next step (a mouse can fire hundreds of moves a second)
-let aimSent = null, aimSentT = 0, aimWaiting = null;
-function sendAim(a, f) {
-  if (!room) return;
-  const m = { a: a ?? null, f: f ? 1 : 0 }, now = performance.now();
-  const urgent = !aimSent || aimSent.f !== m.f || (aimSent.a === null) !== (m.a === null);
-  if (urgent || now - aimSentT >= 1000 / 30) { room.send('aim', m); aimSent = m; aimSentT = now; aimWaiting = null; } else aimWaiting = m;
-}
-const flushAim = () => { if (aimWaiting && performance.now() - aimSentT >= 1000 / 30) { const m = aimWaiting; aimWaiting = null; sendAim(m.a, m.f); } };
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
-const facing = () => { const m = meState(); return m ? m.aim : 0; };
+// which way you face when not aiming: your own last firm push on the move stick, known here at once
+// (and for a moment after you let go of the aim stick, where you last aimed: as the server does)
+let face = null, aimHeldT = -1e9;
+const facing = () => {
+  const m = meState(), now = performance.now();
+  if (aimA !== null) { face = aimA; aimHeldT = now; }
+  else if (now - aimHeldT >= S.AIM_HOLD * 1000) face = S.faceOf(mv.dx, mv.dy, face ?? (m ? m.aim : 0));
+  return face ?? (m ? m.aim : 0);
+};
 const TOUCH = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;   // any touch screen gets the sticks
 function bindInput(canvas) {
   if (!TOUCH) {
-    canvas.addEventListener('pointerdown', () => { mouseAim = true; sendAim(aimA, 1); });
-    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); sendAim(aimA, e.buttons & 1); });
-    addEventListener('pointerup', () => sendAim(aimA, 0));
+    canvas.addEventListener('pointerdown', () => { mouseAim = true; fireHeld = true; });
+    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); fireHeld = !!(e.buttons & 1); });
+    addEventListener('pointerup', () => { fireHeld = false; });
   }
   const keyInput = () => { mv.dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); mv.dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (k === ' ') { sendAim(aimA ?? facing(), 1); return; } if (!keys[k]) { keys[k] = 1; keyInput(); } });
-  addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ') { sendAim(aimA, 0); return; } keys[k] = 0; keyInput(); });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (k === ' ') { fireHeld = true; return; } if (!keys[k]) { keys[k] = 1; keyInput(); } });
+  addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ') { fireHeld = false; return; } keys[k] = 0; keyInput(); });
 }
 // ---------- prediction: your own drone moves the moment you push the stick ----------
 // Colyseus runs the same movement step as the server (shared/sim.js, Rapier against the walls) on
@@ -251,7 +254,7 @@ function predictSelf() {   // once your drone is in the state, its movement runs
     step: (ctx, state, cmd) => {
       const p = meState(); if (!p || p.s !== 'in' || !phys) return;
       const half = room.state.size / 2;
-      let r = S.moveDrone(phys, myCol, state.x, state.y, cmd.dx, cmd.dy, S.speedOf(p, p.stim), ctx.dt, half);
+      let r = S.moveDrone(phys, myCol, state.x, state.y, cmd.dx, cmd.dy, S.speedOf(p, p.stim, cmd.s), ctx.dt, half);
       // then out of any drone it now overlaps, as the server does (other drones at their latest server positions)
       room.state.players.forEach(o => { if (o !== p && o.s === 'in') r = S.pushApart(phys, myCol, r, o, ctx.dt, half); });
       state.x = r.x; state.y = r.y;
@@ -260,9 +263,13 @@ function predictSelf() {   // once your drone is in the state, its movement runs
 }
 function sendSteps() {   // one input per fixed step that's due
   predictSelf();
-  const n = predict.tick(performance.now());
-  for (let i = 0; i < n; i++) { moveInput.data.dx = mv.dx; moveInput.data.dy = mv.dy; moveInput.send(); }
-  flushAim();
+  const n = predict.tick(performance.now()), self = meState(), W = self && self.s === 'in' && GEAR[self.weapon];
+  for (let i = 0; i < n; i++) {
+    const f = fireHeld || tapShot, slowed = recoilN > 0; tapShot = false; recoilN--;
+    if (W) { pull = pull || f; cool -= S.STEP; if (pull && cool <= 0) { cool = 1 / W.rate; recoilN = S.RECOIL; pull = false; } }   // as the server's playerFire
+    Object.assign(moveInput.data, { dx: mv.dx, dy: mv.dy, a: aimA ?? 0, aiming: aimA !== null, f, s: slowed });
+    moveInput.send();
+  }
 }
 // the screen's size in CSS pixels: the layout viewport, which a pinch zoom doesn't change (innerWidth does, on iPhone)
 const screenW = () => document.documentElement.clientWidth, screenH = () => document.documentElement.clientHeight;
@@ -624,7 +631,7 @@ class Battle extends Phaser.Scene {
     for (const p of players) if (p.s === 'in') {
       const s = pos(p), X = Math.round(s.rx / U), Y = Math.round(s.ry / U);
       if (p.stim && Math.random() < 0.6) this.fx.stim.explode(1, X + (Math.random() - 0.5) * 4, Y - 2);
-      const aim = p.id === me && aimA !== null ? aimA : p.aim;   // your own aim shows instantly
+      const aim = p.id === me ? facing() : p.aim;   // your own aim shows instantly
       // a moving drone faces the way it's going (legs stepping with the ground it covers); a still one faces its aim
       const moving = now - s.moving < 150, frame = moving ? 1 + (Math.floor(s.walk / 9) % 4) : 0;
       const flip = moving ? (Math.abs(s.vx) > 0.05 ? s.vx < 0 : !!s.flip) : Math.cos(aim) < 0; s.flip = flip;
@@ -661,7 +668,7 @@ class Battle extends Phaser.Scene {
         top.fillStyle(col, 1);
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { top.fillRect(TX + sx * k - (sx > 0 ? 2 : 0), TY + sy * k - (sy > 0 ? 0 : 0), 3, 1); top.fillRect(TX + sx * k - (sx > 0 ? 0 : 0), TY + sy * k - (sy > 0 ? 2 : 0), 1, 3); }
       }
-      top.fillStyle(lock ? 0xffb090 : 0xfff0c8, 0.6);
+      top.fillStyle(lock ? 0xffb090 : 0xfff0c8, fireHeld ? 0.75 : 0.35);   // faint while you only aim, solid while you fire
       for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(a) * i), Math.round(Y + Math.sin(a) * i), 1, 1);
     }
     // blast rings from wrecks: a pixel ring that grows and fades
@@ -859,24 +866,29 @@ class Sticks extends Phaser.Scene {
       const t = this.move.touchCursor, f = Math.min(1, t.force / STICK_R);
       mv.dx = t.force ? Math.cos(t.rotation) * f : 0; mv.dy = t.force ? Math.sin(t.rotation) * f : 0;
     });
+    this.fireRing = this.add.circle(0, 0, Math.round(STICK_R * FIRE)).setStrokeStyle(2, 0xff7850, 0.45);   // past this ring, the aim stick fires
     this.aim = stick(0xff7850, 0xff5a3a);
     this.aim.on('pointerdown', () => { aiming = false; });
     this.aim.on('update', () => {
       const t = this.aim.touchCursor;
-      if (t.pointer && t.force / STICK_R > DEAD) { aiming = true; aimA = t.rotation; sendAim(aimA, 1); }   // dragging aims and fires
+      // a drag aims; past the ring it fires too (back inside the ring stops firing, still aiming)
+      if (t.pointer && t.force / STICK_R > DEAD) { aiming = true; aimA = t.rotation; fireHeld = t.force / STICK_R > FIRE; }
     });
-    this.aim.on('pointerup', () => { if (!aiming) sendAim(facing(), 1); aiming = false; aimA = null; sendAim(null, 0); });   // a tap fires once the way you're facing
+    this.aim.on('pointerup', () => {   // a tap fires once the way you're facing; letting go of an aim fires nothing more
+      if (!aiming) tapShot = true; else facing();   // (facing() notes when you let go)
+      aiming = false; fireHeld = false; aimA = null;
+    });
     this.place(); this.scale.on('resize', () => this.place());
   }
   place() {   // after the game's own resize: the camera shows CSS pixels, the sticks sit in the corners
     const w = screenW(), h = screenH(), dpr = window.devicePixelRatio || 1;
     this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setScroll(0, 0);
-    const at = stickAt(w, h); this.move.setPosition(at.lx, at.y); this.aim.setPosition(at.rx, at.y);
+    const at = stickAt(w, h); this.move.setPosition(at.lx, at.y); this.aim.setPosition(at.rx, at.y); this.fireRing.setPosition(at.rx, at.y);
   }
   update() {   // only while your drone is in the field (the build picker and results need the screen)
     if (!this.move) return;
     const self = meState(), on = !!(self && self.s === 'in');
-    if (this.move.visible !== on) { this.move.visible = on; this.aim.visible = on; if (!on) { mv.dx = mv.dy = 0; aimA = null; aiming = false; } }
+    if (this.move.visible !== on) { this.move.visible = on; this.aim.visible = on; this.fireRing.visible = on; if (!on) { mv.dx = mv.dy = 0; aimA = null; aiming = false; fireHeld = false; } }
   }
 }
 
@@ -914,5 +926,6 @@ document.getElementById('go').onclick = async () => {
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
 let phaserGame = null;
-window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; }, corrections,
+window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, setAim(a, f) { aimA = a; fireHeld = !!f; },   // play tests hold the aim stick this way
+   get predict() { return predict; }, corrections,
   get sticks() { const s = phaserGame && phaserGame.scene.getScene('sticks'); return s && s.move ? { r: STICK_R, move: { x: s.move.x, y: s.move.y }, aim: { x: s.aim.x, y: s.aim.y } } : null; } };

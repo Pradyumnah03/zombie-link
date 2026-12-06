@@ -61,7 +61,7 @@ async function phone(browser, n, results) {
       const v = (o, k) => rustfall.predict.value(o, k), mx = v(me, 'x'), my = v(me, 'y'); let best = null, bd = 260;
       st.players.forEach((o, k) => { if (k === String(rustfall.me) || o.s !== 'in') return; const d = Math.hypot(v(o, 'x') - mx, v(o, 'y') - my); if (d < bd) { bd = d; best = { x: v(o, 'x'), y: v(o, 'y') }; } });
       pt.ticks++; if (best) pt.aimOn++;
-      rustfall.room.send('aim', best ? { a: Math.atan2(best.y - my, best.x - mx), f: 1 } : { a: null, f: 0 });
+      best ? rustfall.setAim(Math.atan2(best.y - my, best.x - mx), 1) : rustfall.setAim(null, 0);
     }, 50); });
   // the move stick's middle (Rex joysticks sit fixed in the bottom corners; a touch has to start on one)
   const L = await p.evaluate(() => rustfall.sticks.move), shot = async name => { if (SHOTS && n === 1) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };

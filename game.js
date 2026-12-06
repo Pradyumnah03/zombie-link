@@ -10,7 +10,7 @@
 // builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
 const S = require('./shared/sim');
-const TICK = 1000 / 30, DT = TICK / 1000;
+const { TICK, STEP: DT } = S;
 // every tunable number lives here. For playtests, override any of them without editing code:
 //   TUNE='{"LOBBY":3,"PADS":[[5,10]],"PEOPLE":true}' node server.js
 // PEOPLE makes bots treat each other the way they treat a person (slower to react, less accurate,
@@ -434,14 +434,18 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
       bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg, own: p, life: W.range / W.speed });
     }
-    p.cool = 1 / W.rate; p.fired = true;
+    p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
   }
   function playerFire(p) {
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
     if (!p.trig) p.lock = null;   // the lock lasts while you hold the trigger
-    if (p.aimA !== null) p.aim = p.aimA;
-    else if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx);   // not aiming: face where you walk
+    // not aiming: the gun points the way you last walked, and comes back there after each shot; letting go of
+    // the aim stick keeps that aim a moment first, so the gun doesn't swing away between bursts
+    const now = tick * DT;
+    if (p.aimA !== null) { p.face = p.aimA; p.aimT = now; }
+    else if (now - (p.aimT ?? -1e9) >= S.AIM_HOLD) p.face = S.faceOf(p.dx, p.dy, p.face ?? p.aim);
+    p.aim = p.aimA !== null ? p.aimA : p.face;
     if ((p.trig || p.pull) && p.cool <= 0) {
       // aim assist, always on: a shot aimed close to a drone bends onto it (it never fires for you)
       const tap = p.pull && p.aimA === null;   // a tap on the aim stick: fire at what you're facing
@@ -497,8 +501,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // movement
     for (const b of rs) if (b.bot) botThink(b, half);
     for (const p of rs) {   // the same step the phone predicts for its own drone (shared/sim.js)
-      Object.assign(p, S.moveDrone(phys, p.col, p.x, p.y, p.dx, p.dy, S.speedOf(p.kit, p.stimT > 0), DT, half));
-      p.stimT -= DT; p.stimCd -= DT;
+      Object.assign(p, S.moveDrone(phys, p.col, p.x, p.y, p.dx, p.dy, S.speedOf(p.kit, p.stimT > 0, p.recoilN > 0), DT, half));
+      p.stimT -= DT; p.stimCd -= DT; p.recoilN--;
       if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
     }
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
@@ -587,6 +591,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       let dx = Number.isFinite(+d.dx) ? +d.dx : 0, dy = Number.isFinite(+d.dy) ? +d.dy : 0; const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
       p.dx = dx; p.dy = dy;
+      // a phone's step also carries its aim and trigger, so a shot lands on the same step on both sides
+      if (d.f !== undefined) input(p, 'aim', { a: d.aiming ? d.a : null, f: d.f });
     }
     if (type === 'aim') {     // aim stick: an angle (or null to stop aiming) and whether the trigger is held
       const a = +d.a;
