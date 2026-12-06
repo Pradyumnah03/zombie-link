@@ -128,6 +128,8 @@ class BattleRoom extends Room {
   onLeave(client) {
     if (client.userData) this.match.removePlayer(client.userData.p);
   }
+
+  onDispose() { this.match.dispose(); }
 }
 
 // the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX, the CRT
