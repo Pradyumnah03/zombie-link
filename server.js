@@ -127,11 +127,12 @@ function zombieGoal(z, target) {
 
 // ---------- friendly bots ----------
 // Three AI teammates keep a lone player company, and leave as soon as a second real player joins
-// (and come back if that player is alone again). They keep a triangle
-// formation around the nearest real player (so everyone stays linked), revive the fallen,
-// grab medkits when hurt, and sidestep zombies that get too close.
+// (and come back if that player is alone again). Each one plays on its own: it keeps away from
+// zombies (nearer and bigger ones are scarier), roams the map with its own plans, sometimes heads
+// over to a teammate to link up, grabs medkits when hurt and revives fallen players when it's safe.
 const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
-const botFlow = new Int32Array(GN * GN);   // walking distance to the nearest living real player
+// a little personality each: how scared of zombies, and how often they seek company
+const BOT_STYLE = { '🤖 Ava': { caution: 1.3, social: 0.6 }, '🤖 Max': { caution: 0.8, social: 0.3 }, '🤖 Zed': { caution: 1.0, social: 0.45 } };
 const humans = () => Object.values(players).filter(p => !p.bot);
 function addPlayer(name, bot) {
   const used = new Set(Object.values(players).map(p => p.color));
@@ -146,33 +147,76 @@ function syncBots() {
   if (humans().length === 1) { if (!bots.length) BOT_NAMES.forEach(n => addPlayer(n, true)); }
   else for (const b of bots) delete players[b.id];
 }
-function botThink(b, slot, all) {
+// a random open spot within r of `near`, inside the world
+function freeSpot(near, r, half) {
+  for (let i = 0; i < 12; i++) {
+    const a = rand(0, Math.PI * 2), d = rand(r * 0.4, r);
+    const x = clamp(near.x + Math.cos(a) * d, -half + 40, half - 40), y = clamp(near.y + Math.sin(a) * d, -half + 40, half - 40);
+    if (!inWall(x, y, 30)) return { x, y };
+  }
+  return null;
+}
+function botPlan(b, all, half, st) {
   const nearest = list => list.reduce((best, q) => (!best || dist(b, q) < dist(b, best) ? q : best), null);
-  let goal = null, field = null, stopAt = 25;
-  const fallen = nearest(all.filter(p => p.dead));
-  if (fallen && dist(b, fallen) < 700) { goal = fallen; stopAt = 8; }
-  else if (b.hp < 60) { const k = nearest(medkits); if (k && dist(b, k) < 450) { goal = k; stopAt = 0; } }
-  if (!goal) {
-    const h = nearest(all.filter(p => !p.bot && !p.dead));
-    if (h) {
-      const a = (slot / BOT_NAMES.length) * Math.PI * 2 - Math.PI / 2;
-      goal = { x: h.x + Math.cos(a) * 90, y: h.y + Math.sin(a) * 90 };
-      field = botFlow;
+  const swarm = q => zombies.reduce((n, z) => n + (dist(z, q) < 160 ? 1 : 0), 0);
+  // revive a fallen player, unless they're swarmed (braver bots accept more risk)
+  const fallen = nearest(all.filter(p => p.dead && dist(b, p) < 800 && swarm(p) <= (st.caution < 1 ? 3 : 1)));
+  if (fallen) return { x: fallen.x, y: fallen.y, kind: 'revive', stop: 8 };
+  // hurt: go get a medkit
+  if (b.hp < 70) { const k = nearest(medkits.filter(k => dist(b, k) < 800)); if (k) return { x: k.x, y: k.y, kind: 'medkit', stop: 0 }; }
+  // otherwise keep roaming toward the current spot for a while
+  if (b.plan && b.plan.kind === 'roam' && tick < b.plan.until && dist(b, b.plan) > 30) return b.plan;
+  // new roam spot: sometimes near a teammate (to link up), otherwise somewhere to explore
+  const allies = all.filter(p => p !== b && !p.dead);
+  let spot = null;
+  if (allies.length && Math.random() < st.social) spot = freeSpot(allies[(Math.random() * allies.length) | 0], 160, half);
+  if (!spot) spot = freeSpot(b, 450, half);
+  return spot && { ...spot, kind: 'roam', stop: 30, until: tick + 30 * rand(4, 8) };
+}
+function botThink(b, all, half) {
+  const st = BOT_STYLE[b.name] || { caution: 1, social: 0.4 };
+  const plan = (b.plan = botPlan(b, all, half, st));
+  // steer toward the plan, walking around walls when there's no straight line
+  let gx = 0, gy = 0;
+  if (plan && dist(b, plan) > plan.stop) {
+    let wp = plan;
+    if (blocked(b, plan)) {
+      if (!b.fieldAt || dist(b.fieldAt, plan) > 40 || (tick + b.id) % 15 === 0) {
+        b.field = b.field || new Int32Array(GN * GN);
+        buildFlow([plan], b.field); b.fieldAt = { x: plan.x, y: plan.y };
+      }
+      wp = downhill(b, plan, b.field);
+    }
+    const d = dist(b, wp) || 1; gx = (wp.x - b.x) / d; gy = (wp.y - b.y) / d;
+  }
+  // flee from zombies within 230; nearer and bigger ones push harder
+  let fx = 0, fy = 0, danger = 0;
+  for (const z of zombies) {
+    const d = dist(b, z);
+    if (d >= 230 || d === 0) continue;
+    const w = ((230 - d) / 230) ** 2 * (z.r > 15 ? 1.6 : 1) * st.caution;
+    fx += ((b.x - z.x) / d) * w; fy += ((b.y - z.y) / d) * w; danger += w;
+  }
+  // in danger the plan matters less, except a medkit run
+  const gw = plan && plan.kind === 'medkit' ? 1 : 1 / (1 + danger * 1.5);
+  let dx = gx * gw + fx * 2.5, dy = gy * gw + fy * 2.5;
+  // don't run into walls or the border: turn toward the open side
+  const l = Math.hypot(dx, dy);
+  if (l > 0.05) {
+    const a0 = Math.atan2(dy, dx);
+    for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]) {
+      const a = a0 + off, x = b.x + Math.cos(a) * 40, y = b.y + Math.sin(a) * 40;
+      if (Math.abs(x) < half - 14 && Math.abs(y) < half - 14 && !inWall(x, y, 14)) { dx = Math.cos(a) * l; dy = Math.sin(a) * l; break; }
     }
   }
-  let dx = 0, dy = 0;
-  if (goal && dist(b, goal) > stopAt) {
-    const wp = blocked(b, goal) && field ? downhill(b, goal, field) : goal;
-    const d = dist(b, wp) || 1;
-    dx = (wp.x - b.x) / d; dy = (wp.y - b.y) / d;
-  }
-  for (const z of zombies) {               // back away from zombies that get close
-    const d = dist(b, z);
-    if (d < 110 && d > 0) { const k = ((110 - d) / 110) * 1.8; dx += ((b.x - z.x) / d) * k; dy += ((b.y - z.y) / d) * k; }
-  }
-  const l = Math.hypot(dx, dy);
-  if (l > 1) { dx /= l; dy /= l; }
+  const n = Math.hypot(dx, dy);
+  if (n > 1) { dx /= n; dy /= n; }
   b.dx = dx; b.dy = dy;
+  // stuck while roaming? pick a new spot
+  if ((tick + b.id) % 45 === 0) {
+    if (b.lastPos && dist(b, b.lastPos) < 20 && plan && plan.kind === 'roam') b.plan = null;
+    b.lastPos = { x: b.x, y: b.y };
+  }
 }
 // Zombies push apart when they overlap; heavier (bigger) ones shove lighter ones more.
 // A flat bucket grid (linked lists in typed arrays) keeps it cheap: each zombie only checks
@@ -277,8 +321,7 @@ function update() {
     if (!inWall(x, y, 30)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
   }
 
-  if (tick % 10 === 0) buildFlow(alive.filter(p => !p.bot), botFlow);
-  all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, BOT_NAMES.indexOf(b.name), all));
+  all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, all, half));
 
   const linked = links(alive);
   const linkedSet = new Set(linked.flat());
