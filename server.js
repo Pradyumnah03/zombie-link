@@ -11,7 +11,7 @@ const esbuild = require('esbuild');
 const { z } = require('zod');
 const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
-const { schema, t } = require('@colyseus/schema');
+const { schema, t, StateView } = require('@colyseus/schema');
 const { init, createMatch, SLOTS, TICK, EXTRACT, armorOf } = require('./game');
 const { BUILDS } = require('./shared/sim');
 
@@ -28,6 +28,7 @@ const Player = schema({
 }, 'Player');
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
 const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0) }, 'Pad');   // in: seconds until it opens
+const Wall = schema({ x: t.int16().default(0), y: t.int16().default(0), w: t.int16().default(0), h: t.int16().default(0), k: t.string().default('w') }, 'Wall');
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0) }, 'Crate');
 const Zone = schema({
   x: t.int16().default(0), y: t.int16().default(0), r: t.int16().default(0),   // the storm's edge now
@@ -37,7 +38,11 @@ const Zone = schema({
 const State = schema({
   phase: t.string().default('live'), t: t.uint16().default(0), size: t.uint16().default(0), match: t.uint16().default(0),
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
-  zone: Zone, players: t.map(Player), items: t.map(Item), crates: t.array(Crate), pads: t.array(Pad), feed: t.array('string'),
+  zone: Zone, pads: t.array(Pad), feed: t.array('string'),
+  walls: t.array(Wall),   // the city: set once a match (state.match changes with it)
+  // each phone is sent only the drones, loot and crates near it (Colyseus state views, see views() below):
+  // no seeing through the fog of the screen edge, and fewer bytes when the map is busy
+  players: t.map(Player).view(), items: t.map(Item).view(), crates: t.map(Crate).view(),
 }, 'State');
 // one step of the move stick (length up to 1): what the phone sends 30 times a second
 const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0) }, 'MoveInput');
@@ -79,10 +84,10 @@ function mirror(m, st) {
     const s = new Item(); s.x = it.x | 0; s.y = it.y | 0; s.k = it.k; s.v = String(it.v); st.items.set(String(it.id), s);
   }
 
-  if (st.crates.length !== m.crates.length) st.crates.clear();
+  if (st.crates.size !== m.crates.length) st.crates.clear();
   m.crates.forEach((c, i) => {
-    let s = st.crates[i];
-    if (!s) { s = new Crate(); st.crates.push(s); }
+    let s = st.crates.get(String(i));
+    if (!s) { s = new Crate(); st.crates.set(String(i), s); }
     set(s, 'x', c.x | 0); set(s, 'y', c.y | 0); set(s, 'open', c.open); set(s, 't', Math.round(c.t * 10) / 10);
   });
 
@@ -96,6 +101,18 @@ function mirror(m, st) {
   const feed = m.feed.map(f => f.text);
   if (feed.join('\n') !== st.feed.join('\n')) { st.feed.clear(); for (const f of feed) st.feed.push(f); }
 }
+
+// how far from its drone a phone can see: a phone's screen shows about 650 world units from its middle, a
+// desktop's up to about 960, and the scanner gadget reaches 700. A little farther before things drop out of
+// view again, so a drone on the edge doesn't flicker in and out.
+const VIEW = 1100, VIEW_OUT = 1250;
+// the events that happen somewhere (shots, hits, sparks, wrecks) carry x, y at [1], [2]; the rest are
+// about one drone, whose id is at [1]
+const PLACED = new Set(['b', 'h', 'w', 's', 'x']);
+// a phone's eye: its drone while it's in the field. Out of it (waiting, watching, between matches) it sees everything.
+// whether a shot, hit or wreck is your own (as shooter or target), wherever it is
+const involves = (e, id) => (e[0] === 'b' ? e[6] === id : (e[0] === 'h' || e[0] === 'x') && (e[3] === id || e[4] === id));
+const eyeOf = (m, p) => (m.phase === 'live' && p && p.state === 'in' ? p : null);
 
 class BattleRoom extends Room {
   maxClients = 8;   // people; bots fill the rest of the match
@@ -115,7 +132,9 @@ class BattleRoom extends Room {
     this.state.zone = new Zone();
     // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
     this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: walls => {
-      this.walls = walls; this.state.match++; this.broadcast('walls', walls);
+      const sw = this.state.walls; sw.clear();
+      for (const w of walls) { const s = new Wall(); s.x = w.x; s.y = w.y; s.w = w.w; s.h = w.h; s.k = w.k; sw.push(s); }
+      this.state.match++;
       console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
     } });
     this.match.syncBots();
@@ -130,9 +149,34 @@ class BattleRoom extends Room {
       }
       this.match.update();
       mirror(this.match, this.state);
-      // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks
-      if (this.match.events.length) this.broadcast('ev', this.match.events);
+      this.views();
+      // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks.
+      // Like the state, each phone only hears about what happens near it (and everything about its own drone).
+      const evs = this.match.events;
+      if (evs.length) for (const client of this.clients) {
+        const p = client.userData && client.userData.p, eye = eyeOf(this.match, p); if (!p) continue;
+        const mine = eye ? evs.filter(e => (PLACED.has(e[0]) ? Math.hypot(e[1] - eye.x, e[2] - eye.y) < VIEW_OUT || involves(e, p.id) : e[1] === p.id))
+          : evs.filter(e => PLACED.has(e[0]) || e[1] === p.id);
+        if (mine.length) client.send('ev', mine);
+      }
     }, 1000 / TICK);
+  }
+
+  // what each phone can see: drones, loot and crates within VIEW of its drone (dropping out past VIEW_OUT),
+  // its own drone always, and everything while it isn't in the field
+  views() {
+    const m = this.match, st = this.state;
+    for (const client of this.clients) {
+      const p = client.userData && client.userData.p, v = client.view; if (!p || !v) continue;
+      const eye = eyeOf(m, p);
+      const show = (obj, x, y) => {
+        const d = eye ? Math.hypot(x - eye.x, y - eye.y) : 0, has = v.has(obj);
+        if (!has && d < VIEW) v.add(obj); else if (has && d > VIEW_OUT) v.remove(obj);
+      };
+      for (const q of Object.values(m.players)) { const s = st.players.get(String(q.id)); if (s) show(s, q === p ? (eye ? eye.x : 0) : q.x, q === p ? (eye ? eye.y : 0) : q.y); }
+      st.items.forEach(s => show(s, s.x, s.y));
+      st.crates.forEach(s => show(s, s.x, s.y));
+    }
   }
 
   onJoin(client, options) {
@@ -140,9 +184,10 @@ class BattleRoom extends Room {
     this.match.input(p, 'name', { name: options && options.name });
     this.match.syncBots();
     client.userData = { p };
+    client.view = new StateView();
     client.send('you', { id: p.id });
-    client.send('walls', this.walls);
     mirror(this.match, this.state);
+    this.views();
   }
 
   onLeave(client) {

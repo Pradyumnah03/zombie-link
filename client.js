@@ -804,7 +804,13 @@ document.getElementById('go').onclick = async () => {
   const scene = () => game.scene.getScene('battle');
   room.onMessage('you', d => { me = d.id; });
   pickBuild(build); pickSide(side);   // tell the room the build and side you picked last time
-  room.onMessage('walls', ws => { buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
+  let wallsOf = -1;   // the city comes with the state: a new match number means new walls
+  room.onStateChange(st => {
+    if (st.match === wallsOf) return;
+    wallsOf = st.match;
+    const ws = st.walls.toArray().map(w => ({ x: w.x, y: w.y, w: w.w, h: w.h, k: w.k }));
+    buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
+  });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
   room.onLeave(() => setTimeout(() => location.reload(), 1000));
 };
