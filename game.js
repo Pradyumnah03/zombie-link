@@ -11,29 +11,43 @@
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
 const S = require('./shared/sim');
 const TICK = 1000 / 30, DT = TICK / 1000;
-const BETWEEN = 6;           // seconds of results after a match
-const LOBBY = 12;            // then this many seconds of matchmaking (pick a build) before everyone drops in together
-const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
+// every tunable number lives here. For playtests, override any of them without editing code:
+//   TUNE='{"LOBBY":3,"PADS":[[5,10]],"PEOPLE":true}' node server.js
+// PEOPLE makes bots treat each other the way they treat a person (slower to react, less accurate,
+// and calm toward them), so a bot-only run approximates a room of people.
+const T = {
+  BETWEEN: 6,           // seconds of results after a match
+  LOBBY: 12,            // then this many seconds of matchmaking (pick a build) before everyone drops in together
+  DONE_GRACE: 4,        // once every human is out of the match, it ends this many seconds later
+  BOT_LEAD: 0.5, BOT_ACQUIRE: 0.4, BOT_SPREAD: 0.06,   // bots aim like a decent human, not a machine
+  // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
+  // and back off once hurt. After that they hunt.
+  BOT_CALM: [140, 190], CALM: { sight: 140, reach: 120, flee: 70 }, HUNT: { sight: 300, flee: 45 },
+  // against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
+  // while calm they only notice a person who comes close or shoots them
+  VS_HUMAN: { acquire: 0.75, spread: 0.1, calmSight: 90 },
+  // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
+  STAGES: [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
+    [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
+  ],
+  // extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
+  // EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
+  // The last drone standing extracts too, with a bonus.
+  PADS: [[95, 110], [130, 145], [165, 180]],   // [announced at, opens at] seconds into the match
+  LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
+  CRATE_RELIC: 0.22, BOT_RELIC: 0.3,   // the chance a crate holds a relic, and that a bot drops in carrying one
+  BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
+  PEOPLE: false,
+};
+const tune = JSON.parse(process.env.TUNE || '{}');
+for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
+Object.assign(T, tune);
+const { BETWEEN, LOBBY, DONE_GRACE, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
+  LAST_BONUS, CRATE_SALVAGE, CRATE_RELIC, BOT_RELIC, BOT_GREED, PEOPLE } = T;
+const { EXTRACT, PAD_R } = S;
+const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
 const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS } = S, SEARCH_TIME = 1;
-const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
-// for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
-// and back off once hurt. After that they hunt.
-const BOT_CALM = [140, 190], CALM = { sight: 140, reach: 120, flee: 70 }, HUNT = { sight: 300, flee: 45 };
-// against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
-// while calm they only notice a person who comes close or shoots them
-const VS_HUMAN = { acquire: 0.75, spread: 0.1, calmSight: 90 };
-// the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
-const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
-  [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
-];
-// extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
-// EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
-// The last drone standing extracts too, with a bonus.
-const PADS = [[95, 110], [130, 145], [165, 180]];   // [announced at, opens at] seconds into the match
-const { EXTRACT, PAD_R } = S, LAST_BONUS = 100, CRATE_SALVAGE = [15, 35];
-const CRATE_RELIC = 0.22, BOT_RELIC = 0.3;   // the chance a crate holds a relic, and that a bot drops in carrying one
-const BOT_GREED = [150, 300];   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
@@ -223,7 +237,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // ---------- a new match: fresh ruins and crates, everyone drops in ----------
   function newMatch() {
     matchNo++;
-    matchSeed = (seed + Math.imul(matchNo, 0x9e3779b9)) >>> 0; random = seeded(matchSeed);   // each match has its own seed
+    matchSeed = (seed + Math.imul(matchNo - 1, 0x9e3779b9)) >>> 0; random = seeded(matchSeed);   // each match has its own seed (the first uses the room's seed as is, so SEED=<a logged seed> replays that match)
     // crate gear comes from a shuffled bag (rex gashapon): every piece turns up before any repeats
     lootBag = new Gashapon({ mode: 'shuffle', reload: true, items: Object.fromEntries(LOOT.map(k => [k, 2])), rnd: { frac: () => random() } });
     size = sizeFor(Object.keys(players).length);
@@ -322,7 +336,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
     const sight = time < b.calm ? CALM.sight : HUNT.sight;
     b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
-    for (const o of raiders()) if (o !== b && dist(b, o) < (o.bot || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
+    for (const o of raiders()) if (o !== b && dist(b, o) < (asBot(o) || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
     if (random() < 0.15) b.strafe = -b.strafe;
     return true;
   }
@@ -400,7 +414,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
   // ---------- shooting: players aim and pull the trigger; bots pick a target and aim for it ----------
   function fire(p, W, a) {
-    const spread = W.spread + (p.bot ? (p.tgt && !p.tgt.bot ? VS_HUMAN.spread : BOT_SPREAD) : 0);
+    const spread = W.spread + (p.bot ? (p.tgt && !asBot(p.tgt) ? VS_HUMAN.spread : BOT_SPREAD) : 0);
     for (let i = 0; i < (W.pellets || 1); i++) {
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
@@ -427,7 +441,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
     const reach = time < p.calm && time - p.hurtT > 3 ? CALM.reach : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
-    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < (t.bot || time >= p.calm || t === p.foe ? reach : VS_HUMAN.calmSight);
+    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < (asBot(t) || time >= p.calm || t === p.foe ? reach : VS_HUMAN.calmSight);
     if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
       let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
       const cands = raiders().filter(ok).sort((a, b) => dist(p, a) - dist(p, b));
@@ -439,7 +453,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.acq += DT;
     const t = p.tgt, lead = BOT_LEAD * dist(p, t) / W.speed;   // half-lead moving targets: dodging works on bots
     p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
-    if (p.acq >= (t.bot ? BOT_ACQUIRE : VS_HUMAN.acquire) && p.cool <= 0) fire(p, W, p.aim);
+    if (p.acq >= (asBot(t) ? BOT_ACQUIRE : VS_HUMAN.acquire) && p.cool <= 0) fire(p, W, p.aim);
   }
   function equip(p, it) {
     const g = GEAR[it.v], old = p.kit[g.slot];
@@ -593,4 +607,4 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-module.exports = { init, createMatch, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };

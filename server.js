@@ -113,7 +113,8 @@ class BattleRoom extends Room {
   onCreate() {
     this.state = new State();
     this.state.zone = new Zone();
-    this.match = createMatch({ onWalls: walls => {
+    // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
+    this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: walls => {
       this.walls = walls; this.state.match++; this.broadcast('walls', walls);
       console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
     } });

@@ -39,6 +39,23 @@ The war between people and the Visitors ended with no winner. People hide in she
 
 Open http://<your-computer-ip>:3000 on phones on the same Wi-Fi.
 
+## Test and tune
+
+    npm test                       # the rules: lobby, builds, extraction, relics, seeded replays
+    npm run balance -- 40          # 40 bot-only matches, as fast as the CPU allows: length, extraction, gear
+    npm run playtest -- --phones 2 # scripted iPhones play a real match against a local server
+
+Every tunable number (lobby length, storm stages, pad schedule, bot calm time, relic chances...) is in the `T`
+table at the top of `game.js`, and any of them can be overridden without editing code:
+
+    TUNE='{"LOBBY":3,"PADS":[[5,10]]}' npm start
+    TUNE='{"PEOPLE":true}' npm run balance        # bots treat each other like people: a stand-in for an all-human room
+    npm run playtest -- --tune '{"VS_HUMAN":{"acquire":999,"spread":0.1,"calmSight":0}}'   # bots never shoot people
+
+The server logs each match's seed. `SEED=<seed> npm start` starts a room on that match again (the bots and
+loot replay; people don't). The play test's options are listed at the top of `tools/playtest.js`:
+`--matches`, `--build`, `--side`, `--relics`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--verbose`.
+
 ## Deploy
 
 Click the button above (or create a Render Blueprint from this repo). `render.yaml` sets up a free Node web service.

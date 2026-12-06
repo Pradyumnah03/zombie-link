@@ -1,6 +1,7 @@
 // Balance test: plays whole matches of bots (no people) as fast as the CPU allows and reports how long
 // matches last, how many drones are still up over time, how drones go down, and which gear wins.
 // Run: node tools/balance.js [matches] [first seed]   (match m uses seed + m, so any match can be replayed)
+// Tune without editing code: TUNE='{"BOT_CALM":[90,120]}' node tools/balance.js; '{"PEOPLE":true}' approximates a room of people.
 const G = require('../game');
 const N = +process.argv[2] || 40, SEED = +process.argv[3] || 1;
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
@@ -37,7 +38,7 @@ G.init().then(() => {
     if (w) { inc(wins, `${w.kit.weapon}${w.kit.armor ? '+' + w.kit.armor : ''}`); inc(held, w.kit.weapon); }
     g.dispose();   // frees the match's physics world and navmesh
   }
-  console.log(`${N} matches of ${G.RAIDERS} bots`);
+  console.log(`${N} matches of ${G.RAIDERS} bots, seeds ${SEED}-${SEED + N - 1}${process.env.TUNE ? `, tune ${process.env.TUNE}` : ''}`);
   console.log(`match length   median ${fmt(pct(lens, 0.5))}  (10% ${fmt(pct(lens, 0.1))}, 90% ${fmt(pct(lens, 0.9))})`);
   const drones = out.extracted + out.won + out.downed;
   console.log(`drones         extracted ${(100 * out.extracted / drones).toFixed(0)}%, last standing ${(100 * out.won / drones).toFixed(0)}%, downed ${(100 * out.downed / drones).toFixed(0)}%   salvage out: median ${pct(banked, 0.5)}`);

@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "balance": "node tools/balance.js",
+    "playtest": "node tools/playtest.js"
   },
   "license": "ISC",
   "dependencies": {
