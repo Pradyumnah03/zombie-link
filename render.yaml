@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: zombie-link
+    name: lamplighters
     runtime: node
     plan: free
     buildCommand: npm install
