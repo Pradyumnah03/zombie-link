@@ -11,6 +11,8 @@ const sizeFor = n => Math.min(5000, 1500 + 250 * n);
 let size = sizeFor(1);
 const LINK_RANGE = 260;            // players closer than this are "linked"
 const TICK = 1000 / 30;
+// zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
+const SPAWN_BASE = 0.5, SPAWN_RAMP = 60;
 const MEDKIT_HEAL = 60;            // shared between the picker and everyone linked to them
 const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
@@ -188,7 +190,7 @@ function update() {
   } else resetTimer = 0;
 
   // spawn zombies around players, faster over time
-  const rate = (1 + time / 20) * Math.max(1, alive.length) * dt;
+  const rate = (SPAWN_BASE + time / SPAWN_RAMP) * Math.max(1, alive.length) * dt;
   if (alive.length && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
     const big = Math.random() < Math.min(0.3, time / 300);
