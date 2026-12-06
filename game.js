@@ -302,7 +302,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const padAt = p => pads.find(d => d.open && dist(p, d) < PAD_R);
   function endMatch(winner) {
     phase = 'over'; overT = 0;
-    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST DRONE STANDING`); extract(winner, LAST_BONUS); }
+    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST RIG STANDING`); extract(winner, LAST_BONUS); }
     // no last drone (every person is out): the bots still standing leave the field together, tied, so the
     // results don't change under you while they keep fighting
     const left = raiders();
