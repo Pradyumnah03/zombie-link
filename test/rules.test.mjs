@@ -146,7 +146,7 @@ const S = (await import('../shared/sim.js')).default;
   A.build = 'scout';
   g4.newMatch();
   const launched = g4.events.find(e => e[0] === 'l' && e[1] === A.id);
-  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it in relics');
+  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it from its salvage stash');
   g4.walls = []; g4.crates = []; g4.items = []; Object.assign(g4.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };

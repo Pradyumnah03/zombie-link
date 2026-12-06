@@ -25,14 +25,14 @@ const PAD_R = 50, EXTRACT = 8;
 // relics: things from before the war, found in the ruins. Get them out and they pay for builds.
 const RELICS = ['A MUSIC BOX', "A CHILD'S DRAWING", 'A WEDDING RING', 'A PAPER CRANE', 'A FAMILY PHOTO', 'A POCKET RADIO', 'A SEED PACKET',
   'A LIBRARY CARD', 'A SINGING SHELL', 'A GLASS FEATHER', 'A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'];
-// starter builds: picked while waiting for a match, paid for in relics each launch (bots don't pay).
+// starter builds: picked while waiting for a match, paid for in salvage from your stash each launch (bots don't pay).
 // Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
   scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
-  assault: { name: 'ASSAULT', cost: 2, kit: { weapon: 'rifle', armor: '', gadget: '' } },
-  brawler: { name: 'BRAWLER', cost: 2, kit: { weapon: 'scatter', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', cost: 1, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  mechanic: { name: 'MECHANIC', cost: 1, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  assault: { name: 'ASSAULT', cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  mechanic: { name: 'MECHANIC', cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 // firing slows you for RECOIL steps after each shot, by the gun's kick (heavier guns more), so standing

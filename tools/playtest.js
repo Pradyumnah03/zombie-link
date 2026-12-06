@@ -4,7 +4,7 @@
 // It starts its own server (so TUNE and SEED apply), then prints one line per phone per match and a summary.
 //
 //   node tools/playtest.js [--phones 1] [--matches 1] [--build scavenger|assault|...] [--side human|visitor]
-//                          [--relics 3] [--seed n] [--tune '{"LOBBY":3}'] [--shots dir] [--port 3100] [--greed 150]
+//                          [--stash 1000] [--seed n] [--tune '{"LOBBY":3}'] [--shots dir] [--port 3100] [--greed 150]
 //                          [--raiders 8] [--verbose]
 //
 // --raiders: drones in each match, bots filling in around the phones (the server's RAIDERS).
@@ -19,7 +19,7 @@ const S = require('../shared/sim');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const PHONES = +arg('phones', 1), MATCHES = +arg('matches', 1), PORT = +arg('port', 3100 + (process.pid % 500));
-const BUILD = arg('build', 'scavenger'), SIDE = arg('side', 'human'), RELICS = +arg('relics', 3), GREED = +arg('greed', 150);
+const BUILD = arg('build', 'scavenger'), SIDE = arg('side', 'human'), STASH = +arg('stash', 1000), GREED = +arg('greed', 150);
 const VERBOSE = process.argv.includes('--verbose'), SHOTS = arg('shots', ''), SEED = arg('seed', ''), TUNE = arg('tune', process.env.TUNE || '');
 const SIDES = ['human', 'visitor'], BUILDS = Object.keys(S.BUILDS);
 const buildOf = n => (BUILD === 'mix' ? BUILDS[(n - 1) % BUILDS.length] : BUILD), sideOf = n => (SIDE === 'mix' ? SIDES[(n - 1) % 2] : SIDE);
@@ -45,8 +45,8 @@ function startServer() {
 
 async function phone(browser, n, results) {
   const c = await browser.newContext({ ...devices['iPhone 13'] });
-  await c.addInitScript(([b, s, r, name]) => { if (!sessionStorage.pt) { sessionStorage.pt = 1; Object.assign(localStorage, { rbuild: b, rside: s, rrelics: r, rname: name, rstash: 0 }); } },
-    [buildOf(n), sideOf(n), RELICS, `TEST${n}`]);
+  await c.addInitScript(([b, s, r, name]) => { if (!sessionStorage.pt) { sessionStorage.pt = 1; Object.assign(localStorage, { rbuild: b, rside: s, rstash: r, rname: name, rrelics: 0 }); } },
+    [buildOf(n), sideOf(n), STASH, `TEST${n}`]);
   const p = await c.newPage(), errors = [];
   p.on('pageerror', e => errors.push(e.message));
   p.on('console', msg => { if (msg.type() === 'error' || (msg.type() === 'warning' && !/GPU|WebGL|AudioContext/i.test(msg.text()))) errors.push(`console ${msg.type()}: ${msg.text().slice(0, 200)}`); });

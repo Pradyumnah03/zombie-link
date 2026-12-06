@@ -17,8 +17,8 @@ The war between people and the Visitors ended with no winner. People hide in she
 - **The storm.** A rust storm that scrambles drone signals closes in, in stages. A dotted line shows where it will close to next, and a SAFE marker points there when it's off screen. Outside it your feed fills with static and your drone loses health every second, more with each stage, and armor doesn't help.
 - **Salvage and extraction.** Crates give salvage as well as gear (drawn from a shuffled bag, so every piece turns up before any repeats), and a downed drone drops the salvage it carried. From about 1:50, extraction pads open one after another inside the safe circle, each announced 15 seconds ahead. Stand on an open pad for 8 seconds without being hit and your drone leaves with its salvage, which goes to your stash. Everyone sees you extracting. Bots head for a pad once they carry enough.
 - **One drone.** When yours goes down, its parts and salvage spill on the ground, the feed cuts to static (SIGNAL LOST) and you watch the rest of the match through other drones' feeds. The last drone standing wins and extracts with a 100-salvage bonus; the results rank everyone by place. If every human is out or extracted, the match ends a few seconds later.
-- **Matchmaking.** Before each match there's a short countdown, and everyone drops in together when it ends. While you wait, pick your side and a starter build, paid for in relics each launch: Scavenger (arm pistol, free), Assault (pulse rifle, 2 relics), Brawler (scatter cannon, 2), Scout (arm pistol and light frame, 1) or Mechanic (arm pistol and repair nanites, 1). Join during a match and you watch until the next countdown, unless only bots are left in it: then the countdown starts right away.
-- **Relics** are things from before the war (a music box, a paper crane, a Visitor letter) found in some crates; some bots carry one. A downed drone drops its relics, and relics you extract go to your stash. You start with 3. Your stash, wins, side and build are kept on your phone.
+- **Matchmaking.** Before each match there's a short countdown, and everyone drops in together when it ends. While you wait, pick your side and a starter build, paid for with salvage from your stash each launch: Scavenger (arm pistol, free), Assault (pulse rifle, 200 salvage), Brawler (scatter cannon, 200), Scout (arm pistol and light frame, 100) or Mechanic (arm pistol and repair nanites, 100). Salvage you extract is what buys a better start next time. Join during a match and you watch until the next countdown, unless only bots are left in it: then the countdown starts right away.
+- **Relics** are things from before the war (a music box, a paper crane, a Visitor letter) found in some crates; some bots carry one. A downed drone drops its relics, and relics you extract go to your stash, a collection of what you've brought home. You start with 300 salvage. Your stash, wins, side and build are kept on your phone.
 - **Bots** fill each match to 8 drones. For their first few minutes they mostly loot, and against people they react a little slower and aim a little worse than against each other, so a person can hold their own.
 - **Rooms.** Each room holds up to 8 people. When one fills up, the next player gets a new room, so several matches can run at once.
 
@@ -54,7 +54,7 @@ table at the top of `game.js`, and any of them can be overridden without editing
 
 The server logs each match's seed. `SEED=<seed> npm start` starts a room on that match again (the bots and
 loot replay; people don't). The play test's options are listed at the top of `tools/playtest.js`:
-`--matches`, `--build`, `--side`, `--relics`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--verbose`.
+`--matches`, `--build`, `--side`, `--stash`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--verbose`.
 
 ## Deploy
 
