@@ -31,7 +31,9 @@
   <p class="lead">Light every street lamp before the shadows get you.</p>
   <ul>
     <li>Drag anywhere to walk. Your lantern flicks sparks at shadows on its own.</li>
-    <li>Stand at a lamp to light it — faster together. Lit lamps keep shadows out.</li>
+    <li>Stand at a lamp to light it — faster together. Lit lamps keep shadows out, but they burn oil: stand at one to top it up.</li>
+    <li>Big wraiths shrug off sparks and smother lonely lamps. Stand at a lamp and it flares — its glow burns wraiths away.</li>
+    <li>Light every lamp at the same time to bring the dawn.</li>
     <li>Walk close to friends and your lights merge: brighter, warmer, and it burns shadows.</li>
     <li>Oil refills your flame and is shared with everyone in your light. Stand on a fallen friend to relight them.</li>
   </ul>
@@ -41,7 +43,10 @@
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
-const LAMP_R = 150;
+const LAMP_R = 150, LAMP_MIN_R = 60;
+// a lit lamp's light shrinks as its oil runs down (fuel is 0..1)
+const FLARE = 60;
+const lampR = (lit, fuel) => (lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * fuel : 0);
 let me = null, st = null, ws, floaters = [], walls = [], windows = [], dawnAt = 0, dpr = 1;
 
 function resize() {
@@ -126,6 +131,7 @@ function draw() {
   const zoom = Math.min(1, Math.min(w, h) / 600);
   const toWorld = c => { c.translate(w / 2, h / 2); c.scale(zoom, zoom); c.translate(-self.x, -self.y); };
   const flick = id => 1 + 0.035 * Math.sin(now / 90 + id * 1.7) + 0.02 * Math.sin(now / 37 + id);
+  const lowFlick = (fuel, seed) => (fuel < 0.25 ? 1 - 0.12 * Math.max(0, Math.sin(now / 70 + seed)) : 1);
 
   ctx.save(); toWorld(ctx);
 
@@ -139,8 +145,9 @@ function draw() {
 
   // warm ground light: lit lamps and every lantern (pools overlap into one warm patch)
   ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y, lit, prog] of st.lamps || []) {
-    if (lit) glow(ctx, x, y, LAMP_R + 30, '255,190,95', 0.22);
+  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) {
+    if (lit) glow(ctx, x, y, lampR(lit, fuel) * lowFlick(fuel, x) + 30, '255,190,95', 0.22);
+    if (flare) glow(ctx, x, y, lampR(lit, fuel) + FLARE + 20, '255,235,170', 0.16 + 0.06 * Math.sin(now / 90 + x));
     else if (prog > 0) glow(ctx, x, y, 30 + 60 * prog, '255,190,95', 0.18 * prog);
   }
   for (const p of st.players) if (!p.dead) glow(ctx, p.x, p.y, p.light * flick(p.id), '255,200,120', p.pool > 1 ? 0.2 : 0.1);
@@ -160,12 +167,18 @@ function draw() {
   ctx.strokeStyle = '#5a3d1e'; ctx.lineWidth = 6; ctx.strokeRect(-half, -half, half * 2, half * 2);
 
   // street lamps: post, glass head, lighting progress ring, edge of the safe light
-  for (const [x, y, lit, prog] of st.lamps || []) {
-    if (lit) { ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(255,200,110,0.25)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, LAMP_R, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) {
+    if (lit) {
+      ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(255,200,110,0.25)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, lampR(lit, fuel), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      // oil gauge: a ring around the lamp head, red when it's nearly out
+      ctx.strokeStyle = '#0008'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.stroke();
+      ctx.strokeStyle = fuel < 0.25 ? '#ff6a3d' : '#ffd27a'; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + fuel * Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = '#0008'; ctx.beginPath(); ctx.ellipse(x + 4, y + 6, 12, 6, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#1c1c22'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
-    ctx.fillStyle = lit ? '#fff0b8' : '#4a4a55'; ctx.strokeStyle = lit ? '#ffcf6b' : '#25252c'; ctx.lineWidth = 3;
+    ctx.fillStyle = lit ? (fuel < 0.25 && Math.sin(now / 60 + x) > 0.3 ? '#c98a3a' : '#fff0b8') : '#4a4a55'; ctx.strokeStyle = lit ? '#ffcf6b' : '#25252c'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.roundRect(x - 9, y - 9, 18, 18, 4); ctx.fill(); ctx.stroke();
     if (!lit && prog > 0) {
       ctx.strokeStyle = '#ffc857'; ctx.lineWidth = 5; ctx.lineCap = 'round';
@@ -225,7 +238,7 @@ function draw() {
   const fs = fog.scale;
   fctx.setTransform(1, 0, 0, 1, 0, 0);
   fctx.globalCompositeOperation = 'source-over'; fctx.clearRect(0, 0, fog.width, fog.height);
-  fctx.fillStyle = `rgba(4,5,12,${0.93 * (1 - dawnK)})`; fctx.fillRect(0, 0, fog.width, fog.height);
+  fctx.fillStyle = `rgba(4,5,12,${0.86 * (1 - dawnK)})`; fctx.fillRect(0, 0, fog.width, fog.height);
   fctx.setTransform(fs, 0, 0, fs, 0, 0); toWorld(fctx);
   fctx.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r) => {
@@ -234,13 +247,34 @@ function draw() {
     fctx.fillStyle = g; fctx.beginPath(); fctx.arc(x, y, r, 0, 7); fctx.fill();
   };
   for (const p of st.players) if (!p.dead) hole(p.x, p.y, p.light * 1.25 * flick(p.id)); else hole(p.x, p.y, 45);
-  for (const [x, y, lit, prog] of st.lamps || []) hole(x, y, lit ? LAMP_R + 60 : 40 + 70 * prog);
+  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + (flare ? FLARE + 70 : 60) : 40 + 70 * prog);
   for (const [x, y] of st.bullets) hole(x, y, 30);
   ctx.drawImage(fog, 0, 0, w, h);
 
-  // shadows' eyes glint through the fog
   ctx.save(); toWorld(ctx);
+  // flaring lamps: a bright scorching band where wraiths burn, drawn above the fog so it reads
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [x, y, lit, , fuel, flare] of st.lamps || []) {
+    if (!flare) continue;
+    const r0 = lampR(lit, fuel), pulse = 0.5 + 0.5 * Math.sin(now / 120 + x);
+    const g = ctx.createRadialGradient(x, y, r0, x, y, r0 + FLARE);
+    g.addColorStop(0, 'rgba(255,220,140,0)'); g.addColorStop(0.75, `rgba(255,220,140,${0.12 + 0.08 * pulse})`); g.addColorStop(1, 'rgba(255,220,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r0 + FLARE, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(255,235,180,${0.35 + 0.25 * pulse})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(x, y, r0 + FLARE, 0, 7); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // shadows' eyes glint through the fog; wraiths caught in a flare smoulder
   for (const [x, y, r] of st.zombies) {
+    const big = r > 15;
+    // a wraith caught in a flaring lamp's glow smoulders
+    if (big && (st.lamps || []).some(([lx, ly, lit, , fuel, flare]) => flare && Math.hypot(x - lx, y - ly) < lampR(lit, fuel) + r + FLARE)) {
+      for (let i = 0; i < 8; i++) {
+        const a = now / 300 + i * 0.785, e = (now / 400 + i * 0.37) % 1;
+        ctx.fillStyle = `rgba(255,${140 + 80 * e | 0},60,${1 - e})`;
+        ctx.fillRect(x + Math.cos(a) * r * 0.9 - 3, y + Math.sin(a) * r * 0.9 - 3 - e * 22, 6, 6);
+      }
+    }
     const a = Math.atan2(self.y - y, self.x - x), e = r * 0.35, f = r * 0.3;
     for (const s of [-1, 1]) {
       const ex = x + Math.cos(a) * f - Math.sin(a) * e * s, ey = y + Math.sin(a) * f + Math.cos(a) * e * s;
