@@ -1,22 +1,22 @@
-# Lamplighters
+# Rustfall
 
-Tiny multiplayer night-time co-op game with 8-bit art, built for phones. Keep the town's lamps burning until dawn.
+Tiny multiplayer 8-bit extraction shooter for phones. Drop into a ruined city, loot scrap, fight machines and other raiders, and get out alive with what you carry.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 
 ## Play
 
-The only control is walking: drag anywhere on the screen.
+The only control is walking: drag anywhere on the screen. Your gun fires on its own at the nearest enemy in range and in sight.
 
-- **Walk through a lamp** to light it, or to refill it. Lamps burn down, and their light shrinks as they do.
-- **Monsters go for the nearest light.** Spectres and wraiths smother lamps and attack lamplighters.
-- **Light burns monsters.** Lamplight burns them, and so does your lantern. Friends' lanterns merged into one light pool burn hardest and slow monsters down.
-- **Burned monsters drop sparks.** Walk over them to make your own light bigger.
-- **The moon crosses the top of the screen.** When it sets, dawn comes. If at least half the lamps are still burning, the night is survived and the next one is harder.
-- **The run is lost** if fewer than half the lamps are burning at dawn, or if everyone falls.
-- Herbs heal you, shared across your light pool. Stand on a fallen friend for 1.5s to revive them.
-- About three lamps per player: every lamplighter is needed.
-- Playing alone? Three AI lamplighters (Ava, Max and Zed) keep you company until a second real player joins.
+- **Loot.** Stand at a crate for a second to search it for scrap. Crates also drop med kits, armor plates and better guns.
+- **Guns.** You drop in with a pipe pistol. Find a scrap rifle, a scattergun or a rail carbine.
+- **Machines.** Hornet drones fly over the rubble and zap you up close. Striders are slow walkers that fire bolts. Gunfire draws machines in. Destroyed machines drop scrap.
+- **Other raiders.** Everyone else is fair game, human or bot. Kill a raider and their pack drops where they fell.
+- **Extract.** Stand on a hazard-striped lift for 5 seconds without getting hit to bank your pack into your stash. Markers at the screen edge point to the lifts, and flash red when someone else is on one.
+- **Die and you drop everything.** If the 4-minute raid ends while you're still inside, you lose your pack too.
+- After dying or extracting you drop back in 5 seconds later, until the last 40 seconds of the raid.
+- Your stash is kept on your phone. The raid-over screen ranks everyone by stash.
+- Bots (Rook, Vex, Kade and friends) fill each raid up to six raiders.
 
 ## Run locally
 

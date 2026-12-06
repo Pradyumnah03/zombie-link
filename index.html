@@ -4,24 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Lamplighters</title>
+<title>Rustfall</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #06060b; touch-action: none;
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #110e0b; touch-action: none;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
   #c { width: 100vw; height: 100vh; }
   #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto;
     gap: 14px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
-    background: #06060b; color: #d9cdb4; text-align: center; font: 15px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-  #join .lead { margin: 0; max-width: 330px; color: #e8c987; }
-  #join .best { margin: 0; color: #a8b4d8; min-height: 1em; }
-  #join ul { margin: 0; padding: 0; list-style: none; max-width: 330px; text-align: left; color: #a89f8e; font-size: 14px; }
-  #join li { margin: 7px 0; padding-left: 20px; position: relative; }
-  #join li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 6px; height: 6px; background: #ffb84d; box-shadow: 0 0 6px #ff9a2e; }
+    background: #110e0b; color: #d8c8a8; text-align: center; font: 15px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  #join .lead { margin: 0; max-width: 330px; color: #e8b86a; }
+  #join .stash { margin: 0; color: #a89f8e; min-height: 1em; }
   #join input, #join button { font: bold 17px ui-monospace, Menlo, Consolas, monospace; min-height: 50px; padding: 0 16px; width: 250px;
-    border: 3px solid #0c0a10; border-radius: 0; box-shadow: 4px 4px 0 #000; box-sizing: border-box; }
-  #join input { background: #d9cdb4; color: #15110c; }
-  #join button { background: #ffb84d; color: #2a1405; text-transform: uppercase; letter-spacing: 1px; }
+    border: 3px solid #0c0a08; border-radius: 0; box-shadow: 4px 4px 0 #000; box-sizing: border-box; }
+  #join input { background: #d8c8a8; color: #15110c; }
+  #join button { background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); color: #1a1205; text-transform: uppercase; letter-spacing: 1px; }
   #join button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
   #join input:focus-visible, #join button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 2px; }
 </style>
@@ -30,21 +27,19 @@
 <canvas id="c"></canvas>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Walk through lamps to light them.<br>Keep half of them burning until dawn.</p>
-  <p class="best" id="best"></p>
+  <p class="lead">Loot the ruins. Your gun fires on its own.<br>Reach a lift to keep your scrap.</p>
+  <p class="stash" id="stash"></p>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
-  <button id="go">Light the lamps</button>
+  <button id="go">Drop in</button>
 </div>
 <script>
 // ---------- 8-bit look: the world is drawn into a small canvas and scaled up with hard pixels ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const lc = document.createElement('canvas'), lx = lc.getContext('2d');   // low-res world
-const fc = document.createElement('canvas'), fx = fc.getContext('2d');   // low-res fog
 const PX = 3;                                    // screen px per art pixel
-const LAMP_R = 150, LAMP_MIN_R = 60;
-const lampR = (lit, fuel) => (lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * fuel : 0);
-let me = null, st = null, ws, floaters = [], walls = [], roofs = [], dawnAt = 0, dpr = 1;
-const seen = {};                                 // per player: last position, facing, last time moving
+let me = null, st = null, ws, walls = [], dpr = 1, weapons = ['PIPE PISTOL', 'SCRAP RIFLE', 'SCATTERGUN', 'RAIL CARBINE'];
+let floaters = [], parts = [], lastFrame = performance.now(), camX = 0, camY = 0, camSet = false;
+const seen = {};                                 // per player: last position and last time moving
 
 function resize() { dpr = window.devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
 addEventListener('resize', resize); resize();
@@ -90,125 +85,168 @@ function sprite(key, rows, pal, flip) {
   }));
   return (cache[id] = c);
 }
-const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.min(255, Math.round(v * k));
-  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+const mix = (hex, hex2, t) => { const a = parseInt(hex.slice(1), 16), b = parseInt(hex2.slice(1), 16), f = s => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
+  return `rgb(${f(16)},${f(8)},${f(0)})`; };
+const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
-// a hooded lamplighter (11x14)
-const HOOD = [
+// a raider (11x14): dusty hood, goggles, gas mask, a scarf and jacket in their colour, a backpack
+const RAIDER = [
   '...kkkkk...',
-  '..kcccccck.',
-  '.kccddddcck',
-  '.kcdsssdck.',
-  '.kcdesedck.',
-  '.kcdsssdck.',
-  '.kccdddcck.',
-  'kccccccccck',
-  'kccdcccdcck',
-  'kcdccccccdk',
-  'kccdcccdcck',
-  'kccccccccck',
-  '.kddkkkddk.',
+  '..khhhhhk..',
+  '.khhhhhhhk.',
+  '.khgGkGghk.',
+  '.khmmmmmhk.',
+  '..kmMMMmk..',
+  '.kssssssskk',
+  'kjjjsjjjbbk',
+  'kjJjjjJjbbk',
+  'kjjjjjjjbbk',
+  'kjjJjjjJbbk',
+  '.kjjjjjjkk.',
+  '.kppkkppk..',
 ];
-const FEET = ['.kk.....kk.', '..kk...kk..'];
-function hoodSprite(color, frame, flip, dead) {
-  const c = dead ? '#55525e' : color;
-  return sprite('hood' + c + frame, [...HOOD, FEET[frame]],
-    { k: '#0b0a10', c, d: shade(c, 0.55), s: '#211a19', e: dead ? '#211a19' : '#ffd9a0' }, flip);
+const RFEET = ['.kk.....kk.', '..kk...kk..'];
+function raiderSpr(color, frame, flip, hurt) {
+  const rows = [...RAIDER, RFEET[frame]];
+  if (hurt) return sprite('rh' + frame, rows, white(rows), flip);
+  return sprite('r' + color + frame, rows, { k: '#0d0b09', h: '#8a7a5c', g: '#7fe0ff', G: '#d8fbff', m: '#6a6660', M: '#3e3b38',
+    s: color, j: mix(color, '#6b5a40', 0.55), J: mix(color, '#3a3024', 0.6), b: '#5a4632', p: '#3a3530' }, flip);
 }
-// a lamplighter's staff (8x25): a tall wooden pole with an iron crook, the lantern hanging from it
-const STAFF = [
-  '.kkkkk..', 'kmmmmmk.', 'kwkk.mk.', 'kwk.kmk.', 'kwkkmmmk', 'kwkkyYyk', 'kwkyYYYy', 'kwkkyYyk', 'kwk.kkk.',
-  'kwk.....', 'kbk.....', 'kwk.....', 'kwk.....', 'kbk.....', 'kwk.....', 'kwk.....', 'kbk.....',
-  'kwk.....', 'kwk.....', 'kbk.....', 'kwk.....', 'kwk.....', 'kbk.....', 'kwk.....', '.k......',
+// a hornet drone (9x7) with two rotor frames
+const HORNET = ['..kkkkk..', '.kmmmmmk.', 'kmmRRRmmk', '.kmmmmmk.', '..k.k.k..'];
+const ROTOR = [['r.r...r.r', '.k.....k.'], ['.r.....r.', 'rkr...rkr']];
+const hornetSpr = (f, hot) => sprite('hor' + f + hot, [...ROTOR[f], ...HORNET], { k: '#0d0b0a', m: '#4a4a52', R: hot ? '#ff3a2a' : '#ffb030', r: '#a8a8b0' });
+// a strider (15x11): hazard-plated walker on four legs
+const STRIDER = [
+  '....kkkkkkk....',
+  '...kOoOoOoOk...',
+  '..kOoOoOoOoOk..',
+  '..kmmmmmmmmmk..',
+  '..kmmmRRRmmmk..',
+  '..kmmmmmmmmmk..',
+  '...kkmmmmmkk...',
 ];
-const staffSpr = flip => sprite('staff', STAFF, { k: '#0b0a10', w: '#9a6a3a', b: '#5e3c20', m: '#6b6470', y: '#ffb84d', Y: '#fff4c8' }, flip);
+const SLEGS = [['..k.k.....k.k..', '.k...k...k...k.', 'k.....k.k.....k', 'k.....k.k.....k'],
+               ['...kk.....kk...', '..k..k...k..k..', '.k....k.k....k.', 'k.....k.k.....k']];
+const striderSpr = (f, hot) => sprite('str' + f + hot, [...STRIDER, ...SLEGS[f]], { k: '#0d0b0a', O: '#c8641e', o: '#2a2018', m: '#56524c', R: hot ? '#ff3a2a' : '#ffb030' });
+// loot
+const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
+const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
+const cratePal = { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' };
+const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, cratePal);
+const TIER = ['#c8c0b0', '#8ce36a', '#4da6ff', '#d08cff'];
+const ITEMS = {
+  m: () => sprite('med', ['kkkkk', 'kwrwk', 'krrrk', 'kwrwk', 'kkkkk'], { k: '#141008', w: '#f0ece0', r: '#e03a30' }),
+  a: () => sprite('arm', ['kkkkk', 'kbBbk', 'kBBBk', 'kbBbk', '.kbk.', '..k..'], { k: '#0d0b09', b: '#3a78c8', B: '#7ab8ff' }),
+  s: () => sprite('scr', ['..k.k..', '.kykyk.', 'kyYyyyk', 'kyyykyk', '.kkkkk.'], { k: '#1a1208', y: '#b88a40', Y: '#ffd27a' }),
+  b: () => sprite('bag', ['.kkkk.', 'kbbbbk', 'kbyybk', 'kbbbbk', 'kbbbbk', '.kkkk.'], { k: '#120d08', b: '#6a5034', y: '#ffd27a' }),
+  g: t => sprite('gun' + t, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c: TIER[t] }),
+};
+const blit = (c, s, x, y) => c.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height));   // anchored at the feet
 
-// a spectre (9x9) with two tatter frames
-const SPECTRE = ['..kkkkk..', '.kprrppk.', 'kprppppk.', 'kpppppppk', 'kpppppppk', 'kpppppppk', 'kpppppppk'];
-const SPECTRE_TAIL = [['.kpkpkpk.', '..k...k..'], ['kpkpkpkp.', '.k...k...']];
-const spectreSpr = f => sprite('spectre' + f, [...SPECTRE, ...SPECTRE_TAIL[f]], { k: '#06050b', p: '#221c40', r: '#5a5296' });
-// a wraith (15x17): tall hood, hollow face, spectral teal rim
-const WRAITH = [
-  '......kkk......',
-  '....kkpppkk....',
-  '...kpprrrppk...',
-  '..kpprpppprpk..',
-  '..kprpPPPpprk..',
-  '..kprPPPPPprk..',
-  '..kprPPPPPprk..',
-  '..kpppPPPpppk..',
-  '.kpppppppppppk.',
-  'kpprpppppppprpk',
-  'kprpppppppppprk',
-  'kpppppppppppppk',
-  'kpprpppppppprpk',
-  '.kpppppppppppk.',
-];
-const WRAITH_TAIL = [['..kpkppkppkpk..', '..kpk.kpk.kpk..', '...k...k...k...'], ['.kpkppkppkpk...', '.kpk.kpk.kpk...', '..k...k...k....']];
-const wraithSpr = f => sprite('wraith' + f, [...WRAITH, ...WRAITH_TAIL[f]], { k: '#05040a', p: '#141024', r: '#3aa597', P: '#010103' });
-// street lamp (7x14)
-const LAMP = ['..kkk..', '.kmmmk.', 'kgGGGgk', 'kgGGGgk', 'kgGGGgk', '.kmmmk.', '..kmk..',
-  '...m...', '...m...', '...m...', '...m...', '...m...', '..kmk..', '.kmmmk.'];
-const lampSpr = s => sprite('lamp' + s, LAMP, { k: '#0b0a10', m: '#4b4552',
-  g: s === 'lit' ? '#ffb84d' : s === 'dim' ? '#b8742e' : '#2b2a38', G: s === 'lit' ? '#fff4c8' : s === 'dim' ? '#e0a050' : '#3c3d52' });
-// a bundle of healing herbs tied with twine (9x9)
-const HERBS = ['.g..L..g.', 'gLg.g.gLg', '.gLgLgLg.', '..gLgLg..', '...gLg...', '..ttttt..', '...sss...', '...s.s...', '..s...s..'];
-const herbSpr = () => sprite('herbs', HERBS, { g: '#3f7a35', L: '#7cc45a', t: '#b08a52', s: '#4a6b2e' });
-
-// ---------- the town: cobbles and rooftops ----------
-function seeded(a, b) { let s = ((a * 73856093) ^ (b * 19349663)) & 0x7fffffff || 1; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); }
-let cobble = null;
-function cobblePattern() {
-  const c = document.createElement('canvas'); c.width = c.height = 30; const g = c.getContext('2d');
-  g.fillStyle = '#0d0e15'; g.fillRect(0, 0, 30, 30);
-  const rnd = seeded(7, 11);
-  for (let y = 0, row = 0; y < 30; y += 3, row++) for (let x = row % 2 ? -2 : 0; x < 30; x += 5) {
-    const v = rnd(); g.fillStyle = v < 0.15 ? '#1f2130' : v < 0.6 ? '#181a25' : '#14151e'; g.fillRect(x, y, 4, 2);
-    g.fillStyle = '#22253a'; g.fillRect(x, y, 3, 1);
+// ---------- the ruins, each pre-rendered once per zoom level ----------
+function rng(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+let wallArt = new Map(), wallU = 0;
+function wallCanvas(w, U) {
+  if (wallU !== U) { wallArt = new Map(); wallU = U; }
+  if (wallArt.has(w)) return wallArt.get(w);
+  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = w.k === 'b' ? 6 : w.k === 'w' ? 4 : 2;
+  const c = document.createElement('canvas'); c.width = W; c.height = H + F;
+  const g = c.getContext('2d'), r = rng(w.x * 7919 + w.y * 31), ri = (a, b) => Math.floor(a + r() * (b - a));
+  const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
+  if (w.k === 'b') {   // a gutted concrete block
+    px(0, 0, '#1c1916', W, H); px(1, 1, '#77716a', W - 2, H - 2);
+    for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, '#68625b', 1, H - 2);
+    for (let i = 0; i < (W * H) / 60; i++) px(ri(1, W - 4), ri(1, H - 4), r() < 0.5 ? '#6a645d' : '#837d74', ri(1, 4), ri(1, 3));
+    const holes = 1 + (W * H > 700 ? ri(1, 3) : 0);
+    for (let i = 0; i < holes; i++) {
+      const hw = ri(4, Math.max(5, W / 3)), hh = ri(3, Math.max(4, H / 3)), hx = ri(2, Math.max(3, W - hw - 2)), hy = ri(2, Math.max(3, H - hh - 2));
+      px(hx - 1, hy - 1, '#4e4943', hw + 2, hh + 2); px(hx, hy, '#120f0d', hw, hh);
+      for (let k = 0; k < 2; k++) px(hx - 1, hy + ri(0, hh), '#8a5434', hw + 2, 1);
+    }
+    for (let i = 0; i < 3; i++) { const cx = r() < 0.5 ? 0 : W - 3, cy = r() < 0.5 ? 0 : H - 3; g.clearRect(cx, cy, ri(2, 4), ri(1, 3)); }
+    px(0, H, '#1c1916', W, F); px(1, H, '#4c4741', W - 2, F - 1);
+    for (let x = 3; x < W - 4; x += 5) if (r() < 0.8) px(x, H + 1, r() < 0.15 ? '#6a4a30' : '#15120f', 2, 3);
+    for (let i = 0; i < 2; i++) px(ri(1, W - 2), H, '#38342f', 1, ri(2, F));
+  } else if (w.k === 'w') {   // a crumbling brick wall
+    px(0, 0, '#1c1410', W, H); px(1, 1, '#7d5c46', W - 2, H - 2);
+    for (let y = 2; y < H - 1; y += 2) for (let x = 1 + ((y / 2) % 2) * 2; x < W - 1; x += 4) px(x, y, '#5e4433');
+    for (let i = 0; i < Math.max(W, H) / 8; i++) g.clearRect(r() < 0.5 ? 0 : W - 2, ri(0, H), 2, ri(1, 3));
+    px(0, H, '#1c1410', W, F); px(1, H, '#553e2f', W - 2, F - 1);
+    for (let x = 2; x < W - 2; x += 4) px(x, H + 1, '#43301f', 2, 1);
+  } else {   // a burnt-out car
+    const horiz = W > H;
+    px(0, 0, '#1a1210', W, H); px(1, 1, '#8f4c28', W - 2, H - 2); px(2, 1, '#a8603a', W - 4, 1);
+    for (let i = 0; i < (W * H) / 25; i++) px(ri(1, W - 2), ri(1, H - 2), r() < 0.6 ? '#5c3018' : '#b06a40', ri(1, 3), 1);
+    if (horiz) { const a = Math.round(W * 0.28), b = Math.round(W * 0.62); px(a, 2, '#2a2f36', 2, H - 4); px(b, 2, '#2a2f36', 2, H - 4); px(a, 2, '#7a8490'); }
+    else { const a = Math.round(H * 0.28), b = Math.round(H * 0.62); px(2, a, '#2a2f36', W - 4, 2); px(2, b, '#2a2f36', W - 4, 2); px(2, a, '#7a8490'); }
+    px(0, H, '#1a1210', W, F); px(1, H, '#4a2a18', W - 2, F - 1); px(1, H, '#0a0807', 2, F); px(W - 3, H, '#0a0807', 2, F);
   }
-  for (let i = 0; i < 6; i++) { g.fillStyle = '#1a2a1c'; g.fillRect((rnd() * 30) | 0, (rnd() * 30) | 0, 1, 1); }   // moss
-  return lx.createPattern(c, 'repeat');
+  wallArt.set(w, c);
+  return c;
 }
-function makeRoofs() {
-  roofs = walls.map(b => {
-    const rnd = seeded(b.x | 0, b.y | 0), pick = rnd();
-    return { b, base: pick < 0.4 ? '#5a2a24' : pick < 0.75 ? '#3b3442' : '#4a3a26', chim: rnd(), win: [rnd(), rnd(), rnd(), rnd()] };
-  });
+// dusty, cracked asphalt with weeds, tiled
+let ground = null;
+function groundPattern() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = rng(1234), ri = (a, b) => Math.floor(a + r() * (b - a));
+  const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x & 63, y & 63, w, h); };
+  px(0, 0, '#3f3a34', 64, 64);
+  for (let i = 0; i < 300; i++) px(ri(0, 64), ri(0, 64), r() < 0.5 ? '#46403a' : '#37322d');
+  for (let i = 0; i < 7; i++) { const x = ri(0, 60), y = ri(0, 60); for (let k = 0; k < 14; k++) px(x + ri(-4, 5), y + ri(-3, 4), r() < 0.5 ? '#5a4a38' : '#6a5640', ri(1, 3), 1); }
+  for (let i = 0; i < 5; i++) { let x = ri(0, 64), y = ri(0, 64); for (let k = 0; k < ri(5, 14); k++) { px(x, y, '#25211d'); x += ri(-1, 2); y += r() < 0.5 ? 1 : 0; } }
+  for (let i = 0; i < 6; i++) { const x = ri(0, 64), y = ri(0, 64); px(x, y, '#5a6630'); px(x + 1, y - 1, '#6e7a38'); if (r() < 0.5) px(x - 1, y, '#4a5428'); }
+  for (let i = 0; i < 10; i++) px(ri(0, 64), ri(0, 64), '#6e665c');
+  for (let x = 4; x < 60; x += 12) px(x, 31, '#7a6c48', 6, 1);   // faded road paint
+  return g.createPattern(c, 'repeat');
 }
-
-// ---------- join + network ----------
+// title on the join screen
 (function drawTitle() {
   const t = document.getElementById('title'), g = t.getContext('2d');
-  t.width = 62; t.height = 20; t.style.width = '310px'; t.style.height = '100px';
-  g.drawImage(lampSpr('lit'), 1, 3); g.drawImage(lampSpr('lit'), 54, 3);
-  text(g, 'LAMP', 31, 2, 1, '#ffb84d', 'center', '#3a1a05'); text(g, 'LIGHTERS', 31, 10, 1, '#ffd27a', 'center', '#3a1a05');
+  t.width = 74; t.height = 22; t.style.width = '296px'; t.style.height = '88px';
+  g.drawImage(striderSpr(0, 1), 1, 6); g.drawImage(hornetSpr(0, 1), 64, 2);
+  text(g, 'RUSTFALL', 38, 6, 1, '#e8b830', 'center', '#2a1004');
+  g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
-let best = 0;
-try { document.getElementById('name').value = localStorage.zname || ''; best = +localStorage.zbest || 0; } catch {}
-if (best) document.getElementById('best').textContent = `Best: night ${best}`;
+let stash = 0;
+try { document.getElementById('name').value = localStorage.rname || ''; stash = +localStorage.rstash || 0; } catch {}
+if (stash) document.getElementById('stash').textContent = `Stash: ${stash} scrap`;
+
+// ---------- particles and floating text (world units) ----------
+function burst(x, y, n, cols, speed, life, size = 1) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: life * (0.5 + Math.random() * 0.5), col: cols[i % cols.length], size }); }
+}
+function onEvents(evs) {
+  for (const e of evs || []) {
+    if (e[0] === 'h') burst(e[1], e[2], 4, ['#fff4c0', '#ffb030', '#ff6a2a'], 120, 0.25);
+    else if (e[0] === 'w') burst(e[1], e[2], 2, ['#8a8278', '#5a544c'], 60, 0.3);
+    else if (e[0] === 'z') burst(e[1], e[2], 6, ['#a0e8ff', '#ffffff', '#4a9aff'], 90, 0.25);
+    else if (e[0] === 'x') burst(e[1], e[2], 14, ['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 90, 0.7, 2);
+    else if (e[0] === 'm') { burst(e[1], e[2], e[3] ? 26 : 12, ['#fff4c0', '#ffd27a', '#ff8a2a', '#c03a18', '#3a342e'], e[3] ? 170 : 110, 0.8, 2); burst(e[1], e[2], 8, ['#2a2622', '#4a443e'], 40, 1.4, 3); }
+    else if (e[0] === 'p' && e[1] === me) floaters.push({ text: e[2], col: e[3], t: performance.now() });
+  }
+}
+
 document.getElementById('go').onclick = () => {
-  const name = document.getElementById('name').value.trim() || 'Lamplighter';
-  try { localStorage.zname = name; } catch {}
+  const name = document.getElementById('name').value.trim() || 'Raider';
+  try { localStorage.rname = name; } catch {}
   document.getElementById('join').remove();
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'name', name }));
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'name', name, stash }));
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
-    if (d.type === 'you') { me = d.id; return; }
-    if (d.type === 'walls') { walls = d.walls; makeRoofs(); return; }
-    if (d.dawn && !(st && st.dawn)) dawnAt = performance.now();
-    const reached = d.nights + 1;
-    if (reached > best) { best = reached; try { localStorage.zbest = best; } catch {} }
+    if (d.type === 'you') { me = d.id; weapons = d.weapons || weapons; return; }
+    if (d.type === 'walls') { walls = d.walls; wallArt = new Map(); return; }
     const now = performance.now();
     for (const p of d.players) {
-      const s = seen[p.id] || (seen[p.id] = { x: p.x, y: p.y, flip: false, moving: 0 });
-      const dx = p.x - s.x, dy = p.y - s.y;
-      if (Math.abs(dx) > 0.5) s.flip = dx < 0;
-      if (Math.hypot(dx, dy) > 0.5) s.moving = now;
+      const s = seen[p.id] || (seen[p.id] = { x: p.x, y: p.y, moving: 0 });
+      if (Math.hypot(p.x - s.x, p.y - s.y) > 0.5) s.moving = now;
       s.x = p.x; s.y = p.y;
+      if (p.id === me && p.stash !== stash) { stash = p.stash; try { localStorage.rstash = stash; } catch {} }
     }
+    onEvents(d.ev);
     st = d;
-    for (const [id, n] of d.heals || []) floaters.push({ id, n, t: now });
   };
   ws.onclose = () => setTimeout(() => location.reload(), 1000);
 };
@@ -234,274 +272,174 @@ function keyInput() {
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (!keys[k]) { keys[k] = 1; keyInput(); } });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; keyInput(); });
 
-// ---------- render helpers (all in art pixels) ----------
-// banded radial light: a few hard steps instead of a smooth gradient, like an old palette
-function bands(c, x, y, r, rgb, a, steps = 4) {
-  if (r <= 0) return;
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  for (let i = 0; i < steps; i++) {
-    const al = a * (1 - i / steps);
-    g.addColorStop(i / steps, `rgba(${rgb},${al})`); g.addColorStop((i + 1) / steps - 0.001, `rgba(${rgb},${al})`);
-  }
-  g.addColorStop(1, `rgba(${rgb},0)`);
-  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
-}
-function dotRing(c, x, y, r, col, gap = 4, phase = 0) {
-  const n = Math.max(8, Math.round((Math.PI * 2 * r) / gap));
-  c.fillStyle = col;
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + phase; c.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); }
-}
-const blit = (c, s, x, y) => c.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height));   // anchored at the feet
+// a dark band behind big messages
+function panel(c, w, y, h) { c.fillStyle = 'rgba(14,10,6,0.82)'; c.fillRect(0, y, w, h); c.fillStyle = '#6a3a14'; c.fillRect(0, y, w, 2); c.fillRect(0, y + h - 2, w, 2); }
+const mmss = t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
 function draw() {
   requestAnimationFrame(draw);
-  const w = innerWidth, h = innerHeight, now = performance.now();
+  const w = innerWidth, h = innerHeight, now = performance.now(), dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
   const LW = Math.ceil(w / PX), LH = Math.ceil(h / PX);
-  if (lc.width !== LW || lc.height !== LH) { lc.width = fc.width = LW; lc.height = fc.height = LH; cobble = null; }
+  if (lc.width !== LW || lc.height !== LH) { lc.width = LW; lc.height = LH; }
   lx.imageSmoothingEnabled = false;
-  lx.setTransform(1, 0, 0, 1, 0, 0); lx.fillStyle = '#06060b'; lx.fillRect(0, 0, LW, LH);
+  lx.setTransform(1, 0, 0, 1, 0, 0); lx.fillStyle = '#16130f'; lx.fillRect(0, 0, LW, LH);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
   if (!st) { ctx.drawImage(lc, 0, 0, LW * PX, LH * PX); return; }
-  if (!cobble) cobble = cobblePattern();
+  if (!ground) ground = groundPattern();
 
   const byId = {}; for (const p of st.players) byId[p.id] = p;
-  const self = byId[me] || { x: 0, y: 0 };
-  const half = (st.size || 2000) / 2;
+  const self = byId[me] || { x: 0, y: 0, s: 'wait' };
+  if (self.s === 'in' || !camSet) { camX = self.x; camY = self.y; camSet = true; }   // the camera stays where you fell or left
+  const half = st.size / 2;
   const zoom = Math.min(1, Math.min(w, h) / 600), U = PX / zoom;   // world units per art pixel
   const P = v => Math.round(v / U);
-  const ox = Math.round(LW / 2 - self.x / U), oy = Math.round(LH / 2 - self.y / U);
-  const flick = id => 1 + 0.04 * Math.sin(now / 90 + id * 1.7) + 0.02 * Math.sin(now / 37 + id);
-  const lowFlick = (fuel, seed) => (fuel < 0.25 ? 1 - 0.12 * Math.max(0, Math.sin(now / 70 + seed)) : 1);
-  const step = Math.floor(now / 160) % 2;
-  const lampsArr = st.lamps || [];
-  // per lamp: 0 safe, 1 a monster is closing in, 2 a monster is smothering it
-  const threat = lampsArr.map(([x, y, lit, , fuel]) => {
-    if (!lit) return 0;
-    let t = 0;
-    for (const [zx, zy, zr] of st.zombies) {
-      const d = Math.hypot(zx - x, zy - y);
-      if (d < 22 + zr) return 2;
-      if (d < lampR(lit, fuel) + 90) t = 1;
-    }
-    return t;
-  });
-  const alarm = Math.floor(now / 250) % 2 === 0;
+  const ox = Math.round(LW / 2 - camX / U), oy = Math.round(LH / 2 - camY / U);
+  const step = Math.floor(now / 140) % 2, blink = Math.floor(now / 250) % 2 === 0;
 
   lx.setTransform(1, 0, 0, 1, ox, oy);
-  // cobbles inside the town walls
-  lx.fillStyle = cobble; lx.fillRect(P(-half), P(-half), P(half) - P(-half), P(half) - P(-half));
+  // the city floor, fenced in by a rusted barrier
+  const M0 = P(-half), M1 = P(half);
+  lx.fillStyle = ground; lx.fillRect(M0 - LW, M0 - LH, M1 - M0 + 2 * LW, M1 - M0 + 2 * LH);   // the wasteland beyond is darker
+  lx.fillStyle = 'rgba(12,8,4,0.62)'; lx.fillRect(M0 - LW, M0 - LH, M1 - M0 + 2 * LW, LH); lx.fillRect(M0 - LW, M1, M1 - M0 + 2 * LW, LH);
+  lx.fillRect(M0 - LW, M0, LW, M1 - M0); lx.fillRect(M1, M0, LW, M1 - M0);
+  lx.fillStyle = '#2a1e12'; lx.fillRect(M0 - 3, M0 - 3, M1 - M0 + 6, 3); lx.fillRect(M0 - 3, M1, M1 - M0 + 6, 3); lx.fillRect(M0 - 3, M0, 3, M1 - M0); lx.fillRect(M1, M0, 3, M1 - M0);
 
-  // warm light on the ground
-  lx.globalCompositeOperation = 'lighter';
-  for (const [x, y, lit, , fuel] of lampsArr) if (lit) bands(lx, P(x), P(y), (lampR(lit, fuel) * lowFlick(fuel, x)) / U, '255,170,80', 0.3, 4);
-  for (const p of st.players) if (!p.dead) bands(lx, P(p.x), P(p.y), (p.light * flick(p.id)) / U, '255,190,110', p.pool > 1 ? 0.24 : 0.14, 3);
-  lx.globalCompositeOperation = 'source-over';
-
-  // rooftops: drop shadow, two slopes of tiles, a ridge, a chimney and the odd lit dormer
-  for (const { b, base, chim, win } of roofs) {
-    const x0 = P(b.x), y0 = P(b.y), x1 = P(b.x + b.w), y1 = P(b.y + b.h), rw = x1 - x0, rh = y1 - y0;
-    if (rw < 2 || rh < 2) continue;
-    lx.fillStyle = '#000a'; lx.fillRect(x0 + 2, y0 + 3, rw, rh);
-    const horiz = rw >= rh;
-    lx.fillStyle = base; lx.fillRect(x0, y0, rw, rh);
-    lx.fillStyle = shade(base, 0.7);
-    if (horiz) lx.fillRect(x0, y0 + (rh >> 1), rw, rh - (rh >> 1)); else lx.fillRect(x0 + (rw >> 1), y0, rw - (rw >> 1), rh);
-    lx.fillStyle = shade(base, 0.5);
-    if (horiz) { for (let y = y0 + 2; y < y1; y += 3) lx.fillRect(x0, y, rw, 1); for (let y = y0, r = 0; y < y1; y += 3, r++) for (let x = x0 + (r % 2) * 2; x < x1; x += 4) lx.fillRect(x, y, 1, 2); }
-    else { for (let x = x0 + 2; x < x1; x += 3) lx.fillRect(x, y0, 1, rh); for (let x = x0, r = 0; x < x1; x += 3, r++) for (let y = y0 + (r % 2) * 2; y < y1; y += 4) lx.fillRect(x, y, 2, 1); }
-    lx.fillStyle = shade(base, 1.4);
-    if (horiz) lx.fillRect(x0, y0 + (rh >> 1) - 1, rw, 1); else lx.fillRect(x0 + (rw >> 1) - 1, y0, 1, rh);
-    lx.fillStyle = '#0b0a10'; lx.fillRect(x0, y0, rw, 1); lx.fillRect(x0, y1 - 1, rw, 1); lx.fillRect(x0, y0, 1, rh); lx.fillRect(x1 - 1, y0, 1, rh);
-    if (rw > 6 && rh > 6) {   // chimney
-      const cx = horiz ? x0 + 2 + Math.floor(chim * (rw - 6)) : x0 + (rw >> 1) - 1, cy = horiz ? y0 + (rh >> 1) - 2 : y0 + 2 + Math.floor(chim * (rh - 6));
-      lx.fillStyle = '#0b0a10'; lx.fillRect(cx - 1, cy - 1, 4, 4); lx.fillStyle = '#5c5660'; lx.fillRect(cx, cy, 2, 2);
+  // lifts: hazard-striped pads; busy ones glow and beam light
+  for (const [x, y, on] of st.lifts) {
+    const X = P(x), Y = P(y), r = Math.round(40 / U);
+    lx.fillStyle = '#1e1b18'; lx.beginPath(); lx.arc(X, Y, r + 1, 0, 7); lx.fill();
+    for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; lx.fillStyle = i % 2 ? '#e8b830' : '#16130f'; lx.fillRect(Math.round(X + Math.cos(a) * r) - 1, Math.round(Y + Math.sin(a) * r) - 1, 2, 2); }
+    lx.fillStyle = '#55504a'; lx.fillRect(X - 4, Y - 4, 9, 9); lx.fillStyle = '#3a3632'; lx.fillRect(X - 4, Y, 9, 1); lx.fillRect(X, Y - 4, 1, 9);
+    lx.fillStyle = blink ? '#7dff7a' : '#2a6a28'; lx.fillRect(X + r - 2, Y - r - 3, 2, 2);
+    if (on.length) {
+      lx.globalCompositeOperation = 'lighter';
+      lx.fillStyle = `rgba(255,200,80,${0.12 + 0.08 * Math.sin(now / 120)})`; lx.beginPath(); lx.arc(X, Y, r, 0, 7); lx.fill();
+      lx.fillStyle = 'rgba(255,220,120,0.10)'; lx.fillRect(X - 3, Y - 60, 7, 60);
+      lx.globalCompositeOperation = 'source-over';
     }
-    win.forEach((v, i) => {   // lit dormer windows along the eaves
-      if (v > 0.4) return;
-      const t = (i + 0.5) / 4;
-      const wx = horiz ? x0 + Math.floor(t * rw) : (i % 2 ? x1 - 2 : x0 + 1), wy = horiz ? (i % 2 ? y1 - 2 : y0 + 1) : y0 + Math.floor(t * rh);
-      lx.fillStyle = '#ffcf6b'; lx.fillRect(wx, wy, 1, 1);
-    });
   }
-  // town wall
-  lx.fillStyle = '#3a332c';
-  const W0 = P(-half), W1 = P(half);
-  lx.fillRect(W0 - 2, W0 - 2, W1 - W0 + 4, 2); lx.fillRect(W0 - 2, W1, W1 - W0 + 4, 2);
-  lx.fillRect(W0 - 2, W0 - 2, 2, W1 - W0 + 4); lx.fillRect(W1, W0 - 2, 2, W1 - W0 + 4);
+  // flying things cast shadows on the ground
+  for (const [x, y, k] of st.machines) if (!k) { lx.fillStyle = '#0006'; lx.fillRect(P(x) - 3, P(y) + 1, 7, 2); }
+  // loot on the ground
+  for (const [x, y, k, v] of st.items) {
+    const X = P(x), Y = P(y) + Math.round(Math.sin(now / 250 + x) * 0.8);
+    lx.fillStyle = '#0007'; lx.fillRect(X - 3, P(y) + 1, 7, 1);
+    blit(lx, ITEMS[k](v), X, Y);
+    if (k === 'b') text(lx, String(v), X, Y - 13, 1, '#ffd27a', 'center');
+  }
+  // wall shadows
+  lx.fillStyle = 'rgba(0,0,0,0.3)';
+  for (const wl of walls) lx.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U));
 
-  // y-sorted sprites: lamps, herbs, spectres, wraiths, lamplighters
+  // walls, crates, raiders and striders, sorted so nearer things overlap farther ones
   const things = [];
-  lampsArr.forEach(([x, y, lit, prog, fuel], li) => things.push({ y, d: () => {
-    const X = P(x), Y = P(y);
-    if (lit) dotRing(lx, X, Y, lampR(lit, fuel) / U, 'rgba(255,200,110,0.35)', 5, now / 4000);
-    lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 2, 7, 2);
-    // a monster at the lamp is smothering it: the flame gutters and black smoke curls up
-    const smothered = threat[li] === 2;
-    blit(lx, lampSpr(!lit ? 'off' : (smothered || fuel < 0.25) && Math.sin(now / (smothered ? 40 : 60) + x) > 0.3 ? 'dim' : 'lit'), X, Y + 3);
-    if (smothered) for (let k = 0; k < 4; k++) {
-      const e = (now / 700 + k * 0.25) % 1;
-      lx.fillStyle = e < 0.5 ? '#2a2630' : '#17151c';
-      lx.fillRect(X + Math.round(Math.sin(e * 6 + k) * 2), Y - 12 - Math.round(e * 12), e < 0.5 ? 1 : 2, e < 0.5 ? 1 : 2);
-    }
-    if (lit) {   // oil gauge under the lamp
-      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y + 4, 13, 3);
-      lx.fillStyle = fuel < 0.25 ? '#ff5a36' : '#ffb84d';
-      lx.fillRect(X - 5, Y + 5, Math.max(1, Math.round(11 * fuel)), 1);
-    }
-    if (smothered && alarm) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 2, Y - 22, 5, 8); lx.fillStyle = '#ff4a3a'; lx.fillRect(X - 1, Y - 21, 3, 4); lx.fillRect(X - 1, Y - 16, 3, 1); }
-  } }));
-  for (const [x, y] of st.medkits || []) things.push({ y, d: () => {
-    const X = P(x), Y = P(y);
-    lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 1, 7, 1);
-    blit(lx, herbSpr(), X, Y + Math.round(Math.sin(now / 250)));
+  for (const wl of walls) things.push({ y: wl.y + wl.h, d: () => { const c = wallCanvas(wl, U), F = c.height - Math.max(3, Math.round(wl.h / U)); lx.drawImage(c, P(wl.x), P(wl.y) - F); } });
+  for (const [x, y, open, t] of st.crates) things.push({ y, d: () => {
+    blit(lx, crateSpr(open), P(x), P(y) + 3);
+    if (!open && t > 0) { lx.fillStyle = '#0b0a08'; lx.fillRect(P(x) - 5, P(y) - 8, 11, 3); lx.fillStyle = '#e8b830'; lx.fillRect(P(x) - 4, P(y) - 7, Math.round(9 * Math.min(1, t)), 1); }
   } });
-  st.zombies.forEach(([x, y, r], i) => things.push({ y, d: () => {
-    const big = r > 15;
-    lx.globalAlpha = big ? 0.92 : 0.88;
-    blit(lx, big ? wraithSpr((step + i) % 2) : spectreSpr((step + i) % 2), P(x), P(y) + (big ? 6 : 4) + (Math.sin(now / 200 + i) > 0 ? 1 : 0));
-    lx.globalAlpha = 1;
-  } }));
-  for (const p of st.players) things.push({ y: p.y, d: () => {
-    const X = P(p.x), Y = P(p.y), s = seen[p.id] || {}, moving = now - (s.moving || 0) < 150;
-    const f = moving && !p.dead ? step : 0, flip = !!s.flip;
-    lx.fillStyle = '#0009'; lx.fillRect(X - 4, Y + 3, 9, 2);
-    blit(lx, hoodSprite(p.color, f, flip, p.dead), X, Y + 4);
-    if (!p.dead) lx.drawImage(staffSpr(flip), X + (flip ? -12 : 5), Y - 20 + (moving ? step : 0));
-    else { lx.fillStyle = Math.sin(now / 200) > 0 ? '#ff7a3a' : '#a03a1a'; lx.fillRect(X, Y - 2, 1, 1); }
+  for (const [x, y, k, hp, hot] of st.machines) if (k) things.push({ y, d: () => {
+    blit(lx, striderSpr(step, hot), P(x), P(y) + 5);
+    if (hp < 1) { lx.fillStyle = '#0b0a08'; lx.fillRect(P(x) - 7, P(y) - 12, 15, 3); lx.fillStyle = '#ff8a2a'; lx.fillRect(P(x) - 6, P(y) - 11, Math.max(1, Math.round(13 * hp)), 1); }
+  } });
+  for (const p of st.players) if (p.s === 'in') things.push({ y: p.y, d: () => {
+    const X = P(p.x), Y = P(p.y), moving = now - (seen[p.id] || {}).moving < 150, flip = Math.cos(p.aim) < 0;
+    lx.fillStyle = '#0008'; lx.fillRect(X - 4, Y + 3, 9, 2);
+    const gun = () => {   // the gun, pointing where they aim
+      const ca = Math.cos(p.aim), sa = Math.sin(p.aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
+      for (let i = 2; i < 8; i++) { lx.fillStyle = i === 7 ? TIER[p.gun] : '#1e1c1a'; lx.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
+      if (p.f) { lx.fillStyle = '#fff4a0'; lx.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2); lx.fillStyle = '#ffb030'; lx.fillRect(Math.round(gx + ca * 10), Math.round(gy + sa * 10), 1, 1); }
+    };
+    if (Math.sin(p.aim) < 0) gun();   // aiming up: the gun is behind them
+    blit(lx, raiderSpr(p.color, moving ? step : 0, flip, p.hurt), X, Y + 4);
+    if (Math.sin(p.aim) >= 0) gun();
   } });
   things.sort((a, b) => a.y - b.y).forEach(t => t.d());
 
-  // fog: darkness everywhere except in the light, in hard bands. Lifts at dawn.
-  const dawnK = st.dawn ? Math.min(1, (now - dawnAt) / 2500) : 0;
-  fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'source-over';
-  fx.clearRect(0, 0, LW, LH);
-  fx.fillStyle = `rgba(5,6,14,${0.9 * (1 - dawnK)})`; fx.fillRect(0, 0, LW, LH);
-  fx.setTransform(1, 0, 0, 1, ox, oy); fx.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r) => bands(fx, P(x), P(y), r / U, '0,0,0', 1, 4);
-  for (const p of st.players) hole(p.x, p.y, p.dead ? 45 : p.light * 1.3 * flick(p.id));
-  for (const [x, y, lit, , fuel] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + 60 : 40);
-  lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(fc, 0, 0);
-
-  // sparks: tiny twinkling embers left by burned monsters (they drift to you when you're close)
-  (st.sparks || []).forEach(([x, y], i) => {
-    const tw = (now / 120 + i * 1.7) % 4;
-    lx.fillStyle = tw < 1 ? '#ffffff' : tw < 2.5 ? '#fff1a0' : '#ffb84d';
-    lx.fillRect(P(x), P(y) - 2, 1, 1);
-    if (tw < 1) { lx.fillStyle = 'rgba(255,241,160,0.6)'; lx.fillRect(P(x) - 1, P(y) - 2, 3, 1); lx.fillRect(P(x), P(y) - 3, 1, 3); }
+  // hornets fly above everything
+  st.machines.forEach(([x, y, k, hp, hot], i) => { if (k) return;
+    const X = P(x), Y = P(y) - 7 + (Math.sin(now / 150 + i) > 0 ? 1 : 0);
+    blit(lx, hornetSpr(step, hot), X, Y);
+    if (hp < 1) { lx.fillStyle = '#ff8a2a'; lx.fillRect(X - 3, Y - 9, Math.max(1, Math.round(7 * hp)), 1); }
   });
-  // above the fog: herb glints, burning monsters, eyes, names, health bars
-  lx.setTransform(1, 0, 0, 1, ox, oy);
-  for (const [x, y] of st.medkits || []) {
-    const t = (now / 900 + x * 0.01) % 1;
-    lx.fillStyle = t < 0.5 ? '#c8ff9a' : '#5fae48';
-    lx.fillRect(P(x), P(y) - 10, 1, 1);
-    if (t < 0.25) { lx.fillRect(P(x) - 1, P(y) - 10, 3, 1); lx.fillRect(P(x), P(y) - 11, 1, 3); }
+  // bullets: tracers and bolts
+  for (const [x, y, vx, vy, k] of st.bullets) {
+    const X = P(x), Y = P(y) - 3;
+    if (k) { lx.fillStyle = '#ff3a2a'; lx.fillRect(X - 1, Y - 1, 2, 2); lx.fillStyle = '#ffb0a0'; lx.fillRect(X, Y, 1, 1); continue; }
+    const l = Math.hypot(vx, vy) || 1;
+    for (let i = 3; i > 0; i--) { lx.fillStyle = i === 3 ? '#a05a1a' : i === 2 ? '#e8a040' : '#ffe27a'; lx.fillRect(Math.round(X - (vx / l) * (i - 1) * 1.5), Math.round(Y - (vy / l) * (i - 1) * 1.5), 1, 1); }
   }
-  st.zombies.forEach(([x, y, r], i) => {
-    const X = P(x), Y = P(y), big = r > 15, bob = Math.sin(now / 200 + i) > 0 ? 1 : 0;
-    let hot = false;   // burning in a lamp's light or a lantern's glow
-    for (const [lx0, ly0, lit, , fuel] of lampsArr) if (lit && Math.hypot(x - lx0, y - ly0) < lampR(lit, fuel)) hot = true;
-    for (const p of st.players) if (!p.dead && Math.hypot(x - p.x, y - p.y) < p.light) hot = true;
-    if (hot) for (let k = 0; k < (big ? 6 : 3); k++) {
-      const e = (now / 500 + k * 0.29 + i * 0.13) % 1, a = k * 2.1 + i;
-      lx.fillStyle = e < 0.3 ? '#fff1c4' : e < 0.6 ? '#ffb84d' : '#c0442a';
-      lx.fillRect(X + Math.round(Math.cos(a) * (big ? 5 : 3)), Y - (big ? 8 : 4) - Math.round(e * 8), 1, 1);
-    }
-    lx.fillStyle = big ? '#9ffcf0' : '#d8d4ff';
-    const ey = big ? Y - 11 + bob : Y - 4 + bob;
-    lx.fillRect(X - 2, ey, 1, 1); lx.fillRect(X + 1, ey, 1, 1);
-  });
-  for (const p of st.players) {
+  // particles
+  parts = parts.filter(q => (q.life -= dt) > 0);
+  for (const q of parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.92; q.vy *= 0.92; lx.fillStyle = q.col; lx.fillRect(P(q.x), P(q.y) - 4, q.size, q.size); }
+
+  // names, health and extraction rings above raiders
+  for (const p of st.players) if (p.s === 'in') {
     const X = P(p.x), Y = P(p.y);
-    if (!p.dead) {   // the staff's lantern glows through the dark
-      const s = seen[p.id] || {}, cx = X + (s.flip ? -10 : 10), cy = Y - 14 + (now - (s.moving || 0) < 150 ? step : 0);
-      lx.fillStyle = '#ffb84d'; lx.fillRect(cx - 1, cy - 1, 3, 3); lx.fillRect(cx - 2, cy, 5, 1);
-      lx.fillStyle = Math.sin(now / 90 + p.x) > -0.6 ? '#fff4c8' : '#ffd27a'; lx.fillRect(cx, cy - 1, 1, 3); lx.fillRect(cx - 1, cy, 3, 1);
-    }
-    text(lx, p.dead ? clean(p.name) + ' (DOWN)' : p.name, X, Y - 31, 1, p.id === me ? '#ffffff' : p.color, 'center');
-    if (!p.dead) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 7, Y - 26, 15, 4); lx.fillStyle = '#3a0c10'; lx.fillRect(X - 6, Y - 25, 13, 2); lx.fillStyle = p.hp < 30 && Math.sin(now / 90) > 0 ? '#ff8a8a' : '#d8232e'; lx.fillRect(X - 6, Y - 25, Math.max(1, Math.round(13 * p.hp / 100)), 2); }
+    text(lx, p.name, X, Y - 22, 1, p.id === me ? '#ffffff' : p.color, 'center');
+    lx.fillStyle = '#0b0a08'; lx.fillRect(X - 7, Y - 16, 15, 4); lx.fillStyle = '#3a0c10'; lx.fillRect(X - 6, Y - 15, 13, 2);
+    lx.fillStyle = p.hp < 30 && blink ? '#ff8a8a' : '#d8232e'; lx.fillRect(X - 6, Y - 15, Math.max(1, Math.round(13 * p.hp / 100)), 2);
+    if (p.ar) { lx.fillStyle = '#7ab8ff'; lx.fillRect(X - 6, Y - 15, Math.max(1, Math.round(13 * p.ar / 100)), 1); }
+    if (p.ext > 0) { lx.fillStyle = '#e8b830'; const n = Math.round(28 * p.ext); for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / 28) * Math.PI * 2; lx.fillRect(Math.round(X + Math.cos(a) * 12), Math.round(Y - 4 + Math.sin(a) * 12), 1, 1); } }
   }
-  floaters = floaters.filter(f => now - f.t < 1200);
-  for (const f of floaters) {
-    const p = byId[f.id]; if (!p) continue;
-    const k = (now - f.t) / 1200;
-    lx.globalAlpha = 1 - k; text(lx, '+' + f.n, P(p.x), P(p.y) - 30 - Math.round(k * 10), 1, '#8fe07a', 'center'); lx.globalAlpha = 1;
-  }
+  // floating pickups over me
+  floaters = floaters.filter(f => now - f.t < 1300);
+  floaters.forEach((f, i) => text(lx, f.text, P(camX), P(camY) - 30 - (now - f.t) / 60 - i * 7, 1, f.col, 'center'));
 
-  // edge markers: unlit lamps (gold crosses), lamps under attack, and teammates (their colour)
+  // dusk haze, drifting dust and a vignette
   lx.setTransform(1, 0, 0, 1, 0, 0);
-  const edge = (wx, wy, drawFn) => {
-    const dx = (wx - self.x) / U, dy = (wy - self.y) / U;
-    if (Math.abs(dx) < LW / 2 - 6 && Math.abs(dy) < LH / 2 - 6) return;
-    const a = Math.atan2(dy, dx), s = Math.min((LW / 2 - 8) / Math.abs(Math.cos(a)), (LH / 2 - 8) / Math.abs(Math.sin(a)));
-    drawFn(Math.round(LW / 2 + Math.cos(a) * s), Math.max(28, Math.round(LH / 2 + Math.sin(a) * s)));   // keep clear of the HUD
-  };
-  for (const [x, y, lit] of lampsArr) if (!lit) edge(x, y, (X, Y) => {
-    lx.fillStyle = '#2a1405'; lx.fillRect(X - 1, Y - 3, 3, 7); lx.fillRect(X - 3, Y - 1, 7, 3);
-    lx.fillStyle = '#ffb84d'; lx.fillRect(X, Y - 2, 1, 5); lx.fillRect(X - 2, Y, 5, 1); lx.fillRect(X - 1, Y - 1, 3, 3);
-  });
-  // lamps under attack: amber when a monster is closing in, flashing red while it's being
-  // smothered, with the lamp's oil underneath so you can see how long it has left
-  lampsArr.forEach(([x, y, lit, , fuel], li) => {
-    if (!threat[li]) return;
-    edge(x, y, (X, Y) => {
-      const red = threat[li] === 2, frame = red ? (alarm ? '#ff4a3a' : '#7a1410') : '#ffb84d';
-      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y - 7, 13, 15);
-      lx.fillStyle = frame; lx.fillRect(X - 5, Y - 6, 11, 13);
-      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 4, Y - 5, 9, 11);
-      lx.fillStyle = red && !alarm ? '#b8742e' : '#fff4c8'; lx.fillRect(X - 1, Y - 4, 3, 3);   // the lamp's flame
-      lx.fillStyle = '#4b4552'; lx.fillRect(X, Y - 1, 1, 3);                                      // its post
-      lx.fillStyle = '#3a0c10'; lx.fillRect(X - 3, Y + 3, 7, 2);
-      lx.fillStyle = fuel < 0.25 ? '#ff5a36' : '#ffb84d'; lx.fillRect(X - 3, Y + 3, Math.max(1, Math.round(7 * fuel)), 2);
-    });
-  });
-  for (const p of st.players) if (p.id !== me) edge(p.x, p.y, (X, Y) => {
-    lx.fillStyle = '#0b0a10'; lx.fillRect(X - 3, Y - 3, 7, 7); lx.fillStyle = p.color; lx.fillRect(X - 2, Y - 2, 5, 5);
-  });
+  lx.fillStyle = 'rgba(255,140,60,0.07)'; lx.fillRect(0, 0, LW, LH);
+  lx.fillStyle = 'rgba(232,200,150,0.35)';
+  for (let i = 0; i < 24; i++) { const sx = ((i * 97 + now / (40 + i)) % (LW + 20)) - 10, sy = (i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH; lx.fillRect(Math.round(sx), Math.round(sy), 1, 1); }
+  const vg = lx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * 0.35, LW / 2, LH / 2, Math.max(LW, LH) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); lx.fillStyle = vg; lx.fillRect(0, 0, LW, LH);
+  if (self.s === 'in' && self.hurt) { lx.fillStyle = 'rgba(200,20,10,0.18)'; lx.fillRect(0, 0, LW, LH); }
 
-  // joystick (pixel ring + knob)
-  if (stick) {
-    dotRing(lx, stick.ox / PX, stick.oy / PX, R / PX, 'rgba(255,255,255,0.55)', 3);
-    lx.fillStyle = 'rgba(255,255,255,0.6)'; lx.fillRect(Math.round(stick.x / PX) - 4, Math.round(stick.y / PX) - 4, 8, 8);
+  // edge markers for lifts out of view: yellow, flashing red when someone else is on it
+  for (const [x, y, on] of st.lifts) {
+    const X = P(x) + ox, Y = P(y) + oy;
+    if (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3) continue;
+    const mx = Math.max(5, Math.min(LW - 6, X)), my = Math.max(22, Math.min(LH - 6, Y));
+    const rival = on.some(id => id !== me);
+    lx.fillStyle = rival && blink ? '#ff3a2a' : '#0b0a08'; lx.fillRect(mx - 4, my - 4, 9, 9);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { lx.fillStyle = (i + j) % 4 < 2 ? '#e8b830' : '#16130f'; lx.fillRect(mx - 3 + i, my - 3 + j, 1, 1); }
+    text(lx, 'LIFT', Math.max(10, Math.min(LW - 10, mx)), my < LH / 2 ? my + 7 : my - 12, 1, '#e8b830', 'center');
   }
 
   ctx.drawImage(lc, 0, 0, LW * PX, LH * PX);
 
-  // HUD in the pixel font
-  const lit = lampsArr.filter(l => l[2]).length;
-  ctx.drawImage(lampSpr('lit'), 12, 10, 14, 28);
-  // lamps burning, with the number dawn needs: red (and flashing) while you're short
-  const short = lit < st.need;
-  const lw = text(ctx, `${lit}/${lampsArr.length}`, 32, 14, 3, short ? (alarm ? '#ff4a3a' : '#c0302a') : '#ffd27a');
-  text(ctx, `NEED ${st.need}`, 32 + lw + 10, 20, 2, short ? '#ff8a7a' : '#8a8070');
-  text(ctx, `NIGHT ${st.nights + (st.dawn ? 0 : 1)}`, 32, 36, 2, '#a8b4d8');
-  // the moon crosses the top of the screen; when it sets, dawn comes
-  const mx = Math.round(8 + (w - 16) * (st.night || 0));
-  ctx.fillStyle = '#1a1f36'; ctx.fillRect(8, 3, w - 16, 2);
-  ctx.fillStyle = '#4a5580'; ctx.fillRect(8, 3, mx - 8, 2);
-  ctx.fillStyle = '#0b0a10'; ctx.fillRect(mx - 6, -2, 12, 12);
-  ctx.fillStyle = '#e8ecff'; ctx.fillRect(mx - 4, 0, 8, 8); ctx.fillStyle = '#b8c0e0'; ctx.fillRect(mx - 1, 2, 2, 2); ctx.fillRect(mx + 1, 5, 2, 1);
-  ctx.fillStyle = '#ffb84d'; ctx.fillRect(w - 10, 2, 4, 4);   // dawn at the far end
-  const smotherN = threat.filter(t => t === 2).length;
-  if (smotherN && !st.dawn) text(ctx, smotherN === 1 ? 'A LAMP IS BEING SMOTHERED!' : `${smotherN} LAMPS BEING SMOTHERED!`, 12, 56, 2, alarm ? '#ff4a3a' : '#c0302a');
-  [...st.players].sort((a, b) => b.score - a.score).slice(0, 5)
-    .forEach((p, i) => text(ctx, `${clean(p.name)} ${p.score}`, w - 10, 12 + i * 16, 2, p.color, 'right'));
-  const panel = (y, ph) => { ctx.fillStyle = 'rgba(8,6,14,0.78)'; ctx.fillRect(0, y, w, ph); ctx.fillStyle = '#3a2a18'; ctx.fillRect(0, y, w, 2); ctx.fillRect(0, y + ph - 2, w, 2); };
-  if (st.dawn) {
-    ctx.fillStyle = `rgba(255,200,140,${0.22 * dawnK})`; ctx.fillRect(0, 0, w, h);
-    panel(h / 2 - 162, 108);
-    text(ctx, 'DAWN', w / 2, h / 2 - 150, Math.min(8, Math.floor(w / 30)), '#fff1c4', 'center', '#3a1a05');
-    text(ctx, `${st.lastKept} LAMPS KEPT`, w / 2, h / 2 - 92, 3, '#ffd27a', 'center');
-    text(ctx, `NIGHT ${st.nights} SURVIVED`, w / 2, h / 2 - 68, 2, '#a8b4d8', 'center');
-  } else if (st.lost) {
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, w, h); panel(h / 2 - 104, 82);
-    text(ctx, st.lost === 'dark' ? 'THE TOWN WENT DARK' : 'EVERYONE HAS FALLEN', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
-    if (st.lost === 'dark') text(ctx, `${st.lastKept} OF ${lampsArr.length} LAMPS AT DAWN. NEEDED ${st.need}`, w / 2, h / 2 - 62, 2, '#d8a890', 'center');
-    text(ctx, `YOU REACHED NIGHT ${st.nights + 1}`, w / 2, h / 2 - 40, 2, '#a8b4d8', 'center');
-  } else if (self.dead) {
-    panel(h / 2 - 102, 62);
-    text(ctx, 'YOU HAVE FALLEN!', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
-    text(ctx, 'WAIT FOR A FRIEND', w / 2, h / 2 - 66, 3, '#ff9a6a', 'center');
+  // ---------- HUD ----------
+  const live = self.s === 'in', late = st.t <= st.late && st.phase === 'live';
+  text(ctx, mmss(st.t), w / 2, 10, 3, late ? (blink ? '#ff4a3a' : '#c0302a') : '#e8dcc0', 'center');
+  if (late && live) text(ctx, 'GET TO A LIFT!', w / 2, 32, 2, '#ffb030', 'center');
+  if (live) {
+    ctx.fillStyle = '#0b0a08'; ctx.fillRect(10, 10, 84, 10); ctx.fillStyle = '#3a0c10'; ctx.fillRect(12, 12, 80, 6);
+    ctx.fillStyle = self.hp < 30 && blink ? '#ff8a8a' : '#d8232e'; ctx.fillRect(12, 12, Math.round(80 * self.hp / 100), 6);
+    if (self.ar) { ctx.fillStyle = '#7ab8ff'; ctx.fillRect(12, 12, Math.round(80 * self.ar / 100), 2); }
+    text(ctx, `PACK ${self.pack}`, 10, 26, 2, '#ffd27a');
+    text(ctx, weapons[self.gun] || '', 10, 40, 1, TIER[self.gun] || '#ccc');
+  }
+  text(ctx, `STASH ${self.stash || 0}`, w - 10, 10, 2, '#c8bca0', 'right');
+  (st.feed || []).slice(-4).forEach((f, i) => text(ctx, f, w - 10, 28 + i * 9, 1, '#d8c8a8', 'right'));
+  if (live && self.ext > 0) text(ctx, `EXTRACTING ${Math.ceil(5 * (1 - self.ext))}`, w / 2, h / 2 + 40, 2, '#e8b830', 'center');
+
+  // ---------- big messages ----------
+  const msg = lines => {
+    panel(ctx, w, h / 2 - 150, 24 + lines.length * 24);
+    lines.forEach(([s, sc, c], i) => text(ctx, s, w / 2, h / 2 - 138 + i * 24 + (i ? 6 : 0), sc, c, 'center'));
+  };
+  const again = st.t > st.late ? `REDEPLOY IN ${self.wait}` : 'WAIT FOR THE NEXT RAID';
+  if (st.phase === 'over') {
+    const rows = [...st.players].sort((a, b) => b.stash - a.stash).slice(0, 6).map(p => [`${clean(p.name)}  ${p.stash}  (${p.kills} K)`, 2, p.id === me ? '#ffffff' : p.color]);
+    msg([['RAID OVER', 4, '#e8b830'], ...rows, [`NEXT RAID IN ${st.over}`, 2, '#a89f8e']]);
+  } else if (self.s === 'dead') msg([['YOU DIED', 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [self.lost ? `DROPPED ${self.lost} SCRAP` : 'YOU CARRIED NOTHING', 2, '#ffd27a'], [again, 2, '#a89f8e']]);
+  else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.haul} SCRAP BANKED`, 2, '#ffd27a'], [`STASH ${self.stash}`, 2, '#e8dcc0'], [again, 2, '#a89f8e']]);
+  else if (self.s === 'wait') msg([['RAID IN PROGRESS', 3, '#e8b830'], [`NEXT RAID IN ${mmss(st.t + 8)}`, 2, '#a89f8e']]);
+
+  // the joystick
+  if (stick) {
+    ctx.strokeStyle = 'rgba(232,200,150,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(stick.ox, stick.oy, R, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(232,184,48,0.55)'; ctx.beginPath(); ctx.arc(stick.x, stick.y, 18, 0, 7); ctx.fill();
   }
 }
 draw();

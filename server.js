@@ -1,36 +1,34 @@
-// Lamplighters — tiny multiplayer survival game: light every street lamp before the monsters get you.
-// (Internally the monsters are still called zombies and herb bundles are medkits.)
+// Rustfall — a tiny 8-bit multiplayer extraction shooter for phones.
+// Drop into a ruined city, loot scrap, fight machines and other raiders (humans and bots),
+// and reach a lift before the raid ends to bank what you carry. Die and you drop it all.
 // Run: npm install && node server.js   then open http://localhost:3000
 const http = require('http');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-// The world is a square centered on (0, 0) that grows as people join.
-// It grows right away, but only shrinks between rounds so nobody ends up outside the walls.
-const sizeFor = n => Math.min(5000, 1500 + 250 * n);
-let size = sizeFor(1);
-// Lantern light: everyone lights a small circle. Lanterns whose lights touch (with no wall between)
-// merge into one pool, chains included; every lantern in a pool shines further, and pooled light
-// burns and slows monsters inside it, heals everyone in it, and shares herbs across the whole pool.
-const LIGHT_BASE = 110, LIGHT_STEP = 35, LIGHT_MAX = 300;
-// sparks: monsters that burn up drop sparks; each one you pick up makes your own light a little bigger
-// (for the rest of the run). Sparks drift to anyone close and fade if nobody takes them.
-const SPARK_LIGHT = 0.6, SPARK_LIGHT_MAX = 100, SPARK_PULL = 90, SPARK_LIFE = 20;
-const TICK = 1000 / 30;
-// zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
-const SPAWN_BASE = 0.35, SPAWN_RAMP = 160, SPAWN_PEAK = 120;   // ramps for SPAWN_PEAK seconds, then holds
-const MEDKIT_HEAL = 60;            // one bundle of herbs, shared across your light pool, most hurt first
-// Street lamps: walk through a lamp to light it, or to fill a lit one back up. A lit lamp burns
-// down: its light shrinks as the oil runs out and it goes out when empty. Spectres and wraiths
-// attack lamplighters and smother lamps: each goes for the nearest flame, and light burns them.
-// A night lasts NIGHT_LEN seconds; at dawn every lamp still burning is kept. The run is lost if
-// everyone falls, or if fewer than half the lamps are burning when the night ends. Each night brings NIGHT_RAMP more monsters.
-const LAMP_R = 150, LAMP_MIN_R = 60, LAMP_FUEL = 20, LAMP_TOUCH = 34, NIGHT_LEN = 120, WRAITH_SMOTHER = 3, LAMP_BURN = 20, LANTERN_BURN = 16, POOL_BURN = 25, SPECTRE_SMOTHER = 1, WRAITH_LAMP_PULL = 0.5, NIGHT_RAMP = 0.6, lampsFor = n => Math.min(24, 3 * Math.max(1, n));   // about 3 lamps per lamplighter
-const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
+const TICK = 1000 / 30, DT = TICK / 1000;
+const RAID_LEN = +process.env.RAID_LEN || 240;   // seconds per raid
+const BETWEEN = 8;           // seconds of summary between raids
+const REDEPLOY = 5;          // seconds after dying or extracting before you drop in again
+const LATE = 40;             // no new drops in the last LATE seconds of a raid
+const RAIDERS = 6;           // bots fill the raid up to this many raiders
+const EXTRACT_TIME = 5, LIFT_R = 40;
+const SPEED = 190, RAIDER_R = 10, SEARCH_TIME = 1, ACQUIRE = 0.2, BOT_ACQUIRE = 0.35;
+const WEAPONS = [
+  { name: 'PIPE PISTOL', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700 },
+  { name: 'SCRAP RIFLE', range: 300, dmg: 15, rate: 5, spread: 0.08, speed: 800 },
+  { name: 'SCATTERGUN', range: 190, dmg: 11, rate: 1.4, spread: 0.22, speed: 650, pellets: 5 },
+  { name: 'RAIL CARBINE', range: 420, dmg: 42, rate: 1.1, spread: 0.01, speed: 1200 },
+];
+const MACHINES = {
+  hornet:  { hp: 30, r: 9, sp: 125, sight: 260, scrap: 6 },                                     // fast flying drone, zaps up close
+  strider: { hp: 170, r: 16, sp: 45, sight: 330, scrap: 30, range: 270, rate: 1.1, bolt: 12 },  // slow walker, fires bolts
+};
+const sizeFor = n => Math.min(3200, 1700 + 150 * Math.max(RAIDERS, n));
+const EXT = 1700;                   // walls and the nav grid cover -EXT..EXT
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
-// distinct player colors, handed out in order (none are zombie-green)
-const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#ff9f1c', '#ffffff', '#ff6fb5', '#3ddbd9'];
+const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#3ddbd9', '#ff9f1c', '#ff6fb5', '#8ce36a', '#e8e0c8'];
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html' });
@@ -38,26 +36,27 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server });
 
-let players = {}, zombies = [], medkits = [], sparks = [], lamps = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
-let nights = 0, wonTimer = 0, kept = 0, lastKept = 0, lost = null;   // nights survived; seconds into dawn; lamps kept this run / at the last dawn; why the run was lost
+let players = {}, machines = [], bullets = [], items = [], crates = [], lifts = [], walls = [];
+let nextId = 1, time = 0, phase = 'live', overT = 0, tick = 0, size = sizeFor(1), raidNo = 0;
+let events = [], feed = [];
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const say = text => feed.push({ text, t: time, raid: raidNo });
 
-// ---------- walls ----------
-// A fresh layout each round: blocks and long wall segments, the spawn area kept clear,
-// and at least 90 units between walls so no area can be sealed off.
-let walls = [];
-function makeWalls() {
-  const out = [];
-  for (let tries = 0; out.length < 110 && tries < 4000; tries++) {
-    const long = Math.random() < 0.6, horiz = Math.random() < 0.5;
-    const a = Math.round(long ? rand(160, 420) : rand(70, 160)), b = Math.round(long ? 36 : rand(70, 160));
-    const w = horiz ? a : b, h = horiz ? b : a;
-    const x = Math.round(rand(-2500, 2500 - w)), y = Math.round(rand(-2500, 2500 - h));
-    if (Math.hypot(clamp(0, x, x + w), clamp(0, y, y + h)) < 260) continue;
-    if (out.some(o => x < o.x + o.w + 90 && x + w + 90 > o.x && y < o.y + o.h + 90 && y + h + 90 > o.y)) continue;
-    out.push({ x, y, w, h });
+// ---------- the ruins: buildings (b), crumbling walls (w) and wrecked cars (c) ----------
+function makeWalls(half) {
+  const out = [], lim = half - 60, n = Math.round((half * half) / 26000);
+  const fits = (x, y, w, h, gap) => !out.some(o => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + o.h + gap && y + h + gap > o.y);
+  for (let tries = 0; out.length < n && tries < 6000; tries++) {
+    const r = Math.random(); let w, h, k;
+    if (r < 0.45) { k = 'b'; w = Math.round(rand(110, 240)); h = Math.round(rand(90, 200)); }
+    else if (r < 0.72) { k = 'w'; const L = Math.round(rand(140, 320)); [w, h] = Math.random() < 0.5 ? [L, 26] : [26, L]; }
+    else { k = 'c'; [w, h] = Math.random() < 0.6 ? [54, 30] : [30, 54]; }
+    const x = Math.round(rand(-lim, lim - w)), y = Math.round(rand(-lim, lim - h));
+    if (!fits(x, y, w, h, k === 'c' ? 60 : 90)) continue;
+    out.push({ x, y, w, h, k });
   }
   return out;
 }
@@ -89,9 +88,17 @@ function blocked(a, b) {
   }
   return false;
 }
+// a spot near (x, y) clear of walls by pad, inside the map
+function freeSpot(x, y, pad, half) {
+  for (let i = 0; i < 60; i++) {
+    const s = 20 + i * 8, px = clamp(x + rand(-s, s), -half + pad, half - pad), py = clamp(y + rand(-s, s), -half + pad, half - pad);
+    if (!inWall(px, py, pad)) return { x: px, y: py };
+  }
+  return { x: 0, y: 0 };
+}
 
-// ---------- zombie navigation: a flow field of walking distance to the nearest player ----------
-const solid = new Uint8Array(GN * GN), flow = new Int32Array(GN * GN), queue = new Int32Array(GN * GN);
+// ---------- navigation: flow fields of walking distance over a grid ----------
+const solid = new Uint8Array(GN * GN), queue = new Int32Array(GN * GN), raiderFlow = new Int32Array(GN * GN);
 const cellOf = (x, y) => {
   const i = Math.floor((x + EXT) / CELL), j = Math.floor((y + EXT) / CELL);
   return i < 0 || j < 0 || i >= GN || j >= GN ? -1 : j * GN + i;
@@ -99,22 +106,22 @@ const cellOf = (x, y) => {
 const cellCenter = c => ({ x: -EXT + ((c % GN) + 0.5) * CELL, y: -EXT + (((c / GN) | 0) + 0.5) * CELL });
 function buildSolid() {
   solid.fill(0);
-  for (let c = 0; c < GN * GN; c++) { const p = cellCenter(c); if (inWall(p.x, p.y, 16)) solid[c] = 1; }
+  for (let c = 0; c < GN * GN; c++) { const p = cellCenter(c); if (inWall(p.x, p.y, 14)) solid[c] = 1; }
 }
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function buildFlow(sources, flow) {
-  flow.fill(-1);
+function buildFlow(sources, field) {
+  field.fill(-1);
   let head = 0, tail = 0;
-  for (const p of sources) { const c = cellOf(p.x, p.y); if (c >= 0 && flow[c] < 0) { flow[c] = 0; queue[tail++] = c; } }
+  for (const p of sources) { const c = cellOf(p.x, p.y); if (c >= 0 && field[c] < 0) { field[c] = 0; queue[tail++] = c; } }
   while (head < tail) {
     const c = queue[head++], i = c % GN, j = (c / GN) | 0;
     for (const [di, dj] of DIRS) {
       const ni = i + di, nj = j + dj;
       if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
       const n = nj * GN + ni;
-      if (solid[n] || flow[n] >= 0) continue;
-      if (di && dj && (solid[j * GN + ni] || solid[nj * GN + i])) continue; // no cutting corners
-      flow[n] = flow[c] + 1; queue[tail++] = n;
+      if (solid[n] || field[n] >= 0) continue;
+      if (di && dj && (solid[j * GN + ni] || solid[nj * GN + i])) continue;   // no cutting corners
+      field[n] = field[c] + 1; queue[tail++] = n;
     }
   }
 }
@@ -132,406 +139,384 @@ function downhill(p, target, field) {
   }
   return best >= 0 ? cellCenter(best) : target;
 }
-// where a zombie should head next
-function zombieGoal(z, target, field) {
-  // re-check line of sight every 5 ticks per zombie (staggered) to save CPU
-  if (z.seen === undefined || (tick + z.id) % 5 === 0) z.seen = dist(z, target) < 400 && !blocked(z, target);
-  return z.seen ? target : downhill(z, target, field);
-}
-const lampFlow = new Int32Array(GN * GN);   // walking distance to the nearest lit lamp (for wraiths)
 
-// ---------- friendly bots ----------
-// Three AI teammates keep a lone player company, and leave as soon as a second real player joins
-// (and come back if that player is alone again). Each one plays on its own: it keeps away from
-// monsters (nearer and bigger ones are scarier), chooses between guarding lamps that wraiths are
-// after and lighting / topping up lamps, roams when there's nothing to do, grabs herbs when hurt and
-// revives fallen players when it's safe.
-const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
-// a little personality each: how scared of zombies, and how often they seek company
-// caution: fear of monsters; social: how often they roam toward teammates;
-// guard / light: how much they like defending a threatened lamp vs lighting and topping up lamps
-const BOT_STYLE = {
-  '🤖 Ava': { caution: 1.3, social: 0.6, guard: 0.6, light: 1.3 },
-  '🤖 Max': { caution: 0.8, social: 0.3, guard: 1.5, light: 0.8 },
-  '🤖 Zed': { caution: 1.0, social: 0.45, guard: 1.0, light: 1.0 },
-};
+// ---------- raiders ----------
+const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable'];
 const humans = () => Object.values(players).filter(p => !p.bot);
+const raiders = () => Object.values(players).filter(p => p.state === 'in');
 function addPlayer(name, bot) {
   const used = new Set(Object.values(players).map(p => p.color));
-  const color = COLORS.find(c => !used.has(c)) || COLORS[nextId % COLORS.length];
-  const p = { id: nextId++, name, color, dx: 0, dy: 0, score: 0, bot };
-  spawnPlayer(p);
+  const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), stash: 0, kills: 0,
+    x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, gun: 0, pack: 0, state: 'wait', outT: 0, ext: 0, aim: 0, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+  if (bot) Object.assign(p, { field: new Int32Array(GN * GN), greed: rand(50, 120), strafe: 1, think: 0 });
   players[p.id] = p;
+  if (phase === 'live' && RAID_LEN - time > LATE) deploy(p);
   return p;
 }
+// bots fill the raid up to RAIDERS, leaving as real players arrive
 function syncBots() {
-  const bots = Object.values(players).filter(p => p.bot);
-  if (humans().length === 1) { if (!bots.length) BOT_NAMES.forEach(n => addPlayer(n, true)); }
-  else for (const b of bots) delete players[b.id];
-}
-// a random open spot within r of `near`, inside the world
-function freeSpot(near, r, half) {
-  for (let i = 0; i < 12; i++) {
-    const a = rand(0, Math.PI * 2), d = rand(r * 0.4, r);
-    const x = clamp(near.x + Math.cos(a) * d, -half + 40, half - 40), y = clamp(near.y + Math.sin(a) * d, -half + 40, half - 40);
-    if (!inWall(x, y, 30)) return { x, y };
+  const bots = Object.values(players).filter(p => p.bot), want = Math.max(0, RAIDERS - humans().length);
+  for (let i = bots.length; i < want; i++) {
+    const taken = new Set(Object.values(players).map(p => p.name));
+    addPlayer('🤖 ' + (BOT_NAMES.find(n => !taken.has('🤖 ' + n)) || 'Bot'), true);
   }
-  return null;
+  for (const b of bots.slice(want)) delete players[b.id];
 }
-function botPlan(b, all, half, st) {
-  const nearest = list => list.reduce((best, q) => (!best || dist(b, q) < dist(b, best) ? q : best), null);
-  const swarm = q => zombies.reduce((n, z) => n + (dist(z, q) < 160 ? 1 : 0), 0);
-  // revive a fallen player, unless they're swarmed (braver bots accept more risk)
-  const fallen = nearest(all.filter(p => p.dead && dist(b, p) < 800 && swarm(p) <= (st.caution < 1 ? 3 : 1)));
-  if (fallen) return { x: fallen.x, y: fallen.y, kind: 'revive', stop: 8 };
-  // hurt: go get a medkit
-  if (b.hp < 70) { const k = nearest(medkits.filter(k => dist(b, k) < 800)); if (k) return { x: k.x, y: k.y, kind: 'medkit', stop: 0 }; }
-  // sparks lying close by are worth a quick detour
-  const sp = nearest(sparks.filter(s => dist(b, s) < 160 && swarm(s) <= 1));
-  if (sp) return { x: sp.x, y: sp.y, kind: 'spark', stop: 0 };
-  // lamp work: guard a lamp that wraiths are closing in on, or light / top up a lamp that needs it.
-  // Each option is scored by need, distance and the bot's taste; the current job gets a bonus so
-  // bots don't flip-flop. Lighting jobs are one bot per lamp; any number can guard.
-  const near = l => 1 / (1 + dist(b, l) / 400);
-  const taken = new Set(all.filter(p => p !== b && p.plan && p.plan.kind === 'light').map(p => p.plan.lamp));
-  const cur = b.plan && b.plan.lamp;
-  let best = null, bestScore = 0;
-  // the closer the street is to dawn, the more the last dark lamps matter
-  const litFrac = lamps.filter(l => l.lit).length / (lamps.length || 1), push = 1 + 4 * litFrac * litFrac;
-  for (const l of lamps) {
-    const wraiths = zombies.reduce((n, z) => n + (isWraith(z) && dist(z, l) < 350 ? 1 : 0), 0);
-    if (l.lit && wraiths) {                                   // guard: wraiths are coming for this one
-      // a lamp being smothered right now is an emergency, worse the less oil it has left
-      const smother = zombies.some(z => isWraith(z) && dist(z, l) < lampR(l) + z.r + 12) ? 2 + 2 * (1 - l.fuel / LAMP_FUEL) : 1;
-      const sc = st.guard * Math.min(3, wraiths) * smother * near(l) * (cur === l && b.plan.kind === 'guard' ? 1.5 : 1);
-      if (sc > bestScore) { bestScore = sc; best = { x: l.x, y: l.y, kind: 'guard', lamp: l, stop: 20 }; }
-    }
-    const need = !l.lit ? push : 1 - l.fuel / LAMP_FUEL;          // light it, or top it up when it's running low
-    const keep = cur === l && b.plan.kind === 'light' && (!l.lit || l.fuel < LAMP_FUEL * 0.95);
-    if ((need > 0.5 || keep) && !taken.has(l) && swarm(l) <= (st.caution < 1 ? 3 : 1)) {
-      const sc = st.light * need * near(l) * (keep ? 1.5 : 1) + (keep ? 0.3 : 0);
-      if (sc > bestScore) { bestScore = sc; best = { x: l.x, y: l.y, kind: 'light', lamp: l, stop: 20 }; }
+// drop in at the edge of the map, as far as possible from everyone else
+function deploy(p) {
+  const half = size / 2, lim = half - 50, others = [...raiders(), ...machines];
+  let best = null, bestD = -1;
+  for (let i = 0; i < 16; i++) {
+    const side = Math.floor(rand(0, 4)), t = rand(-lim, lim);
+    const c = [{ x: t, y: -lim }, { x: t, y: lim }, { x: -lim, y: t }, { x: lim, y: t }][side];
+    const s = freeSpot(c.x, c.y, 20, half);
+    const d = Math.min(9999, ...others.filter(o => o !== p).map(o => dist(o, s)));
+    if (d > bestD) { bestD = d; best = s; }
+  }
+  Object.assign(p, best, { hp: 100, ar: 0, gun: 0, pack: 0, state: 'in', ext: 0, cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9 });
+}
+function damageRaider(p, d, src) {
+  if (p.state !== 'in') return;
+  const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
+  p.hurtT = time; p.ext = 0;
+  if (src && src.state === 'in' && !p.tgt) { p.tgt = src; p.acq = 0; }   // shoot back
+  if (p.hp <= 0) killRaider(p, src);
+}
+function killRaider(p, src) {
+  const by = src ? (src.type ? (src.type === 'hornet' ? 'A HORNET' : 'A STRIDER') : src.name) : 'THE RUINS';
+  if (p.pack > 0) items.push({ x: p.x, y: p.y, k: 'b', v: p.pack });
+  if (p.gun > 0) items.push({ x: p.x + rand(-14, 14), y: p.y + rand(-14, 14), k: 'g', v: p.gun });
+  events.push(['x', p.x | 0, p.y | 0]);
+  say(`${by} KILLED ${p.name}`);
+  if (src && !src.type) src.kills++;
+  Object.assign(p, { state: 'dead', outT: time, lost: p.pack, killer: by, pack: 0, gun: 0, ar: 0, hp: 0, ext: 0 });
+}
+
+// ---------- machines ----------
+let mId = 1;
+function spawnMachine(type, half) {
+  const rs = raiders();
+  for (let i = 0; i < 30; i++) {
+    const s = freeSpot(rand(-half, half), rand(-half, half), 24, half);
+    if (rs.every(r => dist(r, s) > 500) && lifts.every(l => dist(l, s) > 200)) {
+      const M = MACHINES[type];
+      machines.push({ id: mId++, type, x: s.x, y: s.y, hp: M.hp, r: M.r, home: { ...s }, tgt: null, cool: rand(0, 1), zap: 0, wander: null, look: Math.floor(rand(0, 6)) });
+      return;
     }
   }
-  if (best) return best;
-  // otherwise keep roaming toward the current spot for a while
-  if (b.plan && b.plan.kind === 'roam' && tick < b.plan.until && dist(b, b.plan) > 30) return b.plan;
-  // new roam spot: sometimes near a teammate (to link up), otherwise somewhere to explore
-  const allies = all.filter(p => p !== b && !p.dead);
-  let spot = null;
-  if (allies.length && Math.random() < st.social) spot = freeSpot(allies[(Math.random() * allies.length) | 0], 160, half);
-  if (!spot) spot = freeSpot(b, 450, half);
-  return spot && { ...spot, kind: 'roam', stop: 30, until: tick + 30 * rand(4, 8) };
 }
-function botThink(b, all, half) {
-  const st = BOT_STYLE[b.name] || { caution: 1, social: 0.4 };
-  const plan = (b.plan = botPlan(b, all, half, st));
-  // steer toward the plan, walking around walls when there's no straight line
-  let gx = 0, gy = 0;
-  if (plan && dist(b, plan) > plan.stop) {
-    let wp = plan;
-    if (blocked(b, plan)) {
-      if (!b.fieldAt || dist(b.fieldAt, plan) > 40 || (tick + b.id) % 15 === 0) {
-        b.field = b.field || new Int32Array(GN * GN);
-        buildFlow([plan], b.field); b.fieldAt = { x: plan.x, y: plan.y };
+function damageMachine(m, d, src) {
+  m.hp -= d; events.push(['h', m.x | 0, m.y | 0]);
+  if (src && src.state === 'in') { m.tgt = src; m.alertT = time; }
+  if (m.hp <= 0) {
+    const M = MACHINES[m.type];
+    items.push({ x: m.x, y: m.y, k: 's', v: M.scrap });
+    if (m.type === 'strider' && Math.random() < 0.5) items.push({ x: m.x + 16, y: m.y, k: Math.random() < 0.5 ? 'a' : 'g', v: Math.random() < 0.5 ? 2 : 3 });
+    events.push(['m', m.x | 0, m.y | 0, m.type === 'strider' ? 1 : 0]);
+  }
+}
+// gunfire draws machines in
+function noise(p) { for (const m of machines) if (!m.tgt && dist(m, p) < 450) { m.tgt = p; m.alertT = time; } }
+
+// ---------- a new raid: fresh ruins, lifts, crates and machines ----------
+function newRaid() {
+  raidNo++;
+  size = sizeFor(Object.keys(players).length);
+  const half = size / 2;
+  walls = makeWalls(half); buildSolid();
+  // three lifts, spread around the city
+  const a0 = rand(0, Math.PI * 2);
+  lifts = [0, 1, 2].map(i => { const a = a0 + (i * Math.PI * 2) / 3, s = freeSpot(Math.cos(a) * half * 0.55, Math.sin(a) * half * 0.55, LIFT_R + 10, half); return { x: s.x, y: s.y }; });
+  crates = [];
+  const nC = Math.round((half * half) / 42000), bs = walls.filter(w => w.k === 'b');
+  for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
+    const b = pick(bs), side = Math.floor(rand(0, 4));
+    const c = b ? [{ x: b.x + rand(0, b.w), y: b.y - 20 }, { x: b.x + rand(0, b.w), y: b.y + b.h + 20 }, { x: b.x - 20, y: b.y + rand(0, b.h) }, { x: b.x + b.w + 20, y: b.y + rand(0, b.h) }][side]
+                 : { x: rand(-half, half), y: rand(-half, half) };
+    if (inWall(c.x, c.y, 14) || Math.abs(c.x) > half - 30 || Math.abs(c.y) > half - 30 || crates.some(o => dist(o, c) < 120)) continue;
+    crates.push({ x: c.x, y: c.y, open: false, t: 0, claim: 0, claimT: 0 });
+  }
+  machines = []; bullets = []; items = []; time = 0; phase = 'live'; overT = 0;
+  for (let i = 0; i < hornetsWanted(); i++) spawnMachine('hornet', half);
+  for (let i = 0; i < stridersWanted(); i++) spawnMachine('strider', half);
+  broadcast({ type: 'walls', walls });
+  for (const p of Object.values(players)) deploy(p);
+}
+const hornetsWanted = () => Math.round(4 + Object.keys(players).length * 1.2);
+const stridersWanted = () => Math.round(1 + Object.keys(players).length / 3);
+function endRaid() {
+  phase = 'over'; overT = 0;
+  for (const p of raiders()) { if (p.pack) say(`${p.name} WAS LEFT BEHIND`); Object.assign(p, { state: 'mia', lost: p.pack, pack: 0, outT: time }); }
+}
+
+// ---------- bot raiders ----------
+// Each bot loots crates and drops, fights what it sees (keeping at range and strafing, running when
+// badly hurt), and heads for a lift once its pack is heavy enough or time is running out.
+function navTo(b, goal) {
+  if (!goal) { b.dx = b.dy = 0; return; }
+  let tgt = goal;
+  if (dist(b, goal) > 60 && blocked(b, goal)) {
+    if (!b.navGoal || dist(b.navGoal, goal) > 60 || time - b.navT > 1) { buildFlow([goal], b.field); b.navGoal = { x: goal.x, y: goal.y }; b.navT = time; }
+    tgt = downhill(b, goal, b.field);
+  }
+  const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
+  b.dx = dx / d; b.dy = dy / d;
+}
+function nearestLift(p) { return lifts.reduce((a, l) => (!a || dist(p, l) < dist(p, a) ? l : a), null); }
+function botThink(b, half) {
+  const W = WEAPONS[b.gun], left = RAID_LEN - time;
+  if (time > b.think) {   // look around a few times a second
+    b.think = time + 0.25;
+    b.foe = null; let fd = Infinity;
+    for (const o of raiders()) if (o !== b && dist(b, o) < 380 && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
+    for (const m of machines) if (dist(b, m) < (m.type === 'strider' ? 340 : 240) && dist(b, m) < fd && !blocked(b, m)) { b.foe = m; fd = dist(b, m); }
+    if (Math.random() < 0.15) b.strafe = -b.strafe;
+  }
+  const leaving = left < 50 || b.pack >= b.greed;
+  const lift = nearestLift(b);
+  if (leaving && lift && dist(b, lift) < LIFT_R - 8) {   // on the lift: hold still, fight back from here
+    b.dx = b.dy = 0; return;
+  }
+  const f = b.foe;
+  if (f && f.hp > 0 && (f.state === 'in' || (f.type && machines.includes(f)))) {
+    const d = dist(b, f), ux = (f.x - b.x) / (d || 1), uy = (f.y - b.y) / (d || 1);
+    const fragile = b.hp + b.ar < 35 && !f.type && f.hp > b.hp;
+    if (fragile || (f.type === 'strider' && b.gun === 0 && b.hp < 60)) {   // run
+      const away = { x: clamp(b.x - ux * 200, -half, half), y: clamp(b.y - uy * 200, -half, half) };
+      navTo(b, leaving && lift ? lift : away); return;
+    }
+    const want = W.range * (f.type === 'hornet' ? 0.8 : 0.7), radial = clamp((d - want) / 60, -1, 1);
+    const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
+    const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
+    if (inWall(b.x + b.dx * 24, b.y + b.dy * 24, RAIDER_R)) b.strafe = -b.strafe;
+    return;
+  }
+  if (leaving && lift) { navTo(b, lift); return; }
+  // loot: the nearest worthwhile thing, preferring dropped packs and better guns
+  if (!b.goal || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
+    let best = null, bs = 1100;
+    for (const it of items) {
+      if (it.k === 'g' && it.v <= b.gun) continue;
+      if (it.k === 'a' && b.ar > 30) continue;
+      if (it.k === 'm' && b.hp > 85) continue;
+      const s = dist(b, it) - (it.k === 'b' ? 250 : it.k === 'g' ? 180 : it.k === 'm' && b.hp < 50 ? 300 : 40);
+      if (s < bs) { bs = s; best = it; }
+    }
+    for (const c of crates) {
+      if (c.open || (c.claim && c.claim !== b.id && time < c.claimT)) continue;
+      const s = dist(b, c); if (s < bs) { bs = s; best = c; }
+    }
+    if (best && best.open === false) { best.claim = b.id; best.claimT = time + 8; }
+    b.goal = best || freeSpot(rand(-half * 0.8, half * 0.8), rand(-half * 0.8, half * 0.8), 20, half);
+    b.goalT = time + (best ? 8 : 5);
+  }
+  if (b.goal.open === false && dist(b, b.goal) < 18) { b.dx = b.dy = 0; return; }   // searching
+  navTo(b, b.goal);
+}
+
+// ---------- shooting: everyone fires automatically at the nearest enemy in range and in sight ----------
+function fire(p, W, a) {
+  const spread = W.spread + (p.bot ? 0.05 : 0);
+  for (let i = 0; i < (W.pellets || 1); i++) {
+    const aa = a + rand(-spread, spread);
+    bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg, own: p, life: W.range / W.speed, k: 0 });
+  }
+}
+function autoFire(p) {
+  const W = WEAPONS[p.gun];
+  p.cool -= DT; p.fired = false;
+  const ok = t => t && (t.type ? t.hp > 0 && machines.includes(t) : t.state === 'in' && t !== p) && dist(p, t) < W.range + (t.r || RAIDER_R);
+  if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
+    let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
+    const cands = [...raiders().filter(o => o !== p), ...machines].filter(t => dist(p, t) < W.range + (t.r || RAIDER_R)).sort((a, b) => dist(p, a) - dist(p, b));
+    for (const t of cands) { if (dist(p, t) >= bd) break; if (!blocked(p, t)) { best = t; break; } }
+    if (best !== p.tgt) p.acq = 0;
+    p.tgt = best;
+  }
+  if (!p.tgt) { if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx); return; }
+  p.acq += DT;
+  p.aim = Math.atan2(p.tgt.y - p.y, p.tgt.x - p.x);
+  if (p.acq >= (p.bot ? BOT_ACQUIRE : ACQUIRE) && p.cool <= 0) { fire(p, W, p.aim); p.cool = 1 / W.rate; p.fired = true; noise(p); }
+}
+// distance from point c to the segment a-b
+function segDist(ax, ay, bx, by, cx, cy) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((cx - ax) * dx + (cy - ay) * dy) / l2, 0, 1);
+  return Math.hypot(ax + dx * t - cx, ay + dy * t - cy);
+}
+
+// ---------- the game loop ----------
+function update() {
+  tick++;
+  const half = size / 2;
+  events = [];
+  const all = Object.values(players);
+  if (phase === 'over') { overT += DT; if (overT > BETWEEN) newRaid(); }
+  else {
+    time += DT;
+    if (time >= RAID_LEN) endRaid();
+  }
+  // redeploy after a death or an extraction, unless the raid is nearly over
+  for (const p of all) if ((p.state === 'dead' || p.state === 'out') && phase === 'live' && time - p.outT > REDEPLOY)
+    if (RAID_LEN - time > LATE) deploy(p); else p.state = 'wait';
+
+  const rs = raiders();
+  // movement
+  for (const b of rs) if (b.bot) botThink(b, half);
+  for (const p of rs) {
+    p.x = clamp(p.x + p.dx * SPEED * DT, -half + RAIDER_R, half - RAIDER_R);
+    p.y = clamp(p.y + p.dy * SPEED * DT, -half + RAIDER_R, half - RAIDER_R);
+    pushOut(p, RAIDER_R);
+  }
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // raiders don't overlap
+    const a = rs[i], b = rs[j], d = dist(a, b);
+    if (d < RAIDER_R * 2 && d > 0) { const o = (RAIDER_R * 2 - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; a.x -= ux * o; a.y -= uy * o; b.x += ux * o; b.y += uy * o; }
+  }
+  for (const p of rs) autoFire(p);
+
+  // machines
+  if (tick % 15 === 0) buildFlow(rs, raiderFlow);
+  for (const m of machines) {
+    const M = MACHINES[m.type];
+    if (m.tgt && (m.tgt.state !== 'in' || dist(m, m.tgt) > M.sight * 1.8)) m.tgt = null;
+    if (!m.tgt && (tick + m.look) % 6 === 0)
+      for (const r of rs) if (dist(m, r) < M.sight && !blocked(m, r)) { m.tgt = r; break; }
+    m.cool -= DT; m.zap -= DT;
+    let goal = null;
+    if (m.tgt) {
+      const t = m.tgt, d = dist(m, t);
+      if (m.type === 'hornet') {   // flies straight over the rubble, weaving
+        const a = Math.atan2(t.y - m.y, t.x - m.x) + Math.sin(time * 4 + m.id) * 0.6;
+        m.x += Math.cos(a) * M.sp * DT; m.y += Math.sin(a) * M.sp * DT;
+        if (d < m.r + RAIDER_R + 6 && m.zap <= 0) { damageRaider(t, 9, m); m.zap = 0.7; events.push(['z', t.x | 0, t.y | 0]); }
+        continue;
       }
-      wp = downhill(b, plan, b.field);
-    }
-    const d = dist(b, wp) || 1; gx = (wp.x - b.x) / d; gy = (wp.y - b.y) / d;
-  }
-  // flee from monsters: wraiths from far off, but spectres only once they're close, since
-  // a lantern burns them as they come (and a shared light pool burns them much faster)
-  let fx = 0, fy = 0, danger = 0;
-  const pooled = b.pool && b.pool.length > 1;
-  for (const z of zombies) {
-    const d = dist(b, z), R = isWraith(z) ? 230 : pooled ? 45 : 85;
-    if (d >= R || d === 0) continue;
-    const w = ((R - d) / R) ** 2 * (z.r > 15 ? 1.6 : 1) * st.caution;
-    fx += ((b.x - z.x) / d) * w; fy += ((b.y - z.y) / d) * w; danger += w;
-  }
-  // in danger the plan matters less, except a medkit run. Inside a lamp's light, monsters burn as they
-  // reach you, so a bot tending or guarding a lamp mostly holds its ground.
-  const sheltered = plan && (plan.kind === 'guard' || plan.kind === 'light') && inLight(b.x, b.y, -20);
-  const fw = sheltered ? 0.5 : 2.5;
-  const gw = plan && plan.kind === 'medkit' ? 1 : 1 / (1 + danger * (sheltered ? 0.2 : 1.5));
-  let dx = gx * gw + fx * fw, dy = gy * gw + fy * fw;
-  // don't run into walls or the border: turn toward the open side
-  const l = Math.hypot(dx, dy);
-  if (l > 0.05) {
-    const a0 = Math.atan2(dy, dx);
-    for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]) {
-      const a = a0 + off, x = b.x + Math.cos(a) * 40, y = b.y + Math.sin(a) * 40;
-      if (Math.abs(x) < half - 14 && Math.abs(y) < half - 14 && !inWall(x, y, 14)) { dx = Math.cos(a) * l; dy = Math.sin(a) * l; break; }
-    }
-  }
-  const n = Math.hypot(dx, dy);
-  if (n > 1) { dx /= n; dy /= n; }
-  b.dx = dx; b.dy = dy;
-  // stuck while roaming? pick a new spot
-  if ((tick + b.id) % 45 === 0) {
-    if (b.lastPos && dist(b, b.lastPos) < 20 && plan && plan.kind === 'roam') b.plan = null;
-    b.lastPos = { x: b.x, y: b.y };
-  }
-}
-// Zombies push apart when they overlap; heavier (bigger) ones shove lighter ones more.
-// A flat bucket grid (linked lists in typed arrays) keeps it cheap: each zombie only checks
-// the 3x3 buckets around it, and each pair is handled once.
-const SEP_CELL = 50, SN = Math.ceil((2 * EXT) / SEP_CELL);
-const sepHead = new Int32Array(SN * SN), sepNext = new Int32Array(1024);
-const sepCell = v => Math.max(0, Math.min(SN - 1, Math.floor((v + EXT) / SEP_CELL)));
-function separateZombies() {
-  sepHead.fill(-1);
-  const n = Math.min(zombies.length, sepNext.length);
-  for (let i = 0; i < n; i++) { const c = sepCell(zombies[i].y) * SN + sepCell(zombies[i].x); sepNext[i] = sepHead[c]; sepHead[c] = i; }
-  for (let i = 0; i < n; i++) {
-    const z = zombies[i], cx = sepCell(z.x), cy = sepCell(z.y);
-    for (let gy = Math.max(0, cy - 1); gy <= Math.min(SN - 1, cy + 1); gy++)
-      for (let gx = Math.max(0, cx - 1); gx <= Math.min(SN - 1, cx + 1); gx++)
-        for (let j = sepHead[gy * SN + gx]; j >= 0; j = sepNext[j]) {
-          if (j <= i) continue;                          // each pair once
-          const o = zombies[j];
-          let dx = o.x - z.x, dy = o.y - z.y, d = Math.hypot(dx, dy);
-          const overlap = z.r + o.r - d;
-          if (overlap <= 0) continue;
-          if (d === 0) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
-          const mz = z.r * z.r, mo = o.r * o.r, ux = dx / d, uy = dy / d;
-          z.x -= ux * overlap * (mo / (mz + mo)); z.y -= uy * overlap * (mo / (mz + mo));
-          o.x += ux * overlap * (mz / (mz + mo)); o.y += uy * overlap * (mz / (mz + mo));
+      const sees = (tick + m.look) % 3 === 0 ? (m.sees = !blocked(m, t)) : m.sees;
+      if (sees && d < M.range) {   // strider: plant and fire bolts
+        if (m.cool <= 0) {
+          const a = Math.atan2(t.y - m.y, t.x - m.x);
+          for (const da of [-0.12, 0, 0.12]) bullets.push({ x: m.x, y: m.y, vx: Math.cos(a + da) * 380, vy: Math.sin(a + da) * 380, dmg: M.bolt, own: m, life: (M.range + 60) / 380, k: 1 });
+          m.cool = 1 / M.rate;
         }
+        continue;
+      }
+      goal = sees ? t : downhill(m, t, raiderFlow);
+    } else {
+      if (!m.wander || dist(m, m.wander) < 20 || Math.random() < 0.004) m.wander = freeSpot(m.home.x + rand(-300, 300), m.home.y + rand(-300, 300), 20, half);
+      goal = m.wander;
+    }
+    const sp = m.tgt ? M.sp : M.sp * 0.5, a = Math.atan2(goal.y - m.y, goal.x - m.x);
+    m.x += Math.cos(a) * sp * DT; m.y += Math.sin(a) * sp * DT;
+    if (m.type === 'strider') pushOut(m, m.r);
   }
+
+  // bullets
+  bullets = bullets.filter(b => {
+    const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
+    b.life -= DT;
+    if (b.life <= 0) return false;
+    if (Math.abs(nx) > half || Math.abs(ny) > half || blocked(b, { x: nx, y: ny })) { events.push(['w', nx | 0, ny | 0]); return false; }
+    for (const r of rs) if (r !== b.own && r.state === 'in' && segDist(b.x, b.y, nx, ny, r.x, r.y) < RAIDER_R + 2) {
+      events.push(['h', r.x | 0, r.y | 0]); damageRaider(r, b.dmg, b.own.state === 'in' || b.own.type ? b.own : null); return false;
+    }
+    if (b.k === 0) for (const m of machines) if (m.hp > 0 && segDist(b.x, b.y, nx, ny, m.x, m.y) < m.r + 2) { damageMachine(m, b.dmg, b.own); return false; }
+    b.x = nx; b.y = ny;
+    return true;
+  });
+  machines = machines.filter(m => m.hp > 0);
+  if (phase === 'live' && tick % 240 === 0) {   // machines trickle back in
+    if (machines.filter(m => m.type === 'hornet').length < hornetsWanted()) spawnMachine('hornet', half);
+    if (machines.filter(m => m.type === 'strider').length < stridersWanted()) spawnMachine('strider', half);
+  }
+
+  // crates: stand at one for a second to search it
+  for (const c of crates) {
+    if (c.open) continue;
+    const by = rs.find(p => dist(p, c) < 26);
+    c.t = by ? c.t + DT : Math.max(0, c.t - DT);
+    if (by && c.t >= SEARCH_TIME) {
+      c.open = true;
+      const v = Math.round(rand(8, 24)); by.pack += v; events.push(['p', by.id, `+${v} SCRAP`, '#ffd27a']);
+      const drop = (k, val) => items.push({ x: c.x + rand(-16, 16), y: c.y + rand(10, 20), k, v: val });
+      if (Math.random() < 0.3) drop('m', 50);
+      if (Math.random() < 0.3) drop('g', Math.random() < 0.6 ? 1 : Math.random() < 0.6 ? 2 : 3);
+      if (Math.random() < 0.15) drop('a', 50);
+    }
+  }
+  // pick up whatever you walk over
+  items = items.filter(it => {
+    for (const p of rs) {
+      if (dist(p, it) > 22) continue;
+      if (it.k === 's' || it.k === 'b') { p.pack += it.v; events.push(['p', p.id, `+${it.v} SCRAP`, '#ffd27a']); return false; }
+      if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); return false; }
+      if (it.k === 'a' && p.ar < 50) { p.ar = 50; events.push(['p', p.id, 'ARMOR', '#7ab8ff']); return false; }
+      if (it.k === 'g' && it.v > p.gun) { p.gun = it.v; p.tgt = null; events.push(['p', p.id, WEAPONS[it.v].name, '#e0b0ff']); return false; }
+    }
+    return true;
+  });
+
+  // lifts: stand on one for EXTRACT_TIME without being hit to bank your pack
+  for (const p of rs) {
+    if (p.state !== 'in') continue;
+    const on = lifts.some(l => dist(p, l) < LIFT_R);
+    p.ext = on && phase === 'live' ? p.ext + DT : 0;
+    if (p.ext >= EXTRACT_TIME) {
+      p.stash += p.pack; say(`${p.name} EXTRACTED WITH ${p.pack}`);
+      events.push(['e', p.id, p.pack]);
+      Object.assign(p, { state: 'out', outT: time, haul: p.pack, pack: 0, gun: 0, ar: 0, ext: 0 });
+    }
+  }
+
+  feed = feed.filter(f => f.raid === raidNo && time - f.t < 6);
+  const live = raiders();
+  const state = JSON.stringify({
+    type: 'state', t: Math.max(0, RAID_LEN - time) | 0, phase, over: Math.max(0, BETWEEN - overT) | 0, size, late: LATE,
+    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: Math.max(0, p.hp) | 0, ar: p.ar | 0, name: p.name, color: p.color, s: p.state,
+      pack: p.pack, stash: p.stash, kills: p.kills, gun: p.gun, aim: +p.aim.toFixed(2), f: p.fired ? 1 : 0, ext: +(p.ext / EXTRACT_TIME).toFixed(2),
+      hurt: time - p.hurtT < 0.15 ? 1 : 0, lost: p.lost || 0, killer: p.killer || '', haul: p.haul || 0, wait: Math.max(0, REDEPLOY - (time - p.outT)) | 0 })),
+    machines: machines.map(m => [m.x | 0, m.y | 0, m.type === 'strider' ? 1 : 0, +(m.hp / MACHINES[m.type].hp).toFixed(2), m.tgt ? 1 : 0]),
+    bullets: bullets.map(b => [b.x | 0, b.y | 0, (b.vx / 60) | 0, (b.vy / 60) | 0, b.k]),
+    items: items.map(it => [it.x | 0, it.y | 0, it.k, it.v]),
+    crates: crates.map(c => [c.x | 0, c.y | 0, c.open ? 1 : 0, +(c.t / SEARCH_TIME).toFixed(2)]),
+    lifts: lifts.map(l => [l.x | 0, l.y | 0, live.filter(p => dist(p, l) < LIFT_R).map(p => p.id)]),
+    feed: feed.map(f => f.text), ev: events,
+  });
+  for (const c of wss.clients) if (c.readyState === 1) c.send(state);
 }
 function broadcast(msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
-function spawnPlayer(p) {
-  Object.assign(p, { x: rand(-100, 100), y: rand(-100, 100), hp: 100, dead: false });
-}
-
-function newLayout() { walls = makeWalls(); buildSolid(); }
-
-// spread the lamps out over open ground, away from the start
-function makeLamps(half) {
-  const out = [], want = lampsFor(Object.keys(players).length);
-  // the first lamp stands right by the start, so a new player lights one within a second or two
-  for (const [x, y] of [[0, -140], [140, 0], [-140, 0], [0, 140]]) if (!inWall(x, y, 45)) { out.push({ x, y, lit: false, prog: 0, fuel: 0 }); break; }
-  for (let tries = 0; out.length < want && tries < 3000; tries++) {
-    const x = rand(-half + 80, half - 80), y = rand(-half + 80, half - 80);
-    if (Math.hypot(x, y) < 350 || inWall(x, y, 45)) continue;
-    if (out.some(l => Math.hypot(l.x - x, l.y - y) < 350)) continue;
-    out.push({ x, y, lit: false, prog: 0, fuel: 0 });
-  }
-  return out;
-}
-// a new night: fresh map and lamps. After a lost night the streak and scores reset.
-function reset(won = false) {
-  zombies = []; medkits = []; sparks = []; time = 0; wonTimer = 0; lost = null;
-  if (!won) { nights = 0; kept = 0; lastKept = 0; }
-  size = sizeFor(Object.keys(players).length);
-  newLayout();
-  lamps = makeLamps(size / 2);
-  broadcast({ type: 'walls', walls });
-  for (const p of Object.values(players)) { spawnPlayer(p); if (!won) { p.score = 0; p.sparks = 0; } }
-}
-const lampR = l => (l.lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * (l.fuel / LAMP_FUEL) : 0);
-const inLight = (x, y, pad = 0) => lamps.some(l => l.lit && Math.hypot(l.x - x, l.y - y) < lampR(l) + pad);
-const isWraith = z => z.r > 15;
-
 wss.on('connection', ws => {
-  const first = humans().length === 0;
-  const p = addPlayer('Player', false);
+  const p = addPlayer('Raider', false);
   syncBots();
-  if (first) reset();
-  ws.send(JSON.stringify({ type: 'you', id: p.id }));
+  ws.send(JSON.stringify({ type: 'you', id: p.id, weapons: WEAPONS.map(w => w.name) }));
   ws.send(JSON.stringify({ type: 'walls', walls }));
   ws.on('message', m => {
     try {
       const d = JSON.parse(m);
-      if (d.type === 'input') {
-        // analog stick: vector with length up to 1
+      if (d.type === 'input') {   // analog stick: vector with length up to 1
         let dx = +d.dx || 0, dy = +d.dy || 0; const l = Math.hypot(dx, dy);
         if (l > 1) { dx /= l; dy /= l; }
         p.dx = dx; p.dy = dy;
       }
-      if (d.type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Player';
+      if (d.type === 'name') {
+        p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
+        p.stash = clamp(Math.floor(+d.stash || 0), 0, 1e7);   // your stash lives on your phone
+      }
     } catch {}
   });
   ws.on('close', () => { delete players[p.id]; syncBots(); });
 });
 
-// group living players into light pools (union-find over lanterns whose base lights touch)
-function makePools(alive) {
-  const parent = alive.map((_, i) => i);
-  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  for (let i = 0; i < alive.length; i++)
-    for (let j = i + 1; j < alive.length; j++)
-      if (dist(alive[i], alive[j]) < LIGHT_BASE * 2 && !blocked(alive[i], alive[j])) parent[find(i)] = find(j);
-  const groups = new Map();
-  alive.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
-  for (const g of groups.values()) for (const p of g) { p.pool = g; p.light = Math.min(LIGHT_MAX, LIGHT_BASE + Math.min(SPARK_LIGHT_MAX, SPARK_LIGHT * (p.sparks || 0)) + LIGHT_STEP * (g.length - 1)); }
+// tests and simulations require this file and drive update() themselves
+if (require.main === module) {
+  syncBots();
+  newRaid();
+  setInterval(update, TICK);
+  server.listen(PORT, () => console.log(`Rustfall running on http://localhost:${PORT}`));
 }
-
-const needAtDawn = () => Math.ceil(lamps.length / 2);
-// monsters that burn up leave sparks behind (a wraith leaves three)
-function burnUp(list) {
-  return list.filter(z => {
-    if (z.hp > 0) return true;
-    if (sparks.length < 300) for (let i = isWraith(z) ? 3 : 1; i > 0; i--) sparks.push({ x: z.x + rand(-12, 12), y: z.y + rand(-12, 12), life: SPARK_LIFE });
-    return false;
-  });
-}
-
-function update() {
-  const dt = TICK / 1000;
-  const all = Object.values(players);
-  size = Math.max(size, sizeFor(all.length));
-  const half = size / 2;
-  const alive = all.filter(p => !p.dead);
-  time += dt;
-
-  // the run is lost if everyone falls, or if the whole town goes dark; start over after 4s
-  if (!lost && !wonTimer && all.length && !alive.length) lost = 'fallen';
-  if (lost) { resetTimer += dt; if (resetTimer > 4) { reset(); resetTimer = 0; } } else resetTimer = 0;
-  // the night ends on a timer: dawn keeps every lamp still burning, then the next night after 6s
-  if (!wonTimer && !lost && time >= NIGHT_LEN) {
-    lastKept = lamps.filter(l => l.lit).length;
-    if (lastKept < needAtDawn()) lost = 'dark';                 // too few lamps burning: the town falls
-    else { kept += lastKept; nights++; wonTimer = 0.001; zombies = []; }
-  }
-  if (wonTimer) { wonTimer += dt; if (wonTimer > 6) reset(true); }
-
-  // spawn monsters around players, faster over time (never inside a lamp's light, never at dawn)
-  const rate = (SPAWN_BASE + Math.min(time, SPAWN_PEAK) / SPAWN_RAMP) * (1 + NIGHT_RAMP * nights) * Math.max(1, alive.length) * dt;
-  if (alive.length && !wonTimer && !lost && Math.random() < rate && zombies.length < 400) {
-    const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
-    // wraiths: a growing share of spawns, but only one per two players (plus one) at once
-    const big = zombies.filter(isWraith).length < 1 + Math.ceil(all.length / 2) && Math.random() < Math.min(0.3, 0.08 + time / 600 + 0.04 * nights);
-    const x = t.x + Math.cos(a) * 600, y = t.y + Math.sin(a) * 600;
-    if (!inWall(x, y, 30) && !inLight(x, y, 40)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
-  }
-
-  all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, all, half));
-
-  makePools(alive);
-  const pooled = alive.filter(p => p.pool.length > 1);
-
-  for (const p of alive) {
-    p.x = Math.max(-half, Math.min(half, p.x + p.dx * 200 * dt));
-    p.y = Math.max(-half, Math.min(half, p.y + p.dy * 200 * dt));
-    pushOut(p, 14);
-    // sharing a light pool slowly heals you
-    if (p.pool.length > 1) p.hp = Math.min(100, p.hp + 4 * dt);
-  }
-
-  // revive: a living player standing on a dead one brings them back
-  for (const d of all.filter(p => p.dead))
-    for (const p of alive)
-      if (dist(p, d) < 30) { d.revive = (d.revive || 0) + dt; if (d.revive > 1.5) { d.dead = false; d.hp = 50; d.revive = 0; } }
-
-
-  // lamps: walking through one lights it, or fills it back up; lit lamps burn down
-  for (const l of lamps) {
-    const touched = alive.filter(p => Math.hypot(p.x - l.x, p.y - l.y) < LAMP_TOUCH);
-    if (touched.length) {
-      if (!l.lit) for (const p of touched) p.score += 2;
-      l.lit = true; l.fuel = LAMP_FUEL;
-    } else if (l.lit) {
-      l.fuel -= dt;
-      if (l.fuel <= 0) { l.lit = false; l.fuel = 0; }
-    }
-  }
-  // the warm light of a lit lamp slowly heals you
-  for (const p of alive) if (inLight(p.x, p.y)) p.hp = Math.min(100, p.hp + 3 * dt);
-
-  // medkits: spawn near a random living player, a few at a time
-  if (alive.length && medkits.length < 1 + Math.ceil(alive.length / 2) && Math.random() < dt / 5) {
-    const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2), r = rand(200, 500);
-    const m = { x: clamp(t.x + Math.cos(a) * r, -half + 30, half - 30), y: clamp(t.y + Math.sin(a) * r, -half + 30, half - 30) };
-    if (!inWall(m.x, m.y, 20)) medkits.push(m);
-  }
-  // pick up herbs: shared with everyone in your light pool, most hurt first
-  const heals = [];
-  medkits = medkits.filter(m => {
-    const p = alive.find(p => dist(p, m) < 26);
-    if (!p) return true;
-    const group = p.pool;
-    if (!group.some(q => q.hp < 100)) return true;          // nobody needs it: leave it for later
-    const got = new Map(group.map(q => [q, 0]));
-    for (let left = MEDKIT_HEAL; left > 0; left--) {
-      const low = group.reduce((a, b) => (b.hp < a.hp ? b : a));
-      if (low.hp >= 100) break;
-      low.hp = Math.min(100, low.hp + 1); got.set(low, got.get(low) + 1);
-    }
-    for (const [q, n] of got) if (n > 0) heals.push([q.id, n]);
-    return false;
-  });
-
-  const litLamps = lamps.filter(l => l.lit);
-  if (tick++ % 10 === 0) { buildFlow(alive, flow); buildFlow(litLamps, lampFlow); }
-  for (const z of zombies) {
-    // monsters go for the nearest flame: a lamplighter to attack, or a lit lamp to smother.
-    // Wraiths would rather put out a lamp (it counts as half as far), but will turn on anyone close.
-    let t = null, td = Infinity;
-    for (const p of alive) { const d = dist(p, z); if (d < td) { td = d; t = p; } }
-    let goalT = t, field = flow;
-    if (litLamps.length) {
-      const l = litLamps.reduce((a, l) => (dist(z, l) < dist(z, a) ? l : a));
-      if (dist(z, l) * (isWraith(z) ? WRAITH_LAMP_PULL : 1) < td) { goalT = l; field = lampFlow; }
-    }
-    // lantern light burns monsters a little (hottest near the lantern); a shared light pool burns
-    // much harder and slows them to half speed
-    let burn = 0, slow = false;
-    for (const p of alive) {
-      const d = dist(p, z); if (d >= p.light) continue;
-      const pooled = p.pool.length > 1;
-      burn = Math.max(burn, (pooled ? POOL_BURN : LANTERN_BURN) * (1 - 0.6 * d / p.light));
-      if (pooled) slow = true;
-    }
-    z.hp -= burn * dt;
-    if (z.hp <= 0 && t && td < t.light) t.score += isWraith(z) ? 3 : 1;
-    if (goalT) {
-      const g = zombieGoal(z, goalT, field), a = Math.atan2(g.y - z.y, g.x - z.x), sp = z.sp * (slow ? 0.5 : 1);
-      z.x += Math.cos(a) * sp * dt; z.y += Math.sin(a) * sp * dt;
-      if (t && td < z.r + 14) { t.hp -= 25 * dt; if (t.hp <= 0) { t.dead = true; t.hp = 0; } }
-    }
-  }
-  zombies = burnUp(zombies);
-  separateZombies();
-  // lamp light: monsters walk in to smother the lamp, and the light burns them the whole way.
-  // Any that reach the lamp itself smother it, choking its oil away until it goes out.
-  for (const z of zombies) for (const l of lamps) {
-    if (!l.lit) continue;
-    const d = dist(z, l), r = lampR(l);
-    if (d < r + z.r * 0.5) z.hp -= LAMP_BURN * dt;
-    if (d < 18 + z.r) l.fuel -= (isWraith(z) ? WRAITH_SMOTHER : SPECTRE_SMOTHER) * dt;
-  }
-  zombies = burnUp(zombies);
-  for (const z of zombies) pushOut(z, z.r);   // walls win over crowd shoves
-
-  // sparks drift toward anyone close, are picked up on touch, and fade after a while
-  sparks = sparks.filter(sp => {
-    sp.life -= dt;
-    let near = null, nd = SPARK_PULL;
-    for (const p of alive) { const d = dist(p, sp); if (d < nd) { nd = d; near = p; } }
-    if (near) {
-      if (nd < 22) { near.sparks = (near.sparks || 0) + 1; return false; }
-      sp.x += ((near.x - sp.x) / nd) * 260 * dt; sp.y += ((near.y - sp.y) / nd) * 260 * dt;
-    }
-    return sp.life > 0;
-  });
-
-  const state = JSON.stringify({
-    type: 'state', t: time | 0, night: Math.min(1, time / NIGHT_LEN).toFixed(3) * 1, reset: resetTimer, lost, size, nights, dawn: wonTimer > 0, kept, lastKept, need: needAtDawn(),
-    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, 0, (l.fuel / LAMP_FUEL).toFixed(2) * 1]),
-    sparks: sparks.map(sp => [sp.x | 0, sp.y | 0]),
-    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
-      light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length, sparks: p.sparks || 0 })),
-    zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
-    medkits: medkits.map(m => [m.x | 0, m.y | 0]),
-    heals,
-  });
-  for (const c of wss.clients) if (c.readyState === 1) c.send(state);
-}
-
-newLayout();
-lamps = makeLamps(size / 2);
-setInterval(update, TICK);
-server.listen(PORT, () => console.log(`Lamplighters running on http://localhost:${PORT}`));
+module.exports = {
+  get players() { return players; }, get machines() { return machines; }, set machines(v) { machines = v; },
+  get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
+  get lifts() { return lifts; }, set lifts(v) { lifts = v; }, get walls() { return walls; }, set walls(w) { walls = w; buildSolid(); },
+  get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
+  addPlayer, syncBots, newRaid, update, deploy, spawnMachine, damageRaider, WEAPONS, RAID_LEN, EXTRACT_TIME, LIFT_R,
+};
