@@ -1,48 +1,49 @@
 // Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// The lore: people live underground and fly raider drones up into the ruined city. Every drone drops
+// The lore: people live underground and remotely operate raider drones in the ruined city above. Every drone drops
 // in with an arm pistol; loot salvage crates for better parts, shoot down the other drones (some
-// piloted from below, some running on their own) and stay inside the rust storm, which scrambles the
+// operated from below, some running on their own) and stay inside the rust storm, which scrambles the
 // signal. The last drone standing claims the salvage. In the code a drone is still called a raider.
+// Libraries: Rapier does collision (shared/sim.js, also run on the phone for prediction), Recast
+// builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
+// decides what each bot does. Call init() once before creating a match: they load WebAssembly.
+const S = require('./shared/sim');
 const TICK = 1000 / 30, DT = TICK / 1000;
 const BETWEEN = 8;           // seconds of results between matches
 const JOIN_WINDOW = 12;      // you can still drop into a match this many seconds after it starts
 const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
-const SPEED = 190, RAIDER_R = 10, SEARCH_TIME = 1;
+const { SPEED, RAIDER_R, SLOTS, GEAR } = S, SEARCH_TIME = 1;
 const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
 // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
 const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
   [18, 15, 0.65, 2], [12, 15, 0.4, 4], [10, 12, 0.22, 7], [8, 10, 0.08, 12], [6, 8, 0, 20],
 ];
-// ---------- gear: three slots, and every piece is a trade-off. Loot crates to build your raider ----------
-const SLOTS = ['weapon', 'armor', 'gadget'];
-const GEAR = {
-  pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
-  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
-  scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
-  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
-  vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
-  plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
-  rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
-  medic:   { slot: 'gadget', name: 'REPAIR NANITES', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
-  stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
-  scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
-};
+// gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // everyone drops in with this
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
-const moveOf = p => 1 + SLOTS.reduce((m, k) => m + ((GEAR[p.kit[k]] || {}).move || 0), 0);
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
 const sizeFor = n => Math.min(3300, 1500 + 200 * Math.max(RAIDERS, n));
-const EXT = 1700;                  // walls and the nav grid cover -EXT..EXT
-const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#3ddbd9', '#ff9f1c', '#ff6fb5', '#8ce36a', '#e8e0c8'];
+
+// ---------- loading the WebAssembly libraries ----------
+let Recast = null, BT = null;
+async function init() {
+  if (BT) return;
+  await S.initPhysics();
+  const rn = await import('recast-navigation');
+  await rn.init();
+  Recast = { NavMeshQuery: rn.NavMeshQuery, ...(await import('@recast-navigation/generators')) };
+  globalThis.window ??= globalThis;   // the behavior tree's id helper looks for window.crypto
+  BT = await import('phaser4-rex-plugins/plugins/logic/behaviortree/index.js');
+}
 
 function createMatch({ onWalls = () => {} } = {}) {
   let nextItem = 1;
-  const addItem = (x, y, k, v) => items.push({ id: nextItem++, x, y, k, v });
+  // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
+  const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null;
   let nextId = 1, time = 0, phase = 'live', overT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
@@ -69,33 +70,35 @@ function createMatch({ onWalls = () => {} } = {}) {
     return out;
   }
   const inWall = (x, y, pad = 0) => walls.some(w => x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);
-  // push a circle (center c, radius r) out of every wall it overlaps
-  function pushOut(c, r) {
+  // ---------- collision (Rapier) and navigation (Recast), rebuilt for each new city ----------
+  let phys = null, nav = null, navMesh = null;
+  const blocked = (a, b) => S.lineBlocked(phys, a, b);   // can a see b, or is a wall in the way?
+  function buildWorld() {
+    if (phys) phys.world.free();
+    phys = S.makeWorld(walls);
+    for (const p of Object.values(players)) p.col = p.state === 'in' ? S.addDrone(phys, p.x, p.y, p) : null;
+    // the navigation mesh: the city as 3D boxes standing on a floor (map x, y is Recast's x, z)
+    if (nav) { nav.destroy(); navMesh.destroy(); }
+    const half = Math.max(size / 2, ...walls.map(w => Math.max(Math.abs(w.x), Math.abs(w.y), Math.abs(w.x + w.w), Math.abs(w.y + w.h))));
+    const pos = [], idx = [], H = 40;
+    pos.push(-half, 0, -half, half, 0, -half, half, 0, half, -half, 0, half); idx.push(0, 2, 1, 0, 3, 2);
     for (const w of walls) {
-      if (c.x < w.x - r || c.x > w.x + w.w + r || c.y < w.y - r || c.y > w.y + w.h + r) continue;
-      const cx = clamp(c.x, w.x, w.x + w.w), cy = clamp(c.y, w.y, w.y + w.h);
-      const dx = c.x - cx, dy = c.y - cy, d = Math.hypot(dx, dy);
-      if (d >= r) continue;
-      if (d > 0) { c.x = cx + (dx / d) * r; c.y = cy + (dy / d) * r; continue; }
-      const l = c.x - w.x, rt = w.x + w.w - c.x, t = c.y - w.y, b = w.y + w.h - c.y, m = Math.min(l, rt, t, b);
-      if (m === l) c.x = w.x - r; else if (m === rt) c.x = w.x + w.w + r; else if (m === t) c.y = w.y - r; else c.y = w.y + w.h + r;
+      const x0 = w.x, z0 = w.y, x1 = w.x + w.w, z1 = w.y + w.h, b = pos.length / 3;
+      pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1, x0, H, z0, x1, H, z0, x1, H, z1, x0, H, z1);
+      idx.push(b + 4, b + 6, b + 5, b + 4, b + 7, b + 6, b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5,
+        b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7);
     }
+    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
+      maxEdgeLen: 200, maxSimplificationError: 1.3, minRegionArea: 4, mergeRegionArea: 20, maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1 });
+    if (!r.success) throw new Error('navmesh: ' + r.error);
+    navMesh = r.navMesh; nav = new Recast.NavMeshQuery(navMesh);
   }
-  // does the segment a-b cross any wall? (Liang-Barsky clip against each rectangle)
-  function blocked(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
-    outer: for (const w of walls) {
-      if (maxX < w.x || minX > w.x + w.w || maxY < w.y || minY > w.y + w.h) continue;
-      let t0 = 0, t1 = 1;
-      for (const [p, q] of [[-dx, a.x - w.x], [dx, w.x + w.w - a.x], [-dy, a.y - w.y], [dy, w.y + w.h - a.y]]) {
-        if (p === 0) { if (q < 0) continue outer; }
-        else { const t = q / p; if (p < 0) { if (t > t1) continue outer; t0 = Math.max(t0, t); } else { if (t < t0) continue outer; t1 = Math.min(t1, t); } }
-      }
-      return true;
-    }
-    return false;
+  // the corners of a walkable path from a to b (empty if there's none)
+  function pathTo(a, b) {
+    const r = nav.computePath({ x: a.x, y: 0, z: a.y }, { x: b.x, y: 0, z: b.y }, { halfExtents: { x: 80, y: 10, z: 80 } });
+    return r.success ? r.path.map(c => ({ x: c.x, y: c.z })) : [];
   }
+  function dropDrone(p) { if (p.col) { S.removeDrone(phys, p.col); p.col = null; } }
   // a spot near (x, y) clear of walls by pad, inside the map
   function freeSpot(x, y, pad, half) {
     for (let i = 0; i < 60; i++) {
@@ -105,48 +108,6 @@ function createMatch({ onWalls = () => {} } = {}) {
     return { x: 0, y: 0 };
   }
 
-  // ---------- navigation: flow fields of walking distance over a grid ----------
-  const solid = new Uint8Array(GN * GN), queue = new Int32Array(GN * GN);
-  const cellOf = (x, y) => {
-    const i = Math.floor((x + EXT) / CELL), j = Math.floor((y + EXT) / CELL);
-    return i < 0 || j < 0 || i >= GN || j >= GN ? -1 : j * GN + i;
-  };
-  const cellCenter = c => ({ x: -EXT + ((c % GN) + 0.5) * CELL, y: -EXT + (((c / GN) | 0) + 0.5) * CELL });
-  function buildSolid() {
-    solid.fill(0);
-    for (let c = 0; c < GN * GN; c++) { const p = cellCenter(c); if (inWall(p.x, p.y, 14)) solid[c] = 1; }
-  }
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  function buildFlow(sources, field) {
-    field.fill(-1);
-    let head = 0, tail = 0;
-    for (const p of sources) { const c = cellOf(p.x, p.y); if (c >= 0 && field[c] < 0) { field[c] = 0; queue[tail++] = c; } }
-    while (head < tail) {
-      const c = queue[head++], i = c % GN, j = (c / GN) | 0;
-      for (const [di, dj] of DIRS) {
-        const ni = i + di, nj = j + dj;
-        if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
-        const n = nj * GN + ni;
-        if (solid[n] || field[n] >= 0) continue;
-        if (di && dj && (solid[j * GN + ni] || solid[nj * GN + i])) continue;   // no cutting corners
-        field[n] = field[c] + 1; queue[tail++] = n;
-      }
-    }
-  }
-  // next waypoint downhill on a flow field (or the target itself if there's nothing better)
-  function downhill(p, target, field) {
-    const c = cellOf(p.x, p.y);
-    if (c < 0) return target;
-    let best = -1, bestV = field[c] >= 0 ? field[c] : Infinity;
-    const i = c % GN, j = (c / GN) | 0;
-    for (const [di, dj] of DIRS) {
-      const ni = i + di, nj = j + dj;
-      if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
-      const n = nj * GN + ni;
-      if (field[n] >= 0 && field[n] < bestV) { bestV = field[n]; best = n; }
-    }
-    return best >= 0 ? cellCenter(best) : target;
-  }
 
   // ---------- raiders ----------
   const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash'];
@@ -156,7 +117,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
       x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
-    if (bot) Object.assign(p, { field: new Int32Array(GN * GN), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
+    if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     if (phase === 'live' && time < JOIN_WINDOW) deploy(p);   // just after the start you can still drop in
     return p;
@@ -168,7 +129,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       const taken = new Set(Object.values(players).map(p => p.name));
       addPlayer('🤖 ' + (BOT_NAMES.find(n => !taken.has('🤖 ' + n)) || 'Bot'), true);
     }
-    for (const b of bots.slice(want)) delete players[b.id];
+    for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
   }
   // drop in somewhere in the city, as far as possible from everyone else
   function deploy(p) {
@@ -181,7 +142,8 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     if (p.bot) p.calm = rand(25, 50);
     Object.assign(p, best, { kit: { ...STARTER }, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
-      cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
+      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
+    dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
     if (p.state !== 'in') return;
@@ -200,6 +162,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     say(`${by} DOWNED ${p.name}`);
     if (src) src.kills++;
     Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
+    dropDrone(p);
   }
 
   // ---------- the storm ----------
@@ -224,7 +187,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     matchNo++;
     size = sizeFor(Object.keys(players).length);
     const half = size / 2;
-    walls = makeWalls(half); buildSolid();
+    walls = makeWalls(half); buildWorld();
     crates = [];
     const nC = Math.round((half * half) / 30000), bs = walls.filter(w => w.k === 'b');
     for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
@@ -247,48 +210,91 @@ function createMatch({ onWalls = () => {} } = {}) {
 
   // ---------- bot raiders ----------
   // Each bot loots crates and gear, fights what it sees (keeping at range and strafing, running when
-  // badly hurt), and keeps ahead of the storm.
+  // badly hurt), and keeps ahead of the storm. A behavior tree picks which of those to do each tick;
+  // walking anywhere follows a Recast path around the ruins.
   function navTo(b, goal) {
     if (!goal) { b.dx = b.dy = 0; return; }
     let tgt = goal;
-    if (dist(b, goal) > 60 && blocked(b, goal)) {
-      if (!b.navGoal || dist(b.navGoal, goal) > 60 || time - b.navT > 1) { buildFlow([goal], b.field); b.navGoal = { x: goal.x, y: goal.y }; b.navT = time; }
-      tgt = downhill(b, goal, b.field);
-    }
+    if (dist(b, goal) > 30 || blocked(b, goal)) {   // walk the Recast path (always, so the bot never flips between path and beeline)
+      // a new path when the goal moves, every 2 s, or when we've stopped getting closer to the next corner
+      const stuck = b.path && time - b.progT > 0.6;
+      if (!b.path || dist(b.pathGoal, goal) > 40 || time - b.pathT > 2 || stuck) {
+        b.path = pathTo(b, goal); b.pathGoal = { x: goal.x, y: goal.y }; b.pathT = time; b.progT = time; b.best = Infinity;
+        if (stuck) b.path.unshift({ x: b.x + rand(-30, 30), y: b.y + rand(-30, 30) });   // shake loose first
+      }
+      while (b.path.length && dist(b, b.path[0]) < 12) { b.path.shift(); b.best = Infinity; b.progT = time; }   // reached this corner
+      tgt = b.path[0] || goal;
+      const d = dist(b, tgt);
+      if (d < b.best - 3) { b.best = d; b.progT = time; }
+    } else b.path = null;
     const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
     b.dx = dx / d; b.dy = dy / d;
   }
-  function botThink(b, half) {
-    const W = weaponOf(b), safe = zone.to;
-    if (time > b.think) {   // look around a few times a second
-      b.think = time + 0.25;
-      const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
-      const sight = time < b.calm ? 200 : 380;   // early on, bots loot and only fight what's close
-      b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
-      for (const o of raiders()) if (o !== b && dist(b, o) < sight && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
-      if (Math.random() < 0.15) b.strafe = -b.strafe;
+
+  // the bot's brain, as a behavior tree: look around, then the first of these that applies
+  //   storm -> head for the safe circle     flee -> back off when badly hurt
+  //   fight -> keep at range and strafe     search -> wait at a crate   loot -> go get something
+  let brain = null;
+  function makeBrain() {
+    const { BehaviorTree, Sequence, Selector, Action, SUCCESS, FAILURE } = BT;
+    class Do extends Action {   // an action from a function: true is success, false is failure
+      constructor(name, fn) { super({ name }); this.fn = fn; }
+      tick(t) { if (!this.fn(t.target)) return FAILURE; t.target.act = this.name; return SUCCESS; }   // act: what it's doing, for debugging
     }
-    // the storm: head for the next safe circle when it's about to close, or when it's already on us
-    const far = dist(b, safe) > Math.max(30, safe.r * 0.8);
-    const storm = outside(b) || (far && (zone.shrinking || zone.left < 12));
+    const tree = new BehaviorTree();
+    tree.setRoot(new Sequence({ children: [
+      new Do('look', look),
+      new Selector({ children: [new Do('storm', stormRun), new Do('flee', flee), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
+    ] }));
+    return tree;
+  }
+  let H = 0;   // the half-map, for this tick
+  function look(b) {   // a few times a second: who's the threat?
+    if (time <= b.think) return true;
+    b.think = time + 0.25;
+    const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
+    const sight = time < b.calm ? 200 : 380;   // early on, bots loot and only fight what's close
+    b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
+    for (const o of raiders()) if (o !== b && dist(b, o) < sight && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
+    if (Math.random() < 0.15) b.strafe = -b.strafe;
+    return true;
+  }
+  function stormRun(b) {   // head for the next safe circle when it's about to close, or when it's already on us
+    const safe = zone.to, d = dist(b, safe), soon = zone.shrinking || zone.left < 12;
+    // with a gap between starting and stopping, so a bot on the line doesn't dither across it
+    if (outside(b) || (soon && d > Math.max(30, safe.r * 0.8))) b.stormy = true;
+    else if (!soon || d < Math.max(20, safe.r * 0.6)) b.stormy = false;
+    if (!b.stormy || (b.foe && b.foe.state === 'in' && dist(b, b.foe) <= 170)) return false;
+    if (!b.safeSpot || dist(b.safeSpot, safe) > safe.r * 0.5) b.safeSpot = freeSpot(safe.x, safe.y, 20, H);
+    b.goal = null;   // pick loot afresh once we're safe
+    navTo(b, b.safeSpot); return true;
+  }
+  function flee(b) {
     const f = b.foe;
-    if (storm && (!f || dist(b, f) > 170)) { navTo(b, freeSpot(safe.x, safe.y, 20, half)); return; }
-    if (f && f.state === 'in') {
-      const d = dist(b, f), ux = (f.x - b.x) / (d || 1), uy = (f.y - b.y) / (d || 1);
-      if (b.hp + b.ar < 35 && f.hp > b.hp) {   // run
-        navTo(b, { x: clamp(b.x - ux * 200, -half, half), y: clamp(b.y - uy * 200, -half, half) }); return;
-      }
-      const outgunned = weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
-      const want = W.range * (outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
-      const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
-      const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
-      if (inWall(b.x + b.dx * 24, b.y + b.dy * 24, RAIDER_R)) b.strafe = -b.strafe;
-      return;
-    }
-    // loot: the nearest worthwhile thing that's safe from the storm
-    const area = zone.shrinking || zone.left < 15 ? safe : zone;   // loot anywhere the storm won't reach before we're done
-    const ok = t => dist(t, area) < area.r + 60;
-    if (!b.goal || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
+    if (!f || f.state !== 'in' || !(b.hp + b.ar < 35 && f.hp > b.hp)) return false;
+    const d = dist(b, f) || 1;
+    navTo(b, { x: clamp(b.x - (f.x - b.x) / d * 200, -H, H), y: clamp(b.y - (f.y - b.y) / d * 200, -H, H) }); return true;
+  }
+  function fight(b) {
+    const f = b.foe;
+    if (!f || f.state !== 'in') return false;
+    const W = weaponOf(b), d = dist(b, f), ux = (f.x - b.x) / (d || 1), uy = (f.y - b.y) / (d || 1);
+    const outgunned = weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
+    const want = W.range * (outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
+    const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
+    const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
+    if (blocked(b, { x: b.x + b.dx * 30, y: b.y + b.dy * 30 })) b.strafe = -b.strafe;   // a wall that way: strafe the other way
+    return true;
+  }
+  function search(b) {   // standing at a crate while it opens
+    if (!b.goal || b.goal.open !== false || dist(b, b.goal) >= 18) return false;
+    b.dx = b.dy = 0; return true;
+  }
+  function loot(b) {   // the nearest worthwhile thing that's safe from the storm, or a wander inside it
+    const safe = zone.to, soon = zone.shrinking || zone.left < 15;
+    const ok = t => soon ? dist(t, safe) < safe.r * 0.7 : dist(t, zone) < zone.r - 30;   // well inside, or the storm rule pulls us straight back out
+    const there = b.goal && b.goal.open === undefined && !b.goal.k && dist(b, b.goal) < 16;   // reached a spot we were wandering to
+    if (!b.goal || there || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
       let best = null, bs = 1100;
       for (const it of items) {
         if (!ok(it) || (it.k === 'g' && !better(b, it.v)) || (it.k === 'm' && b.hp > 85)) continue;
@@ -301,11 +307,15 @@ function createMatch({ onWalls = () => {} } = {}) {
       }
       if (best && best.open === false) { best.claim = b.id; best.claimT = time + 8; }
       const roam = Math.max(40, safe.r * 0.7);
-      b.goal = best || freeSpot(safe.x + rand(-roam, roam), safe.y + rand(-roam, roam), 20, half);
+      b.goal = best || freeSpot(safe.x + rand(-roam, roam), safe.y + rand(-roam, roam), 20, H);
       b.goalT = time + (best ? 8 : 5);
     }
-    if (b.goal.open === false && dist(b, b.goal) < 18) { b.dx = b.dy = 0; return; }   // searching
-    navTo(b, b.goal);
+    navTo(b, b.goal); return true;
+  }
+  function botThink(b, half) {
+    H = half;
+    brain = brain || makeBrain();
+    brain.tick(b.mind, b);
   }
 
   // ---------- shooting: players aim and pull the trigger; bots pick a target and aim for it ----------
@@ -323,7 +333,15 @@ function createMatch({ onWalls = () => {} } = {}) {
     p.cool -= DT; p.fired = false;
     if (p.aimA !== null) p.aim = p.aimA;
     else if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx);   // not aiming: face where you walk
-    if ((p.trig || p.pull) && p.cool <= 0) { fire(p, W, p.aim); p.pull = false; }
+    if ((p.trig || p.pull) && p.cool <= 0) {
+      // aim assist, always on: a shot aimed close to a drone bends onto it (it never fires for you)
+      const t = S.assistTarget(p, p.aim, S.ASSIST, W.range + RAIDER_R, raiders().filter(o => o !== p), blocked);
+      if (t) {   // lead them: where they'll be when the shot gets there
+        const lead = dist(p, t) / W.speed;
+        p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
+      }
+      fire(p, W, p.aim); p.pull = false;
+    }
   }
   function botFire(p) {
     const W = weaponOf(p);
@@ -353,11 +371,6 @@ function createMatch({ onWalls = () => {} } = {}) {
     if (g.slot === 'gadget') p.stimCd = 0;
     events.push(['p', p.id, g.name, g.color]);
   }
-  // distance from point c to the segment a-b
-  function segDist(ax, ay, bx, by, cx, cy) {
-    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((cx - ax) * dx + (cy - ay) * dy) / l2, 0, 1);
-    return Math.hypot(ax + dx * t - cx, ay + dy * t - cy);
-  }
 
   // ---------- the game loop ----------
   function update() {
@@ -371,18 +384,20 @@ function createMatch({ onWalls = () => {} } = {}) {
     const rs = raiders();
     // movement
     for (const b of rs) if (b.bot) botThink(b, half);
-    for (const p of rs) {
-      const sp = SPEED * moveOf(p) * (p.stimT > 0 ? 1.5 : 1);
-      p.x = clamp(p.x + p.dx * sp * DT, -half + RAIDER_R, half - RAIDER_R);
-      p.y = clamp(p.y + p.dy * sp * DT, -half + RAIDER_R, half - RAIDER_R);
+    for (const p of rs) {   // the same step the phone predicts for its own drone (shared/sim.js)
+      Object.assign(p, S.moveDrone(phys, p.col, p.x, p.y, p.dx, p.dy, S.speedOf(p.kit, p.stimT > 0), DT, half));
       p.stimT -= DT; p.stimCd -= DT;
-      if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the injector patches you up
-      pushOut(p, RAIDER_R);
+      if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
     }
-    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // raiders don't overlap
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
       const a = rs[i], b = rs[j], d = dist(a, b);
-      if (d < RAIDER_R * 2 && d > 0) { const o = (RAIDER_R * 2 - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; a.x -= ux * o; a.y -= uy * o; b.x += ux * o; b.y += uy * o; }
+      if (d < RAIDER_R * 2 && d > 0) {
+        const o = (RAIDER_R * 2 - d) / 2 / DT, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+        Object.assign(a, S.moveDrone(phys, a.col, a.x, a.y, -ux, -uy, o, DT, half));
+        Object.assign(b, S.moveDrone(phys, b.col, b.x, b.y, ux, uy, o, DT, half));
+      }
     }
+    S.syncQueries(phys);   // shots and sight see where everyone now is
     for (const p of rs) (p.bot ? botFire : playerFire)(p);
     for (const t of rs) { t.lx = t.x; t.ly = t.y; }
 
@@ -391,10 +406,13 @@ function createMatch({ onWalls = () => {} } = {}) {
       const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
       b.life -= DT;
       if (b.life <= 0) return false;
-      if (Math.abs(nx) > half || Math.abs(ny) > half || blocked(b, { x: nx, y: ny })) { events.push(['w', nx | 0, ny | 0]); return false; }
-      for (const r of rs) if (r !== b.own && r.state === 'in' && segDist(b.x, b.y, nx, ny, r.x, r.y) < RAIDER_R + 2) {
+      const hit = S.castShot(phys, b.x, b.y, b.vx, b.vy, DT, b.own.col);   // the first wall or drone in its way this tick
+      if (hit && hit.drone && hit.drone.state === 'in') {
+        const r = hit.drone;
         events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]); damageRaider(r, b.dmg, b.own.state === 'in' ? b.own : null); return false;
       }
+      if (hit) { events.push(['w', (b.x + b.vx * hit.t) | 0, (b.y + b.vy * hit.t) | 0]); return false; }
+      if (Math.abs(nx) > half || Math.abs(ny) > half) { events.push(['w', nx | 0, ny | 0]); return false; }
       b.x = nx; b.y = ny;
       return true;
     });
@@ -464,7 +482,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
   }
-  function removePlayer(p) { delete players[p.id]; syncBots(); }
+  function removePlayer(p) { dropDrone(p); delete players[p.id]; syncBots(); }
   // the numbers the HUD needs that aren't stored anywhere
   const info = () => ({
     alive: raiders().length, over: Math.max(0, BETWEEN - overT) | 0, join: phase === 'live' && time < JOIN_WINDOW,
@@ -473,11 +491,11 @@ function createMatch({ onWalls = () => {} } = {}) {
 
   return {
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
-    get walls() { return walls; }, set walls(w) { walls = w; buildSolid(); }, get zone() { return zone; }, get bullets() { return bullets; },
+    get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
     get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
-    get events() { return events; }, humans,
+    get events() { return events; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, syncBots, newMatch, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
   };
 }
 
-module.exports = { createMatch, GEAR, SLOTS, STARTER, STAGES, JOIN_WINDOW, TICK, armorOf };
+module.exports = { init, createMatch, GEAR, SLOTS, STARTER, STAGES, JOIN_WINDOW, TICK, armorOf };

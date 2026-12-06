@@ -1,6 +1,14 @@
 // Rustfall client: a Phaser scene drawing the match that Colyseus keeps in sync with the server.
 // The 8-bit look: every sprite is built from strings of palette letters, and the world camera
 // zooms in so one art pixel is PX screen pixels. A second camera draws the HUD at screen scale.
+// Bundled by esbuild when the server starts (server.js); Phaser itself comes from its own script tag.
+import { Client } from '@colyseus/sdk';
+import { Predict } from '@colyseus/sdk/predict';
+import nipplejs from 'nipplejs';
+import { zzfx, ZZFX } from 'zzfx';
+import CrtFilterPlugin from 'phaser4-rex-plugins/plugins/crtfilter-plugin.js';
+import ShockwaveFilterPlugin from 'phaser4-rex-plugins/plugins/shockwavefilter-plugin.js';
+import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
 let room = null, me = 0, GEAR = {}, SLOTS = ['weapon', 'armor', 'gadget'], walls = [], offerId = 0, watchId = 0, wonMatch = -1;
 let dpr = window.devicePixelRatio || 1;
@@ -138,70 +146,79 @@ let wins = 0;
 try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; } catch {}
 if (wins) document.getElementById('stash').textContent = `Wins: ${wins}`;
 
-// ---------- sound: tiny synthesized blips, no audio files ----------
-let actx = null;
-function blip(freq, dur, type = 'square', vol = 0.06, slide = 0, noise = false) {
-  if (!actx || actx.state !== 'running') return;
-  const t0 = actx.currentTime, g = actx.createGain();
-  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); g.connect(actx.destination);
-  let src;
-  if (noise) {
-    const buf = actx.createBuffer(1, Math.ceil(actx.sampleRate * dur), actx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    src = actx.createBufferSource(); src.buffer = buf;
-    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; src.connect(f); f.connect(g);
-  } else {
-    src = actx.createOscillator(); src.type = type; src.frequency.setValueAtTime(freq, t0);
-    if (slide) src.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
-    src.connect(g);
-  }
-  src.start(t0); src.stop(t0 + dur);
+// ---------- sound: ZzFX, tiny synthesized effects, no audio files ----------
+const SFX = {   // ZzFX parameter lists: volume, randomness, frequency, attack, sustain, release, shape, curve, slide, ...
+  pistol: [0.5, 0.05, 900, 0, 0.01, 0.07, 2, 1, -9, 0, 0, 0, 0, 0, 0, 0.1],
+  rifle: [0.4, 0.05, 1300, 0, 0, 0.05, 2, 1, -14, 0, 0, 0, 0, 0, 0, 0.1],
+  scatter: [0.7, 0.1, 380, 0, 0.02, 0.15, 4, 1, -3, 0, 0, 0, 0, 0.6],
+  rail: [0.6, 0, 2200, 0.01, 0.05, 0.25, 1, 2, -40, 0, 0, 0, 0, 0, 2],
+  hit: [0.4, 0, 1800, 0, 0, 0.05, 0],
+  hurt: [0.7, 0, 170, 0, 0.03, 0.12, 2, 1, -5],
+  wreck: [1, 0.1, 90, 0, 0.1, 0.45, 4, 1, 0, 0, 0, 0, 0, 1.2],
+  pickup: [0.5, 0, 660, 0, 0.05, 0.12, 1, 1, 0, 0, 440, 0.05],
+  lost: [0.9, 0, 120, 0, 0.25, 0.6, 4, 1, -2, 0, 0, 0, 0, 0.8],
+};
+function sfx(name, vol = 1) {
+  if (ZZFX.audioContext.state !== 'running') return;
+  const p = [...SFX[name]]; p[0] *= vol; zzfx(...p);
 }
-const SHOT_SOUND = { pistol: [900, 0.07], rifle: [1300, 0.05], scatter: [500, 0.14], rail: [2400, 0.2] };
 
 // ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
-let stick = null, aimStick = null, aimA = null, mouseAim = false; const R = 60, DEAD = 14;
-const keys = {};
-const send = (dx, dy) => room && room.send('input', { dx, dy });
-const sendAim = (a, f) => room && room.send('aim', { a, f: f ? 1 : 0 });
+// On touch screens the sticks are nipplejs joysticks that appear wherever a thumb lands on each half.
+let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.25;
+const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
+const sendAim = (a, f) => room && room.send('aim', { a: a ?? null, f: f ? 1 : 0 });
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
 const facing = () => { const m = meState(); return m ? m.aim : 0; };
-function stickMove(x, y) {
-  let dx = x - stick.ox, dy = y - stick.oy; const l = Math.hypot(dx, dy);
-  if (l > R) { dx *= R / l; dy *= R / l; }
-  stick.x = stick.ox + dx; stick.y = stick.oy + dy;
-  send(dx / R, dy / R);
-}
-function aimMove(x, y) {
-  let dx = x - aimStick.ox, dy = y - aimStick.oy; const l = Math.hypot(dx, dy);
-  if (l > R) { dx *= R / l; dy *= R / l; }
-  aimStick.x = aimStick.ox + dx; aimStick.y = aimStick.oy + dy;
-  if (l > DEAD) { aimStick.dragged = true; aimA = Math.atan2(dy, dx); sendAim(aimA, 1); }   // dragging aims and fires
-}
 function bindInput(canvas) {
-  canvas.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse') { mouseAim = true; sendAim(aimA, 1); return; }
-    if (e.clientX < innerWidth / 2) { if (!stick) stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; }
-    else if (!aimStick) aimStick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, dragged: false };
-  });
-  addEventListener('pointermove', e => {
-    if (e.pointerType === 'mouse' && room) { mouseAim = true; aimA = Math.atan2(e.clientY - innerHeight / 2, e.clientX - innerWidth / 2); sendAim(aimA, e.buttons & 1); return; }
-    if (stick && e.pointerId === stick.id) stickMove(e.clientX, e.clientY);
-    if (aimStick && e.pointerId === aimStick.id) aimMove(e.clientX, e.clientY);
-  });
-  const end = e => {
-    if (e.pointerType === 'mouse') { sendAim(aimA, 0); return; }
-    if (stick && e.pointerId === stick.id) { stick = null; send(0, 0); }
-    if (aimStick && e.pointerId === aimStick.id) {
-      if (!aimStick.dragged) sendAim(facing(), 1);   // a tap fires once the way you're facing
-      aimStick = null; aimA = null; sendAim(null, 0);
-    }
-  };
-  addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  const keyInput = () => send((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0));
+  if (matchMedia('(pointer: coarse)').matches) {
+    const zone = side => { const z = document.createElement('div'); z.className = 'stickzone ' + side; document.body.appendChild(z); return z; };
+    const opts = { mode: 'dynamic', size: 120, fadeTime: 120 };
+    const move = nipplejs.create({ ...opts, zone: zone('left'), color: { back: 'rgba(232, 200, 150, 0.16)', front: 'rgba(232, 184, 48, 0.75)' } });
+    move.on('move', e => { const d = e.data, f = Math.min(1, d.force); mv.dx = Math.cos(d.angle.radian) * f; mv.dy = -Math.sin(d.angle.radian) * f; });
+    move.on('end', () => { mv.dx = mv.dy = 0; });
+    const aim = nipplejs.create({ ...opts, zone: zone('right'), color: { back: 'rgba(255, 120, 80, 0.16)', front: 'rgba(255, 90, 58, 0.8)' } });
+    aim.on('start', () => { aiming = false; });
+    aim.on('move', e => { const d = e.data; if (d.force > DEAD) { aiming = true; aimA = -d.angle.radian; sendAim(aimA, 1); } });   // dragging aims and fires
+    aim.on('end', () => { if (!aiming) sendAim(facing(), 1); aiming = false; aimA = null; sendAim(null, 0); });   // a tap fires once the way you're facing
+  } else {
+    canvas.addEventListener('pointerdown', () => { mouseAim = true; sendAim(aimA, 1); });
+    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - innerHeight / 2, e.clientX - innerWidth / 2); sendAim(aimA, e.buttons & 1); });
+    addEventListener('pointerup', () => sendAim(aimA, 0));
+  }
+  const keyInput = () => { mv.dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); mv.dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (k === ' ') { sendAim(aimA ?? facing(), 1); return; } if (!keys[k]) { keys[k] = 1; keyInput(); } });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (k === ' ') { sendAim(aimA, 0); return; } keys[k] = 0; keyInput(); });
 }
+// ---------- prediction: your own drone moves the moment you push the stick ----------
+// Colyseus runs the same movement step as the server (shared/sim.js, Rapier against the walls) on
+// every stick input, then checks it against the server's answer; everyone else is smoothed between updates.
+let predict = null, moveInput = null, myDrone = null, phys = null, myCol = null;
+function buildPhysics(ws) { if (phys) phys.world.free(); phys = S.makeWorld(ws || []); myCol = S.addDrone(phys, 0, 0, null); }
+function startPrediction() {
+  predict = Predict.get(room, { mode: 'lerp', delay: 80 });
+  predict.attachAll('players', { fields: ['x', 'y'], snap: 150 });
+  moveInput = room.input({ mode: 'reliable' });
+}
+function predictSelf() {   // once your drone is in the state, its movement runs here too
+  const self = meState();
+  if (!self || myDrone) return;
+  myDrone = predict.reconciler(self, {
+    input: moveInput, fields: ['x', 'y'], snap: 150, smoothMs: 80,
+    step: (ctx, state, cmd) => {
+      const p = meState(); if (!p || p.s !== 'in' || !phys) return;
+      const r = S.moveDrone(phys, myCol, state.x, state.y, cmd.dx, cmd.dy, S.speedOf(p, p.stim), ctx.dt, room.state.size / 2);
+      state.x = r.x; state.y = r.y;
+    },
+  });
+}
+function sendSteps() {   // one input per fixed step that's due
+  predictSelf();
+  const n = predict.tick(performance.now());
+  for (let i = 0; i < n; i++) { moveInput.data.dx = mv.dx; moveInput.data.dy = mv.dy; moveInput.send(); }
+}
+const shown = p => predict ? { x: predict.value(p, 'x'), y: predict.value(p, 'y') } : p;   // where to draw a drone
+
 document.querySelector('#offer button').addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
   if (room && offerId) room.send('equip', { id: offerId });
@@ -251,9 +268,14 @@ class Battle extends Phaser.Scene {
       x: em(['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2), stim: em(['#ffd23f'], 2, 0.3),
     };
 
+    // the camera feed: a CRT filter (curved glass and scanlines) over the world, and a shockwave
+    // ripple when a drone is wrecked nearby (rex plugins). The HUD camera stays flat and sharp.
+    this.crt = this.plugins.get('rexCrt').add(this.cameras.main, { warpX: 0.1, warpY: 0.1, scanLineStrength: 0.1, scanLineWidth: 1200 });
+    this.wave = this.plugins.get('rexShock').add(this.cameras.main, { waveWidth: 40, powBaseScale: 0.9, powExponent: 0.15 });
+    this.wave.active = false;
+
     const g = this.sys.game;
     bindInput(g.canvas);
-    actx = this.sound && this.sound.context ? this.sound.context : null;
     addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -272,12 +294,7 @@ class Battle extends Phaser.Scene {
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * 0.35, LW / 2, LH / 2, Math.max(LW, LH) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); vx.fillStyle = vg; vx.fillRect(0, 0, LW, LH);
     if (this.vignette) { this.vignette.destroy(); this.textures.remove('vignette'); }
-    if (!this.scan) {   // scanlines: every third screen pixel row is a little darker, like a camera feed
-      const c = document.createElement('canvas'); c.width = 1; c.height = 3; const g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, 2, 1, 1);
-      this.textures.addCanvas('scan', c);
-      this.scan = this.add.tileSprite(0, 0, 4, 4, 'scan').setOrigin(0, 0).setDepth(0.5); this.hud.add(this.scan);
-    }
-    this.scan.setSize(w, h);
+    if (this.crt) this.crt.setScanLineWidth(Math.round(h * dpr / 3) * Math.PI);   // a scanline every third screen pixel row
     this.textures.addCanvas('vignette', vc);
     this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setScale(PX).setDepth(-2); this.hud.add(this.vignette);
   }
@@ -328,25 +345,32 @@ class Battle extends Phaser.Scene {
         if (this.lastShot[who] !== this.time.now) {
           this.lastShot[who] = this.time.now;
           const p = room.state.players.get(String(who));
-          if (p && near(x, y)) { const [f, d] = SHOT_SOUND[p.weapon] || SHOT_SOUND.pistol; blip(f, d, 'square', who === me ? 0.05 : 0.02, -f * 0.6); }
+          if (p && near(x, y)) sfx(SFX[p.weapon] ? p.weapon : 'pistol', who === me ? 1 : 0.4);
         }
       } else if (k === 'h') {   // a hit: [h, x, y, shooter, victim]
         this.fx.h.explode(4, x / U, y / U - 4);
         const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40); if (i >= 0) this.shots.splice(i, 1);
-        if (e[3] === me) { this.hitMark = this.time.now; blip(1800, 0.05, 'square', 0.05); }
-        if (e[4] === me) { this.cameras.main.shake(120, 0.004); blip(160, 0.12, 'sawtooth', 0.06, -80); if (this.time.now - this.cutT > this.cutLen) this.cut(0.18, '', 0.45); }
+        if (e[3] === me) { this.hitMark = this.time.now; sfx('hit'); }
+        if (e[4] === me) { this.cameras.main.shake(120, 0.004); sfx('hurt'); if (this.time.now - this.cutT > this.cutLen) this.cut(0.18, '', 0.45); }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(14, x / U, y / U - 4);
-        if (near(x, y)) blip(300, 0.35, 'square', 0.05, 0, true);
+        if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
         if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
         if (e[4] === me) this.cameras.main.shake(300, 0.01);
-      } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); blip(660, 0.12, 'triangle', 0.05, 440); }
+      } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
     }
   }
   // a burst of static across the feed: hits, death, and switching between drones' feeds
   cut(len, label = '', pow = 1) { this.cutT = this.time.now; this.cutLen = len * 1000; this.cutLabel = label; this.cutPow = pow; }
+  // a ripple out from a wreck at world (x, y)
+  shockwave(x, y) {
+    const cam = this.cameras.main, wv = this.wave;
+    wv.setCenter((x / this.U - cam.worldView.x) * cam.zoom, (y / this.U - cam.worldView.y) * cam.zoom);
+    wv.active = true; wv.waveRadius = 0;
+    this.tweens.add({ targets: wv, waveRadius: 160 * dpr, duration: 450, ease: 'Quad.easeOut', onComplete: () => { wv.active = false; } });
+  }
   // floating text over you that rises and fades: a Phaser tween
   floater(s, col) {
     const U = this.U, x = Math.round(this.camX / U), y = Math.round(this.camY / U) - 30;
@@ -386,6 +410,7 @@ class Battle extends Phaser.Scene {
     const dt = Math.min(0.05, delta / 1000);
     this.ni = this.nw = this.nh = this.ng = 0;
     this.low.clear(); this.top.clear(); this.screen.clear(); this.ui.clear();
+    if (room && predict) sendSteps();
     if (room && room.state && room.state.zone && me) this.draw(now, dt);
     for (const o of this.pools.wimg.slice(this.ni)) o.setVisible(false);
     for (const o of this.pools.wtxt.slice(this.nw)) { o.sh.setVisible(false); o.tx.setVisible(false); }
@@ -401,19 +426,16 @@ class Battle extends Phaser.Scene {
     const half = st.size / 2;
     this.buildMap(st.size, U); this.buildWalls(U);
 
-    // smooth everyone between server updates
-    for (const p of players) {
-      const s = this.seen[p.id] || (this.seen[p.id] = { x: p.x, y: p.y, rx: p.x, ry: p.y, moving: 0 });
-      if (Math.hypot(p.x - s.x, p.y - s.y) > 0.5) s.moving = now;
-      s.x = p.x; s.y = p.y;
-      if (Math.hypot(p.x - s.rx, p.y - s.ry) > 80) { s.rx = p.x; s.ry = p.y; }
-      else { s.rx += (p.x - s.rx) * Math.min(1, dt * 20); s.ry += (p.y - s.ry) * Math.min(1, dt * 20); }
+    for (const p of players) {   // where each drone shows: predicted (you) or smoothed (everyone else)
+      const s = this.seen[p.id] || (this.seen[p.id] = { rx: p.x, ry: p.y, moving: 0 }), r = shown(p);
+      if (Math.hypot(r.x - s.rx, r.y - s.ry) > 0.3) s.moving = now;
+      s.rx = r.x; s.ry = r.y;
       if (p.id === me && st.phase === 'over' && p.place === 1 && wonMatch < 0) { wonMatch = 1; wins++; try { localStorage.rwins = wins; } catch {} }
     }
     if (st.phase === 'live') wonMatch = -1;
     const pos = p => this.seen[p.id] || p;
     // the camera follows you, or once you're out, whoever got you
-    if (self.s === 'in' || !this.camSet) { const s = pos(self); this.camX = s.rx ?? s.x; this.camY = s.ry ?? s.y; this.camSet = true; }
+    if (self.s === 'in' || !this.camSet) { const s = pos(self); this.camX = s.rx; this.camY = s.ry; this.camSet = true; }
     else {
       const live = players.filter(p => p.s === 'in');
       const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.name.includes('🤖')) || live[0];
@@ -423,7 +445,7 @@ class Battle extends Phaser.Scene {
       }
       if (f) { this.camX += (pos(f).rx - this.camX) * Math.min(1, dt * 8); this.camY += (pos(f).ry - this.camY) * Math.min(1, dt * 8); }
     }
-    if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); blip(120, 0.6, 'square', 0.06, 0, true); }
+    if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); sfx('lost'); }
     if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; }
     this.prevS = self.s;
     this.cameras.main.centerOn(Math.round(this.camX / U), Math.round(this.camY / U));
@@ -469,12 +491,22 @@ class Battle extends Phaser.Scene {
     }
 
     // your aim line while you aim: a dotted line out to your gun's range
+    // with aim assist, the line bends onto the drone your shots will lock to, and brackets mark it
     if (self.s === 'in' && aimA !== null && GEAR[self.weapon]) {
-      const s = pos(self), rr = GEAR[self.weapon].range / U, X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
-      top.fillStyle(0xfff0c8, 0.55);
-      for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(aimA) * i), Math.round(Y + Math.sin(aimA) * i), 1, 1);
+      const W = GEAR[self.weapon], s = pos(self), X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
+      const lock = phys && S.assistTarget(self, aimA, S.ASSIST, W.range + S.RAIDER_R, players.filter(p => p.s === 'in' && p.id !== me), (a, b) => S.lineBlocked(phys, a, b));
+      let a = aimA, rr = W.range / U;
+      if (lock) {
+        const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
+        a = Math.atan2(TY - Y, TX - X); rr = Math.hypot(TX - X, TY - Y) - 6;
+        const k = 7 + (Math.floor(now / 120) % 2), col = 0xff5a3a;   // corner brackets that pulse
+        top.fillStyle(col, 1);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { top.fillRect(TX + sx * k - (sx > 0 ? 2 : 0), TY + sy * k - (sy > 0 ? 0 : 0), 3, 1); top.fillRect(TX + sx * k - (sx > 0 ? 0 : 0), TY + sy * k - (sy > 0 ? 2 : 0), 1, 3); }
+      }
+      top.fillStyle(lock ? 0xffb090 : 0xfff0c8, 0.6);
+      for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(a) * i), Math.round(Y + Math.sin(a) * i), 1, 1);
     }
-    // shots: tracers flown here from the shot events, stopped by walls
+    // shots: tracers moved along from the shot events, stopped by walls
     this.shots = this.shots.filter(b => {
       b.life -= dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
@@ -591,17 +623,12 @@ class Battle extends Phaser.Scene {
     } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
-    // the sticks: move on the left; aim and fire on the right (a resting fire button shows where)
-    if (stick) {
-      ui.lineStyle(3, 0xe8c896, 0.35); ui.strokeCircle(stick.ox, stick.oy, R);
-      ui.fillStyle(0xe8b830, 0.55); ui.fillCircle(stick.x, stick.y, 18);
-    }
-    if (live && !mouseAim) {
-      const bx = aimStick ? aimStick.ox : w - 70, by = aimStick ? aimStick.oy : h - 110;
-      ui.lineStyle(3, 0xff7850, aimStick ? 0.6 : 0.35); ui.strokeCircle(bx, by, aimStick ? R : 40);
-      const kx = aimStick ? aimStick.x : bx, ky = aimStick ? aimStick.y : by;
-      ui.fillStyle(0xff5a3a, aimStick ? 0.75 : 0.45); ui.fillCircle(kx, ky, 22);
-      ui.fillStyle(0xfff3cf, 1); ui.fillRect(kx - 9, ky - 1, 7, 2); ui.fillRect(kx + 3, ky - 1, 7, 2); ui.fillRect(kx - 1, ky - 9, 2, 7); ui.fillRect(kx - 1, ky + 3, 2, 7);
+    // nipplejs draws the sticks while a thumb is down; at rest, a fire button shows where to aim from
+    if (live && !mouseAim && !aiming && aimA === null) {
+      const bx = w - 70, by = h - 110;
+      ui.lineStyle(3, 0xff7850, 0.35); ui.strokeCircle(bx, by, 40);
+      ui.fillStyle(0xff5a3a, 0.45); ui.fillCircle(bx, by, 22);
+      ui.fillStyle(0xfff3cf, 1); ui.fillRect(bx - 9, by - 1, 7, 2); ui.fillRect(bx + 3, by - 1, 7, 2); ui.fillRect(bx - 1, by - 9, 2, 7); ui.fillRect(bx - 1, by + 3, 2, 7);
     }
   }
   lastShotAt(id) { return this.lastShot[id] || -1e9; }
@@ -616,15 +643,22 @@ document.getElementById('go').onclick = async () => {
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#16130f', pixelArt: true, roundPixels: true, banner: false,
     scale: { mode: Phaser.Scale.NONE, width: Math.round(innerWidth * dpr), height: Math.round(innerHeight * dpr), zoom: 1 / dpr },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+    plugins: { global: [{ key: 'rexCrt', plugin: CrtFilterPlugin, start: true }, { key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
     scene: Battle,
   });
   try {
-    const client = new Colyseus.Client(location.origin);
+    ZZFX.audioContext.resume();   // sound can start now: this is a tap
+    await S.initPhysics();
+    const client = new Client(location.origin);
     room = await client.joinOrCreate('battle', { name });
+    startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');
   room.onMessage('you', d => { me = d.id; GEAR = d.gear; SLOTS = d.slots; });
-  room.onMessage('walls', ws => { const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
+  room.onMessage('walls', ws => { buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
   room.onLeave(() => setTimeout(() => location.reload(), 1000));
 };
+
+// for tests and the console: the room, which drone is yours, and where you're aiming
+window.rustfall = { get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; } };

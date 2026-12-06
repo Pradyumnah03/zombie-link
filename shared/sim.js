@@ -1,0 +1,96 @@
+// Shared by the server (game.js) and the phone (client.js): the gear, and how a drone moves.
+// The phone runs the same movement for your own drone so it moves the instant you push the
+// stick (Colyseus prediction), and the server's copy has the final say.
+// Collision is Rapier: walls are static boxes, drones are balls, and its character controller
+// slides a drone along whatever it walks into. Rays and shape casts do shots and line of sight.
+const RAPIER = require('@dimforge/rapier2d-compat');
+
+const SPEED = 190, RAIDER_R = 10;
+const SLOTS = ['weapon', 'armor', 'gadget'];
+// gear: three slots, and every piece is a trade-off
+const GEAR = {
+  pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
+  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
+  scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
+  vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
+  plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
+  rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
+  medic:   { slot: 'gadget', name: 'REPAIR NANITES', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
+  stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
+  scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
+};
+// how fast a drone with this gear moves (kit: { weapon, armor, gadget })
+const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
+
+// collision groups: what a query or a collider is, and what it touches
+const WALL = 1, DRONE = 2;
+const groups = (member, filter) => (member << 16) | filter;
+const WALLS_ONLY = groups(0xffff, WALL), WALLS_AND_DRONES = groups(0xffff, WALL | DRONE);
+
+const initPhysics = () => RAPIER.init();
+
+// a world holding the walls (and, on the server, every drone)
+function makeWorld(walls) {
+  const world = new RAPIER.World({ x: 0, y: 0 });
+  for (const w of walls) world.createCollider(RAPIER.ColliderDesc.cuboid(w.w / 2, w.h / 2).setTranslation(w.x + w.w / 2, w.y + w.h / 2).setCollisionGroups(groups(WALL, 0xffff)));
+  const cc = world.createCharacterController(0.5);   // keep half a unit off walls
+  cc.setSlideEnabled(true);
+  cc.setUp({ x: 0, y: 0 });   // top-down: no direction is "up" (by default it's +y, as in a side-view game, and drones wouldn't slide when heading -y)
+  world.step();   // build the query structures
+  return { world, cc, owner: new Map() };   // owner: collider handle -> drone
+}
+function addDrone(phys, x, y, who) {
+  const col = phys.world.createCollider(RAPIER.ColliderDesc.ball(RAIDER_R).setTranslation(x, y).setCollisionGroups(groups(DRONE, 0xffff)));
+  if (who) phys.owner.set(col.handle, who);
+  return col;
+}
+function removeDrone(phys, col) { phys.owner.delete(col.handle); phys.world.removeCollider(col, false); }
+
+// one step of movement: the stick (dx, dy, length up to 1) at this speed, sliding along walls,
+// kept inside the map. The phone and the server both run exactly this.
+function moveDrone(phys, col, x, y, dx, dy, speed, dt, half) {
+  const l = Math.hypot(dx, dy);
+  if (l > 1) { dx /= l; dy /= l; }
+  col.setTranslation({ x, y });
+  phys.cc.computeColliderMovement(col, { x: dx * speed * dt, y: dy * speed * dt }, undefined, WALLS_ONLY);
+  const m = phys.cc.computedMovement(), lim = half - RAIDER_R;
+  x = Math.max(-lim, Math.min(lim, x + m.x)); y = Math.max(-lim, Math.min(lim, y + m.y));
+  col.setTranslation({ x, y });
+  return { x, y };
+}
+// can you see from a to b, or is a wall in the way?
+function lineBlocked(phys, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+  if (d < 1e-6) return false;
+  return !!phys.world.castRay(new RAPIER.Ray({ x: a.x, y: a.y }, { x: dx / d, y: dy / d }), d, true, undefined, WALLS_ONLY);
+}
+let SHOT = null;   // made after Rapier has loaded
+// a shot travelling (vx, vy) for dt: the first wall or drone it touches, or null
+function castShot(phys, x, y, vx, vy, dt, shooter) {
+  SHOT = SHOT || new RAPIER.Ball(2);
+  const hit = phys.world.castShape({ x, y }, 0, { x: vx, y: vy }, SHOT, 0, dt, true, undefined, WALLS_AND_DRONES, shooter || undefined);
+  if (!hit) return null;
+  return { t: hit.time_of_impact ?? hit.timeOfImpact, drone: phys.owner.get(hit.collider.handle) || null };
+}
+// ---------- aim assist (always on): a shot aimed close to a drone bends onto it; the phone marks that drone ----------
+const ASSIST = 0.22;   // how far off your aim (radians, about 12 degrees) a drone can be
+const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+// the drone to lock onto: in range, within cone of aim angle a, not behind a wall; mostly the one closest to your aim line
+function assistTarget(me, a, cone, range, others, blocked) {
+  let best = null, bs = Infinity;
+  for (const t of others) {
+    const d = Math.hypot(t.x - me.x, t.y - me.y);
+    if (d > range || d < 1) continue;
+    const off = angleOff(Math.atan2(t.y - me.y, t.x - me.x), a);
+    if (off > cone) continue;
+    const s = off + 0.3 * d / range;   // a nearer drone wins a close call
+    if (s < bs && !blocked(me, t)) { bs = s; best = t; }
+  }
+  return best;
+}
+
+// move the server's drone colliders to where the drones now are, for the shot and sight queries
+function syncQueries(phys) { phys.world.step(); }
+
+module.exports = { ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };

@@ -1,6 +1,6 @@
 # Rustfall
 
-Tiny multiplayer 8-bit battle royale for phones. Deep underground, operators fly raider drones up into a ruined city. Launch with an arm pistol, salvage better parts, stay ahead of the rust storm, and be the last drone standing to claim the salvage.
+Tiny multiplayer 8-bit battle royale for phones. Deep underground, people remotely operate raider drones in the ruined city above. Launch with an arm pistol, salvage better parts, stay ahead of the rust storm, and be the last drone standing to claim the salvage.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 
@@ -19,9 +19,13 @@ Tiny multiplayer 8-bit battle royale for phones. Deep underground, operators fly
 
 ## How it's built
 
-- **Server:** [Colyseus](https://colyseus.io) (`server.js`). Each room runs one match from `game.js` (the rules, storm and bots) at 30 ticks a second. Colyseus handles matchmaking and sends each phone only what changed in the room's state. Shots, hits and deaths go out as events, and each phone draws its own tracers and sparks.
-- **Client:** [Phaser](https://phaser.io) (`client.js`). All the 8-bit art is built in code from strings of palette letters, and the screen looks like a drone's camera feed (scanlines, static, a feed readout). The world camera zooms in so one art pixel is three screen pixels, and a second camera draws the HUD. Phaser also supplies the particles, tweens, screen shake and sound.
-- There's no build step: the page loads Phaser and the Colyseus client straight from `node_modules`. Needs Node 22 or newer.
+- **Server:** [Colyseus](https://colyseus.io) (`server.js`). Each room runs one match from `game.js` (the rules, storm and bots) at 30 ticks a second. Colyseus handles matchmaking and sends each phone only what changed in the room's state. Shots, hits and deaths go out as events, and each phone draws its own tracers and sparks. Messages from phones are checked with [zod](https://zod.dev).
+- **Collision:** [Rapier](https://rapier.rs) (`shared/sim.js`). Walls are boxes and drones are circles; drones slide along walls, and shots and line of sight are Rapier ray and shape casts.
+- **Your drone moves instantly:** Colyseus input prediction. Your phone runs the same movement step as the server (`shared/sim.js`) the moment you push the stick, then checks it against the server's answer. Everyone else's drone is smoothed between updates.
+- **Bots:** each new city gets a [Recast](https://recast-navigation-js.isaacmason.com) navigation mesh, so bots walk real paths around the ruins. What a bot does (run from the storm, back off, fight, search a crate, go loot) is a behavior tree from [rex plugins](https://rexrainbow.github.io/phaser3-rex-notes/docs/site/).
+- **Client:** [Phaser](https://phaser.io) (`client.js`). All the 8-bit art is built in code from strings of palette letters, and the screen looks like a drone's camera feed: a CRT filter (rex plugins), static and a feed readout, with a shockwave ripple when a drone is wrecked nearby. The world camera zooms in so one art pixel is three screen pixels, and a second camera draws the HUD. The thumb sticks are [nipplejs](https://github.com/yoannmoinet/nipplejs) and the sound effects are [ZzFX](https://github.com/KilledByAPixel/ZzFX).
+- The server bundles `client.js` with [esbuild](https://esbuild.github.io) when it starts, and serves it compressed; Phaser loads from its own script tag. Needs Node 22 or newer.
+- **Tests:** `npm test` runs the match rules and a check that bots don't get stuck.
 
 ## Run locally
 
