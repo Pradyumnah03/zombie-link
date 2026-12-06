@@ -218,11 +218,16 @@ function sendSteps() {   // one input per fixed step that's due
 }
 // the screen's size in CSS pixels: the layout viewport, which a pinch zoom doesn't change (innerWidth does, on iPhone)
 const screenW = () => document.documentElement.clientWidth, screenH = () => document.documentElement.clientHeight;
-// no zooming the game: iPhone Safari ignores the page's no-zoom setting, so block pinch and double-tap zoom here too
-for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-let lastTouchEnd = 0;
-document.addEventListener('touchend', e => { const t = Date.now(); if (t - lastTouchEnd < 350 && e.target.tagName !== 'INPUT') e.preventDefault(); lastTouchEnd = t; }, { passive: false });
+// no zooming the game: iPhone Safari ignores the page's no-zoom setting, so outside the join screen
+// every touch's default (pinch, double-tap zoom, the magnifier) is cancelled before anything else sees it.
+// The sticks and the Equip button run on pointer events, which still fire.
+const noDefault = e => { if (!e.target.closest || !e.target.closest('#join')) e.preventDefault(); };
+for (const ev of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) addEventListener(ev, noDefault, { passive: false, capture: true });
+// and if the phone zooms anyway, setting the viewport again snaps it back to 1x
+const viewport = document.querySelector('meta[name=viewport]'), VIEW = viewport.content;
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  if (visualViewport.scale > 1.01) { viewport.content = VIEW + ',minimum-scale=1'; requestAnimationFrame(() => { viewport.content = VIEW; }); }
+});
 
 const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   // where to draw a drone
 
