@@ -9,6 +9,7 @@ Tiny multiplayer zombie survival game, built for phones.
 - Drag anywhere on the screen to move. You shoot automatically.
 - Players close together are **linked**: they heal, shoot twice as fast, and the beam between them burns zombies.
 - Arrows at the screen edge point toward teammates.
+- Walls (a new layout each round) block players, zombies, bullets and links. Zombies path around them to reach you.
 - Walk over a ✚ medkit to heal 60. The heal is shared with everyone linked to you, most hurt first, so nothing is wasted on full health.
 - Stand on a fallen teammate for 1.5s to revive them. If everyone is down, the round restarts.
 

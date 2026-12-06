@@ -12,6 +12,8 @@ let size = sizeFor(1);
 const LINK_RANGE = 260;            // players closer than this are "linked"
 const TICK = 1000 / 30;
 const MEDKIT_HEAL = 60;            // shared between the picker and everyone linked to them
+const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
+const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 // distinct player colors, handed out in order (none are zombie-green)
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#ff9f1c', '#ffffff', '#ff6fb5', '#3ddbd9'];
 
@@ -21,9 +23,103 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server });
 
-let players = {}, zombies = [], bullets = [], medkits = [], nextId = 1, time = 0, resetTimer = 0;
+let players = {}, zombies = [], bullets = [], medkits = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- walls ----------
+// A fresh layout each round: blocks and long wall segments, the spawn area kept clear,
+// and at least 90 units between walls so no area can be sealed off.
+let walls = [];
+function makeWalls() {
+  const out = [];
+  for (let tries = 0; out.length < 110 && tries < 4000; tries++) {
+    const long = Math.random() < 0.6, horiz = Math.random() < 0.5;
+    const a = Math.round(long ? rand(160, 420) : rand(70, 160)), b = Math.round(long ? 36 : rand(70, 160));
+    const w = horiz ? a : b, h = horiz ? b : a;
+    const x = Math.round(rand(-2500, 2500 - w)), y = Math.round(rand(-2500, 2500 - h));
+    if (Math.hypot(clamp(0, x, x + w), clamp(0, y, y + h)) < 260) continue;
+    if (out.some(o => x < o.x + o.w + 90 && x + w + 90 > o.x && y < o.y + o.h + 90 && y + h + 90 > o.y)) continue;
+    out.push({ x, y, w, h });
+  }
+  return out;
+}
+const inWall = (x, y, pad = 0) => walls.some(w => x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);
+// push a circle (center c, radius r) out of every wall it overlaps
+function pushOut(c, r) {
+  for (const w of walls) {
+    if (c.x < w.x - r || c.x > w.x + w.w + r || c.y < w.y - r || c.y > w.y + w.h + r) continue;
+    const cx = clamp(c.x, w.x, w.x + w.w), cy = clamp(c.y, w.y, w.y + w.h);
+    const dx = c.x - cx, dy = c.y - cy, d = Math.hypot(dx, dy);
+    if (d >= r) continue;
+    if (d > 0) { c.x = cx + (dx / d) * r; c.y = cy + (dy / d) * r; continue; }
+    const l = c.x - w.x, rt = w.x + w.w - c.x, t = c.y - w.y, b = w.y + w.h - c.y, m = Math.min(l, rt, t, b);
+    if (m === l) c.x = w.x - r; else if (m === rt) c.x = w.x + w.w + r; else if (m === t) c.y = w.y - r; else c.y = w.y + w.h + r;
+  }
+}
+// does the segment a-b cross any wall? (Liang-Barsky clip against each rectangle)
+function blocked(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+  outer: for (const w of walls) {
+    if (maxX < w.x || minX > w.x + w.w || maxY < w.y || minY > w.y + w.h) continue;
+    let t0 = 0, t1 = 1;
+    for (const [p, q] of [[-dx, a.x - w.x], [dx, w.x + w.w - a.x], [-dy, a.y - w.y], [dy, w.y + w.h - a.y]]) {
+      if (p === 0) { if (q < 0) continue outer; }
+      else { const t = q / p; if (p < 0) { if (t > t1) continue outer; t0 = Math.max(t0, t); } else { if (t < t0) continue outer; t1 = Math.min(t1, t); } }
+    }
+    return true;
+  }
+  return false;
+}
+
+// ---------- zombie navigation: a flow field of walking distance to the nearest player ----------
+const solid = new Uint8Array(GN * GN), flow = new Int32Array(GN * GN), queue = new Int32Array(GN * GN);
+const cellOf = (x, y) => {
+  const i = Math.floor((x + EXT) / CELL), j = Math.floor((y + EXT) / CELL);
+  return i < 0 || j < 0 || i >= GN || j >= GN ? -1 : j * GN + i;
+};
+const cellCenter = c => ({ x: -EXT + ((c % GN) + 0.5) * CELL, y: -EXT + (((c / GN) | 0) + 0.5) * CELL });
+function buildSolid() {
+  solid.fill(0);
+  for (let c = 0; c < GN * GN; c++) { const p = cellCenter(c); if (inWall(p.x, p.y, 16)) solid[c] = 1; }
+}
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function buildFlow(alive) {
+  flow.fill(-1);
+  let head = 0, tail = 0;
+  for (const p of alive) { const c = cellOf(p.x, p.y); if (c >= 0 && flow[c] < 0) { flow[c] = 0; queue[tail++] = c; } }
+  while (head < tail) {
+    const c = queue[head++], i = c % GN, j = (c / GN) | 0;
+    for (const [di, dj] of DIRS) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
+      const n = nj * GN + ni;
+      if (solid[n] || flow[n] >= 0) continue;
+      if (di && dj && (solid[j * GN + ni] || solid[nj * GN + i])) continue; // no cutting corners
+      flow[n] = flow[c] + 1; queue[tail++] = n;
+    }
+  }
+}
+// where a zombie should head next
+function zombieGoal(z, target) {
+  // re-check line of sight every 5 ticks per zombie (staggered) to save CPU
+  if (z.seen === undefined || (tick + z.id) % 5 === 0) z.seen = dist(z, target) < 400 && !blocked(z, target);
+  if (z.seen) return target;
+  const c = cellOf(z.x, z.y);
+  if (c < 0) return target;
+  let best = -1, bestV = flow[c] >= 0 ? flow[c] : Infinity;
+  const i = c % GN, j = (c / GN) | 0;
+  for (const [di, dj] of DIRS) {
+    const ni = i + di, nj = j + dj;
+    if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
+    const n = nj * GN + ni;
+    if (flow[n] >= 0 && flow[n] < bestV) { bestV = flow[n]; best = n; }
+  }
+  return best >= 0 ? cellCenter(best) : target;
+}
+function broadcast(msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
 // distance from point p to segment a-b
 function segDist(p, a, b) {
@@ -36,9 +132,13 @@ function spawnPlayer(p) {
   Object.assign(p, { x: rand(-100, 100), y: rand(-100, 100), hp: 100, dead: false, cd: 0 });
 }
 
+function newLayout() { walls = makeWalls(); buildSolid(); }
+
 function reset() {
   zombies = []; bullets = []; medkits = []; time = 0;
   size = sizeFor(Object.keys(players).length);
+  newLayout();
+  broadcast({ type: 'walls', walls });
   for (const p of Object.values(players)) { spawnPlayer(p); p.score = 0; }
 }
 
@@ -49,6 +149,7 @@ wss.on('connection', ws => {
   spawnPlayer(p);
   players[p.id] = p;
   ws.send(JSON.stringify({ type: 'you', id: p.id }));
+  ws.send(JSON.stringify({ type: 'walls', walls }));
   ws.on('message', m => {
     try {
       const d = JSON.parse(m);
@@ -68,7 +169,7 @@ function links(alive) {
   const out = [];
   for (let i = 0; i < alive.length; i++)
     for (let j = i + 1; j < alive.length; j++)
-      if (dist(alive[i], alive[j]) < LINK_RANGE) out.push([alive[i], alive[j]]);
+      if (dist(alive[i], alive[j]) < LINK_RANGE && !blocked(alive[i], alive[j])) out.push([alive[i], alive[j]]);
   return out;
 }
 
@@ -91,8 +192,8 @@ function update() {
   if (alive.length && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
     const big = Math.random() < Math.min(0.3, time / 300);
-    zombies.push({ x: t.x + Math.cos(a) * 600, y: t.y + Math.sin(a) * 600,
-      hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
+    const x = t.x + Math.cos(a) * 600, y = t.y + Math.sin(a) * 600;
+    if (!inWall(x, y, 30)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
   }
 
   const linked = links(alive);
@@ -101,12 +202,13 @@ function update() {
   for (const p of alive) {
     p.x = Math.max(-half, Math.min(half, p.x + p.dx * 200 * dt));
     p.y = Math.max(-half, Math.min(half, p.y + p.dy * 200 * dt));
+    pushOut(p, 14);
     // linked players regen and fire faster
     if (linkedSet.has(p)) p.hp = Math.min(100, p.hp + 4 * dt);
     p.cd -= dt;
     if (p.cd <= 0) {
       let best = null, bd = 450;
-      for (const z of zombies) { const d = dist(p, z); if (d < bd) { bd = d; best = z; } }
+      for (const z of zombies) { const d = dist(p, z); if (d < bd && !blocked(p, z)) { bd = d; best = z; } }
       if (best) {
         const a = Math.atan2(best.y - p.y, best.x - p.x);
         bullets.push({ x: p.x, y: p.y, vx: Math.cos(a) * 600, vy: Math.sin(a) * 600, life: 0.8, owner: p });
@@ -122,6 +224,7 @@ function update() {
 
   for (const b of bullets) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    if (inWall(b.x, b.y)) { b.life = 0; continue; }
     for (const z of zombies) if (z.hp > 0 && dist(b, z) < z.r) { z.hp -= 10; b.life = 0; if (z.hp <= 0) b.owner.score++; break; }
   }
   bullets = bullets.filter(b => b.life > 0);
@@ -129,8 +232,8 @@ function update() {
   // medkits: spawn near a random living player, a few at a time
   if (alive.length && medkits.length < 1 + Math.ceil(alive.length / 2) && Math.random() < dt / 5) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2), r = rand(200, 500);
-    medkits.push({ x: Math.max(-half + 30, Math.min(half - 30, t.x + Math.cos(a) * r)),
-                   y: Math.max(-half + 30, Math.min(half - 30, t.y + Math.sin(a) * r)) });
+    const m = { x: clamp(t.x + Math.cos(a) * r, -half + 30, half - 30), y: clamp(t.y + Math.sin(a) * r, -half + 30, half - 30) };
+    if (!inWall(m.x, m.y, 20)) medkits.push(m);
   }
   // pick up: the heal is shared with everyone linked to you, most hurt first
   const heals = [];
@@ -149,13 +252,15 @@ function update() {
     return false;
   });
 
+  if (tick++ % 10 === 0) buildFlow(alive);
   for (const z of zombies) {
-    // chase nearest living player
+    // chase nearest living player, walking around walls
     let t = null, td = Infinity;
     for (const p of alive) { const d = dist(p, z); if (d < td) { td = d; t = p; } }
     if (t) {
-      const a = Math.atan2(t.y - z.y, t.x - z.x);
+      const g = zombieGoal(z, t), a = Math.atan2(g.y - z.y, g.x - z.x);
       z.x += Math.cos(a) * z.sp * dt; z.y += Math.sin(a) * z.sp * dt;
+      pushOut(z, z.r);
       if (td < z.r + 14) { t.hp -= 25 * dt; if (t.hp <= 0) { t.dead = true; t.hp = 0; } }
     }
     // the link beam between two players burns zombies that cross it
@@ -175,5 +280,6 @@ function update() {
   for (const c of wss.clients) if (c.readyState === 1) c.send(state);
 }
 
+newLayout();
 setInterval(update, TICK);
 server.listen(PORT, () => console.log(`Zombie Link running on http://localhost:${PORT}`));

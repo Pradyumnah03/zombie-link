@@ -24,13 +24,14 @@
   <p>Drag anywhere to move. You shoot automatically.<br>
   Stay close to friends: you <b>link up</b>, heal, shoot faster, and the beam between you burns zombies.<br>
   Grab ✚ medkits to heal — the heal is shared with everyone linked to you.<br>
+  Walls block zombies, bullets and links.<br>
   Stand on a fallen friend to revive them.</p>
   <input id="name" placeholder="Your name" maxlength="12">
   <button id="go">PLAY</button>
 </div>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let me = null, st = null, ws, floaters = [];
+let me = null, st = null, ws, floaters = [], walls = [];
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -49,6 +50,7 @@ document.getElementById('go').onclick = () => {
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
     if (d.type === 'you') { me = d.id; return; }
+    if (d.type === 'walls') { walls = d.walls; return; }
     st = d;
     for (const [id, n] of d.heals || []) floaters.push({ id, n, t: performance.now() });
   };
@@ -95,6 +97,17 @@ function draw() {
   for (let x = -half; x <= half; x += 100) { ctx.beginPath(); ctx.moveTo(x, -half); ctx.lineTo(x, half); ctx.stroke(); }
   for (let y = -half; y <= half; y += 100) { ctx.beginPath(); ctx.moveTo(-half, y); ctx.lineTo(half, y); ctx.stroke(); }
   ctx.strokeStyle = '#a33'; ctx.lineWidth = 6; ctx.strokeRect(-half, -half, half * 2, half * 2);
+
+  // walls (only the part inside the world border): drop shadow, stone body, lit top edge
+  ctx.save(); ctx.beginPath(); ctx.rect(-half, -half, half * 2, half * 2); ctx.clip();
+  ctx.fillStyle = '#0008';
+  for (const w of walls) ctx.fillRect(w.x + 6, w.y + 8, w.w, w.h);
+  for (const w of walls) {
+    ctx.fillStyle = '#4a505a'; ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = '#6b7380'; ctx.fillRect(w.x, w.y, w.w, 6);
+    ctx.strokeStyle = '#22262c'; ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h);
+  }
+  ctx.restore();
 
   // link beams
   for (const [a, b] of st.links) {
