@@ -113,7 +113,10 @@ class BattleRoom extends Room {
   onCreate() {
     this.state = new State();
     this.state.zone = new Zone();
-    this.match = createMatch({ onWalls: walls => { this.walls = walls; this.state.match++; this.broadcast('walls', walls); } });
+    this.match = createMatch({ onWalls: walls => {
+      this.walls = walls; this.state.match++; this.broadcast('walls', walls);
+      console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
+    } });
     this.match.syncBots();
     this.match.newMatch();     // a city to show behind the first matchmaking countdown
     this.match.startLobby();

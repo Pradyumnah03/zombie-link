@@ -100,3 +100,10 @@ const S = (await import('../shared/sim.js')).default;
   ok(A.state === 'out' && A.banked === carried && g3.phase === 'over' && C.place === 1, `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage`);
   ok(C.state === 'out' && C.banked === C.salvage && C.banked >= 100, 'the last drone standing extracts with a bonus');
 }
+
+// a seed replays a match: the same city, the same loot, the same bots' choices
+{
+  const play = () => { const m = G.createMatch({ seed: 7 }); m.syncBots(); m.newMatch(); for (let i = 0; i < 30 * 40; i++) m.update();
+    const r = JSON.stringify([m.walls.length, m.walls[3], m.items.map(i => i.v), Object.values(m.players).map(p => [p.x | 0, p.y | 0, p.hp | 0])]); m.dispose(); return r; };
+  ok(play() === play(), 'the same seed replays the same match');
+}

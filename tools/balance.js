@@ -1,8 +1,8 @@
 // Balance test: plays whole matches of bots (no people) as fast as the CPU allows and reports how long
 // matches last, how many drones are still up over time, how drones go down, and which gear wins.
-// Run: node tools/balance.js [matches]
+// Run: node tools/balance.js [matches] [first seed]   (match m uses seed + m, so any match can be replayed)
 const G = require('../game');
-const N = +process.argv[2] || 40;
+const N = +process.argv[2] || 40, SEED = +process.argv[3] || 1;
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
 const inc = (o, k) => { o[k] = (o[k] || 0) + 1; };
@@ -16,7 +16,7 @@ G.init().then(() => {
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
   const out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, storm: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
-    const g = G.createMatch(); g.syncBots(); g.newMatch();
+    const g = G.createMatch({ seed: SEED + m }); g.syncBots(); g.newMatch();
     let fk = null, ticks = 0;
     while (g.phase === 'live' && g.time < STORM + 60) {
       g.update(); ticks++;
