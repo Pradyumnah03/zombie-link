@@ -1,27 +1,20 @@
 # Rustfall
 
-Tiny multiplayer 8-bit extraction shooter for phones. Drop into a ruined city, loot scrap, fight machines and other raiders, and get out alive with what you carry.
+Tiny multiplayer 8-bit battle royale for phones. Drop into a ruined city with a pipe pistol, loot crates for better gear, stay ahead of the storm, and be the last one standing.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 
 ## Play
 
-The only control is walking: drag anywhere on the screen. Your gun fires on its own at the nearest enemy in range and in sight.
-
-- **Gear up at the workbench.** Between raids you spend scrap from your stash on gear for your next drop. Buying replaces what's in that slot and trades the old piece in for half its price. Then tap DROP IN.
-- **Loot.** Stand at a crate for a second to search it for scrap. Crates also drop med kits and gear.
-- **Build your raider by scavenging.** Gear fills four slots, and every piece is a trade-off. Stand on gear to see how it compares with what you have, then tap EQUIP to swap; what you had drops on the ground.
+- **Controls.** Left thumb: drag anywhere on the left half to walk. Right thumb: drag on the right half to aim, and you fire while you hold it; a quick tap fires once the way you're facing. A dotted line shows your aim out to your gun's range. On a computer: WASD to walk, the mouse to aim, click (or space) to shoot.
+- **Everyone drops in together** with a pipe pistol, spread out across the city. Up to 8 raiders per match; bots (Rook, Vex, Kade and friends) fill the empty places.
+- **Loot.** Stand at a crate for a second to search it. Crates drop gear and med kits. Stand on gear to see how it compares with what you have, then tap EQUIP to swap; what you had drops on the ground. Every piece is a trade-off:
   - Weapon: pipe pistol (starter), scrap rifle (rapid, mid range), scattergun (close burst), rail carbine (long range, hits hard, but heavy)
   - Armor: scrap vest (+50), riot plate (+75 but slower), runner rig (+25 and much faster)
-  - Pack: satchel (carries 80, starter), hauler (carries 200 but slower), lockbox (carries 60, keeps 30 scrap if you die)
   - Gadget: med injector (heals out of combat), stim (speed burst when hit), scanner (shows raiders nearby at the screen edge)
-- **Keep what you extract.** Extract and your gear stays with you for the next raid. Die and it spills on the ground for someone else, and you're back to a pistol and a satchel.
-- **Machines.** Hornet drones fly over the rubble and zap you up close. Striders are slow walkers that fire bolts. Gunfire draws machines in. Destroyed machines drop scrap.
-- **Other raiders.** Everyone else is fair game, human or bot. Kill a raider and their pack drops where they fell.
-- **Extract.** Stand on a hazard-striped lift for 5 seconds without getting hit to bank your pack into your stash. Markers at the screen edge point to the lifts, and flash red when someone else is on one.
-- **One life per raid.** Die and you drop your pack and your gear. Raids last 3 minutes; if one ends while you're still inside, you lose your pack and gear too. Once you've died or extracted you watch the rest of the raid, and it ends early once every player is out. You can't drop in during the last 40 seconds.
-- Your stash and your extracted kit are kept on your phone. The raid-over screen ranks everyone by stash.
-- Bots (Rook, Vex, Kade and friends) fill each raid up to six raiders. They drop in at different times, shop with what they extract, and head for the lifts as time runs out.
+- **The storm.** A rust storm closes in, in stages. A dotted line shows where it will close to next, and a SAFE marker points there when it's off screen. Outside the storm you lose health every second, more with each stage, and armor doesn't help.
+- **One life.** When you die, your gear spills on the ground and you watch the rest of the match. The last one standing wins; the results rank everyone by place. If every human is out, the next match starts a few seconds later.
+- You can join a match in its first 12 seconds; after that you watch until the next one. Your wins are kept on your phone.
 
 ## Run locally
 

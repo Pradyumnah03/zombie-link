@@ -1,7 +1,7 @@
 {
   "name": "rustfall",
   "version": "1.0.0",
-  "description": "Tiny multiplayer 8-bit extraction shooter for phones",
+  "description": "Tiny multiplayer 8-bit battle royale for phones",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -1,6 +1,6 @@
-// Rustfall — a tiny 8-bit multiplayer extraction shooter for phones.
-// Drop into a ruined city, loot scrap, fight machines and other raiders (humans and bots),
-// and reach a lift before the raid ends to bank what you carry. Die and you drop it all.
+// Rustfall — a tiny 8-bit multiplayer battle royale for phones.
+// Everyone drops into a ruined city with a pistol. Loot crates for better gear, aim and shoot
+// to take out other raiders (humans and bots), and stay inside the closing storm. Last one standing wins.
 // Run: npm install && node server.js   then open http://localhost:3000
 const http = require('http');
 const fs = require('fs');
@@ -8,55 +8,38 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const TICK = 1000 / 30, DT = TICK / 1000;
-const RAID_LEN = +process.env.RAID_LEN || 180;   // seconds per raid. One life per raid: die or extract and you sit out until the next
-const BETWEEN = 8;           // seconds of summary between raids
-const DONE_GRACE = 4;        // once every human is out of the raid, it ends this many seconds later
-const BOT_DROP = 80;         // bots drop in at staggered times over the first BOT_DROP seconds
-const LATE = 40;             // no new drops in the last LATE seconds of a raid
-const RAIDERS = 6;           // bots fill the raid up to this many raiders
-const EXTRACT_TIME = 5, LIFT_R = 40;
-const LEAD = 1;   // auto-aim leads moving targets
-const SPEED = 190, RAIDER_R = 10, SEARCH_TIME = 1, ACQUIRE = 0.2, BOT_ACQUIRE = 0.35;
-// ---------- gear: four slots, and every piece is a trade-off. Scavenging is how you build your raider ----------
-const SLOTS = ['weapon', 'armor', 'pack', 'gadget'];
+const BETWEEN = 8;           // seconds of results between matches
+const JOIN_WINDOW = 12;      // you can still drop into a match this many seconds after it starts
+const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
+const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
+const SPEED = 190, RAIDER_R = 10, SEARCH_TIME = 1;
+const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
+// the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
+const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
+  [18, 15, 0.65, 2], [12, 15, 0.4, 4], [10, 12, 0.22, 7], [8, 10, 0.08, 12], [6, 8, 0, 20],
+];
+// ---------- gear: three slots, and every piece is a trade-off. Loot crates to build your raider ----------
+const SLOTS = ['weapon', 'armor', 'gadget'];
 const GEAR = {
-  pistol:  { slot: 'weapon', name: 'PIPE PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1, price: 0 },
-  rifle:   { slot: 'weapon', name: 'SCRAP RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3, price: 120 },
-  scatter: { slot: 'weapon', name: 'SCATTERGUN', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3, price: 100 },
-  rail:    { slot: 'weapon', name: 'RAIL CARBINE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3, price: 150 },
-  vest:    { slot: 'armor', name: 'SCRAP VEST', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2, price: 60 },
-  plate:   { slot: 'armor', name: 'RIOT PLATE', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3, price: 120 },
-  rig:     { slot: 'armor', name: 'RUNNER RIG', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2, price: 90 },
-  satchel: { slot: 'pack', name: 'SATCHEL', desc: 'CARRIES 80 SCRAP', color: '#a07a50', cap: 80, score: 1, price: 0 },
-  hauler:  { slot: 'pack', name: 'HAULER', desc: 'CARRIES 200, BUT SLOWER', color: '#e8b830', cap: 200, move: -0.1, score: 2, price: 100 },
-  lockbox: { slot: 'pack', name: 'LOCKBOX', desc: 'CARRIES 60, KEEPS 30 IF YOU DIE', color: '#9a9aa8', cap: 60, keep: 30, score: 2, price: 80 },
-  medic:   { slot: 'gadget', name: 'MED INJECTOR', desc: 'HEALS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2, price: 80 },
-  stim:    { slot: 'gadget', name: 'STIM', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2, price: 60 },
-  scanner: { slot: 'gadget', name: 'SCANNER', desc: 'SHOWS RAIDERS NEARBY', color: '#7fe0ff', score: 1, price: 40 },
+  pistol:  { slot: 'weapon', name: 'PIPE PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
+  rifle:   { slot: 'weapon', name: 'SCRAP RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
+  scatter: { slot: 'weapon', name: 'SCATTERGUN', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL CARBINE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
+  vest:    { slot: 'armor', name: 'SCRAP VEST', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
+  plate:   { slot: 'armor', name: 'RIOT PLATE', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
+  rig:     { slot: 'armor', name: 'RUNNER RIG', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
+  medic:   { slot: 'gadget', name: 'MED INJECTOR', desc: 'HEALS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
+  stim:    { slot: 'gadget', name: 'STIM', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
+  scanner: { slot: 'gadget', name: 'SCANNER', desc: 'SHOWS RAIDERS NEARBY', color: '#7fe0ff', score: 1 },
 };
-const STARTER = { weapon: 'pistol', armor: '', pack: 'satchel', gadget: '' };   // what you drop in with after losing your gear
+const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // everyone drops in with this
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
-const weaponOf = p => GEAR[p.kit.weapon], capOf = p => GEAR[p.kit.pack].cap, armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
+const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
 const moveOf = p => 1 + SLOTS.reduce((m, k) => m + ((GEAR[p.kit[k]] || {}).move || 0), 0);
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
-const tradeIn = key => (key ? Math.floor(GEAR[key].price / 2) : 0);   // what the workbench gives you for the piece you replace
-// buy gear at the workbench between raids: the piece it replaces is traded in for half its price
-function buy(p, key) {
-  const g = GEAR[key];
-  if (!g || p.state === 'in' || p.kit[g.slot] === key) return false;
-  const cost = g.price - tradeIn(p.kit[g.slot]);
-  if (p.stash < cost) return false;
-  p.stash -= cost; p.kit[g.slot] = key;
-  return true;
-}
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
-const validKit = k => Object.fromEntries(SLOTS.map(sl => [sl, k && (k[sl] === '' ? !STARTER[sl] : GEAR[k[sl]] && GEAR[k[sl]].slot === sl) ? k[sl] : STARTER[sl]]));
-const MACHINES = {
-  hornet:  { hp: 30, r: 9, sp: 125, sight: 260, scrap: 6 },                                     // fast flying drone, zaps up close
-  strider: { hp: 170, r: 16, sp: 45, sight: 330, scrap: 30, range: 270, rate: 1.1, bolt: 12 },  // slow walker, fires bolts
-};
-const sizeFor = n => Math.min(3200, 1700 + 150 * Math.max(RAIDERS, n));
-const EXT = 1700;                   // walls and the nav grid cover -EXT..EXT
+const sizeFor = n => Math.min(3300, 1500 + 200 * Math.max(RAIDERS, n));
+const EXT = 1700;                  // walls and the nav grid cover -EXT..EXT
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#3ddbd9', '#ff9f1c', '#ff6fb5', '#8ce36a', '#e8e0c8'];
 
@@ -68,14 +51,15 @@ const wss = new WebSocketServer({ server });
 
 let nextItem = 1;
 const addItem = (x, y, k, v) => items.push({ id: nextItem++, x, y, k, v });
-let players = {}, machines = [], bullets = [], items = [], crates = [], lifts = [], walls = [];
-let nextId = 1, time = 0, phase = 'live', overT = 0, tick = 0, size = sizeFor(1), raidNo = 0;
+let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null;
+let nextId = 1, time = 0, phase = 'live', overT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
 let events = [], feed = [], doneT = null;
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const say = text => feed.push({ text, t: time, raid: raidNo });
+const lerp = (a, b, t) => a + (b - a) * t;
+const say = text => feed.push({ text, t: time, match: matchNo });
 
 // ---------- the ruins: buildings (b), crumbling walls (w) and wrecked cars (c) ----------
 function makeWalls(half) {
@@ -130,7 +114,7 @@ function freeSpot(x, y, pad, half) {
 }
 
 // ---------- navigation: flow fields of walking distance over a grid ----------
-const solid = new Uint8Array(GN * GN), queue = new Int32Array(GN * GN), raiderFlow = new Int32Array(GN * GN);
+const solid = new Uint8Array(GN * GN), queue = new Int32Array(GN * GN);
 const cellOf = (x, y) => {
   const i = Math.floor((x + EXT) / CELL), j = Math.floor((y + EXT) / CELL);
   return i < 0 || j < 0 || i >= GN || j >= GN ? -1 : j * GN + i;
@@ -173,19 +157,19 @@ function downhill(p, target, field) {
 }
 
 // ---------- raiders ----------
-const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable'];
+const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash'];
 const humans = () => Object.values(players).filter(p => !p.bot);
 const raiders = () => Object.values(players).filter(p => p.state === 'in');
 function addPlayer(name, bot) {
   const used = new Set(Object.values(players).map(p => p.color));
-  const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), stash: 0, kills: 0,
-    x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, pack: 0, state: 'bench', outT: 0, ext: 0, aim: 0, cool: 0, acq: 0, tgt: null, hurtT: -9 };
-  if (bot) Object.assign(p, { field: new Int32Array(GN * GN), greed: rand(50, 120), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
-  if (bot) Object.assign(p, { dropAt: time + rand(2, 20), stay: rand(50, 110), exitAt: rand(25, 60) });
+  const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
+    x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+  if (bot) Object.assign(p, { field: new Int32Array(GN * GN), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
   players[p.id] = p;
+  if (phase === 'live' && time < JOIN_WINDOW) deploy(p);   // just after the start you can still drop in
   return p;
 }
-// bots fill the raid up to RAIDERS, leaving as real players arrive
+// bots fill the match up to RAIDERS, leaving as real players arrive
 function syncBots() {
   const bots = Object.values(players).filter(p => p.bot), want = Math.max(0, RAIDERS - humans().length);
   for (let i = bots.length; i < want; i++) {
@@ -194,106 +178,84 @@ function syncBots() {
   }
   for (const b of bots.slice(want)) delete players[b.id];
 }
-// drop in at the edge of the map, as far as possible from everyone else
+// drop in somewhere in the city, as far as possible from everyone else
 function deploy(p) {
-  const half = size / 2, lim = half - 50, others = [...raiders(), ...machines];
+  const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
   let best = null, bestD = -1;
-  for (let i = 0; i < 16; i++) {
-    const side = Math.floor(rand(0, 4)), t = rand(-lim, lim);
-    const c = [{ x: t, y: -lim }, { x: t, y: lim }, { x: -lim, y: t }, { x: lim, y: t }][side];
-    const s = freeSpot(c.x, c.y, 20, half);
-    const d = Math.min(9999, ...others.filter(o => o !== p).map(o => dist(o, s)));
+  for (let i = 0; i < 24; i++) {
+    const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
+    const d = Math.min(9999, ...others.map(o => dist(o, s)));
     if (d > bestD) { bestD = d; best = s; }
   }
-  Object.assign(p, best, { inT: time, lx: best.x, ly: best.y, hp: 100, ar: armorOf(p), pack: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', ext: 0, cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9 });
+  if (p.bot) p.calm = rand(25, 50);
+  Object.assign(p, best, { kit: { ...STARTER }, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
+    cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
 }
 function damageRaider(p, d, src) {
   if (p.state !== 'in') return;
   const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
-  p.hurtT = time; p.ext = 0;
+  p.hurtT = time;
   if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
-  if (src && src.state === 'in' && !p.tgt) { p.tgt = src; p.acq = 0; }   // shoot back
+  if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
   if (p.hp <= 0) killRaider(p, src);
 }
 function killRaider(p, src) {
-  const by = src ? (src.type ? (src.type === 'hornet' ? 'A HORNET' : 'A STRIDER') : src.name) : 'THE RUINS';
-  const keep = Math.min(p.pack, GEAR[p.kit.pack].keep || 0);   // a lockbox saves some scrap
-  p.stash += keep; p.saved = keep;
-  if (p.pack - keep > 0) addItem(p.x, p.y, 'b', p.pack - keep);
+  const by = src ? src.name : 'THE STORM';
+  p.place = raiders().length;   // 1 + how many are still standing after you
   for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
+  addItem(p.x, p.y, 'm', 40);
   events.push(['x', p.x | 0, p.y | 0]);
   say(`${by} KILLED ${p.name}`);
-  if (src && !src.type) src.kills++;
-  Object.assign(p, { state: 'dead', outT: time, lost: p.pack - keep, killer: by, pack: 0, kit: { ...STARTER }, ar: 0, hp: 0, ext: 0 });
+  if (src) src.kills++;
+  Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
 }
 
-// ---------- machines ----------
-let mId = 1;
-function spawnMachine(type, half) {
-  const rs = raiders();
-  for (let i = 0; i < 30; i++) {
-    const s = freeSpot(rand(-half, half), rand(-half, half), 24, half);
-    if (rs.every(r => dist(r, s) > 500) && lifts.every(l => dist(l, s) > 200)) {
-      const M = MACHINES[type];
-      machines.push({ id: mId++, type, x: s.x, y: s.y, hp: M.hp, r: M.r, home: { ...s }, tgt: null, cool: rand(0, 1), zap: 0, wander: null, look: Math.floor(rand(0, 6)) });
-      return;
-    }
-  }
+// ---------- the storm ----------
+function startStage(i) {
+  const half = size / 2, [, , frac] = STAGES[i], from = { x: zone.x, y: zone.y, r: zone.r }, nr = frac * half;
+  const room = Math.max(0, from.r - nr) * 0.9, a = rand(0, Math.PI * 2), d = Math.sqrt(Math.random()) * room;   // the next circle sits inside this one
+  const to = { x: clamp(from.x + Math.cos(a) * d, -half + nr, half - nr), y: clamp(from.y + Math.sin(a) * d, -half + nr, half - nr), r: nr };
+  Object.assign(zone, { stage: i, t0: time, from, to });
 }
-function damageMachine(m, d, src) {
-  m.hp -= d; events.push(['h', m.x | 0, m.y | 0]);
-  if (src && src.state === 'in') { m.tgt = src; m.alertT = time; }
-  if (m.hp <= 0) {
-    const M = MACHINES[m.type];
-    addItem(m.x, m.y, 's', M.scrap);
-    if (m.type === 'strider' && Math.random() < 0.6) addItem(m.x + 16, m.y, 'g', pick(LOOT));
-    events.push(['m', m.x | 0, m.y | 0, m.type === 'strider' ? 1 : 0]);
-  }
+function updateZone() {
+  const [hold, shrink] = STAGES[zone.stage], s = time - zone.t0;
+  const k = clamp((s - hold) / shrink, 0, 1);
+  zone.x = lerp(zone.from.x, zone.to.x, k); zone.y = lerp(zone.from.y, zone.to.y, k); zone.r = lerp(zone.from.r, zone.to.r, k);
+  zone.shrinking = s >= hold && k < 1;
+  zone.left = Math.max(0, s < hold ? hold - s : hold + shrink - s);
+  if (k >= 1 && zone.stage + 1 < STAGES.length) startStage(zone.stage + 1);
 }
-// gunfire draws machines in
-function noise(p) { for (const m of machines) if (!m.tgt && dist(m, p) < 450) { m.tgt = p; m.alertT = time; } }
+const outside = p => dist(p, zone) > zone.r;
 
-// ---------- a new raid: fresh ruins, lifts, crates and machines ----------
-function newRaid() {
-  raidNo++;
+// ---------- a new match: fresh ruins and crates, everyone drops in ----------
+function newMatch() {
+  matchNo++;
   size = sizeFor(Object.keys(players).length);
   const half = size / 2;
   walls = makeWalls(half); buildSolid();
-  // three lifts, spread around the city
-  const a0 = rand(0, Math.PI * 2);
-  lifts = [0, 1, 2].map(i => { const a = a0 + (i * Math.PI * 2) / 3, s = freeSpot(Math.cos(a) * half * 0.55, Math.sin(a) * half * 0.55, LIFT_R + 10, half); return { x: s.x, y: s.y }; });
   crates = [];
-  const nC = Math.round((half * half) / 42000), bs = walls.filter(w => w.k === 'b');
+  const nC = Math.round((half * half) / 30000), bs = walls.filter(w => w.k === 'b');
   for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
     const b = pick(bs), side = Math.floor(rand(0, 4));
     const c = b ? [{ x: b.x + rand(0, b.w), y: b.y - 20 }, { x: b.x + rand(0, b.w), y: b.y + b.h + 20 }, { x: b.x - 20, y: b.y + rand(0, b.h) }, { x: b.x + b.w + 20, y: b.y + rand(0, b.h) }][side]
                  : { x: rand(-half, half), y: rand(-half, half) };
-    if (inWall(c.x, c.y, 14) || Math.abs(c.x) > half - 30 || Math.abs(c.y) > half - 30 || crates.some(o => dist(o, c) < 120)) continue;
+    if (inWall(c.x, c.y, 14) || Math.abs(c.x) > half - 30 || Math.abs(c.y) > half - 30 || crates.some(o => dist(o, c) < 100)) continue;
     crates.push({ x: c.x, y: c.y, open: false, t: 0, claim: 0, claimT: 0 });
   }
-  machines = []; bullets = []; items = []; time = 0; phase = 'live'; overT = 0;
-  for (let i = 0; i < hornetsWanted(); i++) spawnMachine('hornet', half);
-  for (let i = 0; i < stridersWanted(); i++) spawnMachine('strider', half);
+  bullets = []; items = []; time = 0; phase = 'live'; overT = 0; doneT = null;
+  zone = { x: 0, y: 0, r: half * 1.45 }; startStage(0); updateZone();
   broadcast({ type: 'walls', walls });
-  doneT = null;
-  for (const p of Object.values(players)) {
-    Object.assign(p, { state: 'bench', pack: 0, lost: 0, saved: 0, haul: 0, killer: '' });
-    if (!p.bot) continue;
-    for (const k of Object.keys(GEAR).sort(() => Math.random() - 0.5)) if (better(p, k)) buy(p, k);   // bots shop too
-    Object.assign(p, { dropAt: Math.random() < 0.4 ? 0 : rand(5, BOT_DROP), stay: rand(50, 110), exitAt: rand(25, 60) });
-  }
+  for (const p of Object.values(players)) deploy(p);
 }
-const canDrop = () => phase === 'live' && RAID_LEN - time > LATE;
-const hornetsWanted = () => Math.round(4 + Object.keys(players).length * 1.2);
-const stridersWanted = () => Math.round(1 + Object.keys(players).length / 3);
-function endRaid() {
+function endMatch(winner) {
   phase = 'over'; overT = 0;
-  for (const p of raiders()) { if (p.pack) say(`${p.name} WAS LEFT BEHIND`); Object.assign(p, { state: 'mia', lost: p.pack, pack: 0, kit: { ...STARTER }, outT: time }); }
+  if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST ONE STANDING`); }
+  for (const p of raiders()) if (!p.place) p.place = 1;
 }
 
 // ---------- bot raiders ----------
-// Each bot loots crates and drops, fights what it sees (keeping at range and strafing, running when
-// badly hurt), and heads for a lift once its pack is heavy enough or time is running out.
+// Each bot loots crates and gear, fights what it sees (keeping at range and strafing, running when
+// badly hurt), and keeps ahead of the storm.
 function navTo(b, goal) {
   if (!goal) { b.dx = b.dy = 0; return; }
   let tgt = goal;
@@ -304,83 +266,89 @@ function navTo(b, goal) {
   const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
   b.dx = dx / d; b.dy = dy / d;
 }
-function nearestLift(p) { return lifts.reduce((a, l) => (!a || dist(p, l) < dist(p, a) ? l : a), null); }
 function botThink(b, half) {
-  const W = weaponOf(b), left = RAID_LEN - time;
+  const W = weaponOf(b), safe = zone.to;
   if (time > b.think) {   // look around a few times a second
     b.think = time + 0.25;
-    b.foe = null; let fd = Infinity;
-    for (const o of raiders()) if (o !== b && dist(b, o) < 380 && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
-    for (const m of machines) if (dist(b, m) < (m.type === 'strider' ? 340 : 240) && dist(b, m) < fd && !blocked(b, m)) { b.foe = m; fd = dist(b, m); }
+    const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
+    const sight = time < b.calm ? 200 : 380;   // early on, bots loot and only fight what's close
+    b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
+    for (const o of raiders()) if (o !== b && dist(b, o) < sight && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
     if (Math.random() < 0.15) b.strafe = -b.strafe;
   }
-  // head out late in the raid, or with a full pack once they've been in a while (bots linger, so late drops still find company)
-  const leaving = left < b.exitAt || (b.pack >= Math.min(b.greed, capOf(b) - 5) && time - b.inT > b.stay);
-  const lift = nearestLift(b);
-  if (leaving && lift && dist(b, lift) < LIFT_R - 8) {   // on the lift: hold still, fight back from here
-    b.dx = b.dy = 0; return;
-  }
+  // the storm: head for the next safe circle when it's about to close, or when it's already on us
+  const far = dist(b, safe) > Math.max(30, safe.r * 0.8);
+  const storm = outside(b) || (far && (zone.shrinking || zone.left < 12));
   const f = b.foe;
-  if (f && f.hp > 0 && (f.state === 'in' || (f.type && machines.includes(f)))) {
+  if (storm && (!f || dist(b, f) > 170)) { navTo(b, freeSpot(safe.x, safe.y, 20, half)); return; }
+  if (f && f.state === 'in') {
     const d = dist(b, f), ux = (f.x - b.x) / (d || 1), uy = (f.y - b.y) / (d || 1);
-    const fragile = b.hp + b.ar < 35 && !f.type && f.hp > b.hp;
-    if (fragile || (f.type === 'strider' && b.kit.weapon === 'pistol' && b.hp < 60)) {   // run
-      const away = { x: clamp(b.x - ux * 200, -half, half), y: clamp(b.y - uy * 200, -half, half) };
-      navTo(b, leaving && lift ? lift : away); return;
+    if (b.hp + b.ar < 35 && f.hp > b.hp) {   // run
+      navTo(b, { x: clamp(b.x - ux * 200, -half, half), y: clamp(b.y - uy * 200, -half, half) }); return;
     }
-    const outgunned = !f.type && weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
-    const want = W.range * (f.type === 'hornet' ? 0.8 : outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
+    const outgunned = weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
+    const want = W.range * (outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
     const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
     const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
     if (inWall(b.x + b.dx * 24, b.y + b.dy * 24, RAIDER_R)) b.strafe = -b.strafe;
     return;
   }
-  if (leaving && lift) { navTo(b, lift); return; }
-  // loot: the nearest worthwhile thing, preferring dropped packs and better guns
+  // loot: the nearest worthwhile thing that's safe from the storm
+  const area = zone.shrinking || zone.left < 15 ? safe : zone;   // loot anywhere the storm won't reach before we're done
+  const ok = t => dist(t, area) < area.r + 60;
   if (!b.goal || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
     let best = null, bs = 1100;
     for (const it of items) {
-      if (it.k === 'g' && !better(b, it.v)) continue;
-      if (it.k === 'm' && b.hp > 85) continue;
-      const s = dist(b, it) - (it.k === 'b' ? 250 : it.k === 'g' ? 220 : it.k === 'm' && b.hp < 50 ? 300 : 40);
+      if (!ok(it) || (it.k === 'g' && !better(b, it.v)) || (it.k === 'm' && b.hp > 85)) continue;
+      const s = dist(b, it) - (it.k === 'g' ? 220 : it.k === 'm' && b.hp < 50 ? 300 : 40);
       if (s < bs) { bs = s; best = it; }
     }
     for (const c of crates) {
-      if (c.open || (c.claim && c.claim !== b.id && time < c.claimT)) continue;
+      if (c.open || !ok(c) || (c.claim && c.claim !== b.id && time < c.claimT)) continue;
       const s = dist(b, c); if (s < bs) { bs = s; best = c; }
     }
     if (best && best.open === false) { best.claim = b.id; best.claimT = time + 8; }
-    b.goal = best || freeSpot(rand(-half * 0.8, half * 0.8), rand(-half * 0.8, half * 0.8), 20, half);
+    const roam = Math.max(40, safe.r * 0.7);
+    b.goal = best || freeSpot(safe.x + rand(-roam, roam), safe.y + rand(-roam, roam), 20, half);
     b.goalT = time + (best ? 8 : 5);
   }
   if (b.goal.open === false && dist(b, b.goal) < 18) { b.dx = b.dy = 0; return; }   // searching
   navTo(b, b.goal);
 }
 
-// ---------- shooting: everyone fires automatically at the nearest enemy in range and in sight ----------
+// ---------- shooting: players aim and pull the trigger; bots pick a target and aim for it ----------
 function fire(p, W, a) {
-  const spread = W.spread + (p.bot ? 0.05 : 0);
+  const spread = W.spread + (p.bot ? BOT_SPREAD : 0);
   for (let i = 0; i < (W.pellets || 1); i++) {
     const aa = a + rand(-spread, spread);
-    bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg, own: p, life: W.range / W.speed, k: 0 });
+    bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg, own: p, life: W.range / W.speed });
   }
+  p.cool = 1 / W.rate; p.fired = true;
 }
-function autoFire(p) {
+function playerFire(p) {
   const W = weaponOf(p);
   p.cool -= DT; p.fired = false;
-  const ok = t => t && (t.type ? t.hp > 0 && machines.includes(t) : t.state === 'in' && t !== p) && dist(p, t) < W.range + (t.r || RAIDER_R);
+  if (p.aimA !== null) p.aim = p.aimA;
+  else if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx);   // not aiming: face where you walk
+  if ((p.trig || p.pull) && p.cool <= 0) { fire(p, W, p.aim); p.pull = false; }
+}
+function botFire(p) {
+  const W = weaponOf(p);
+  p.cool -= DT; p.fired = false;
+  const reach = time < p.calm && time - p.hurtT > 3 ? 150 : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
+  const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < reach;
   if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
     let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
-    const cands = [...raiders().filter(o => o !== p), ...machines].filter(t => dist(p, t) < W.range + (t.r || RAIDER_R)).sort((a, b) => dist(p, a) - dist(p, b));
+    const cands = raiders().filter(t => t !== p && dist(p, t) < reach).sort((a, b) => dist(p, a) - dist(p, b));
     for (const t of cands) { if (dist(p, t) >= bd) break; if (!blocked(p, t)) { best = t; break; } }
     if (best !== p.tgt) p.acq = 0;
     p.tgt = best;
   }
   if (!p.tgt) { if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx); return; }
   p.acq += DT;
-  const t = p.tgt, lead = LEAD * dist(p, t) / W.speed;   // aim where they are heading, not where they were
+  const t = p.tgt, lead = BOT_LEAD * dist(p, t) / W.speed;   // half-lead moving targets: dodging works on bots
   p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
-  if (p.acq >= (p.bot ? BOT_ACQUIRE : ACQUIRE) && p.cool <= 0) { fire(p, W, p.aim); p.cool = 1 / W.rate; p.fired = true; noise(p); }
+  if (p.acq >= BOT_ACQUIRE && p.cool <= 0) fire(p, W, p.aim);
 }
 function equip(p, it) {
   const g = GEAR[it.v], old = p.kit[g.slot];
@@ -389,7 +357,6 @@ function equip(p, it) {
   if (old) { addItem(it.x, it.y, 'g', old); p.ignore = items[items.length - 1]; }   // don't offer back what you just put down
   if (g.slot === 'armor') p.ar = g.ar;
   if (g.slot === 'weapon') { p.tgt = null; p.cool = 0.3; }
-  if (g.slot === 'pack' && p.pack > g.cap) { addItem(it.x, it.y + 10, 's', p.pack - g.cap); p.pack = g.cap; }
   if (g.slot === 'gadget') p.stimCd = 0;
   events.push(['p', p.id, g.name, g.color]);
 }
@@ -405,19 +372,8 @@ function update() {
   const half = size / 2;
   events = [];
   const all = Object.values(players);
-  if (phase === 'over') { overT += DT; if (overT > BETWEEN) newRaid(); }
-  else {
-    time += DT;
-    if (time >= RAID_LEN) endRaid();
-  }
-  // bots on the bench drop in when their time comes
-  for (const p of all) if (p.bot && p.state === 'bench' && canDrop() && time >= p.dropAt) deploy(p);
-  // one life per raid: once every human has died or extracted, end the raid early so nobody waits long
-  const hs = all.filter(p => !p.bot);
-  if (phase === 'live' && hs.length && hs.every(p => p.state !== 'in' && !(p.state === 'bench' && canDrop()))) {
-    doneT = doneT ?? time;
-    if (time - doneT > DONE_GRACE) endRaid();
-  } else doneT = null;
+  if (phase === 'over') { overT += DT; if (overT > BETWEEN) newMatch(); }
+  else { time += DT; updateZone(); }
 
   const rs = raiders();
   // movement
@@ -434,45 +390,9 @@ function update() {
     const a = rs[i], b = rs[j], d = dist(a, b);
     if (d < RAIDER_R * 2 && d > 0) { const o = (RAIDER_R * 2 - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; a.x -= ux * o; a.y -= uy * o; b.x += ux * o; b.y += uy * o; }
   }
-  for (const p of rs) autoFire(p);
+  for (const p of rs) (p.bot ? botFire : playerFire)(p);
+  for (const t of rs) { t.lx = t.x; t.ly = t.y; }
 
-  // machines
-  if (tick % 15 === 0) buildFlow(rs, raiderFlow);
-  for (const m of machines) {
-    const M = MACHINES[m.type];
-    if (m.tgt && (m.tgt.state !== 'in' || dist(m, m.tgt) > M.sight * 1.8)) m.tgt = null;
-    if (!m.tgt && (tick + m.look) % 6 === 0)
-      for (const r of rs) if (dist(m, r) < M.sight && !blocked(m, r)) { m.tgt = r; break; }
-    m.cool -= DT; m.zap -= DT;
-    let goal = null;
-    if (m.tgt) {
-      const t = m.tgt, d = dist(m, t);
-      if (m.type === 'hornet') {   // flies straight over the rubble, weaving
-        const a = Math.atan2(t.y - m.y, t.x - m.x) + Math.sin(time * 4 + m.id) * 0.6;
-        m.x += Math.cos(a) * M.sp * DT; m.y += Math.sin(a) * M.sp * DT;
-        if (d < m.r + RAIDER_R + 6 && m.zap <= 0) { damageRaider(t, 9, m); m.zap = 0.7; events.push(['z', t.x | 0, t.y | 0]); }
-        continue;
-      }
-      const sees = (tick + m.look) % 3 === 0 ? (m.sees = !blocked(m, t)) : m.sees;
-      if (sees && d < M.range) {   // strider: plant and fire bolts
-        if (m.cool <= 0) {
-          const a = Math.atan2(t.y - m.y, t.x - m.x);
-          for (const da of [-0.12, 0, 0.12]) bullets.push({ x: m.x, y: m.y, vx: Math.cos(a + da) * 380, vy: Math.sin(a + da) * 380, dmg: M.bolt, own: m, life: (M.range + 60) / 380, k: 1 });
-          m.cool = 1 / M.rate;
-        }
-        continue;
-      }
-      goal = sees ? t : downhill(m, t, raiderFlow);
-    } else {
-      if (!m.wander || dist(m, m.wander) < 20 || Math.random() < 0.004) m.wander = freeSpot(m.home.x + rand(-300, 300), m.home.y + rand(-300, 300), 20, half);
-      goal = m.wander;
-    }
-    const sp = m.tgt ? M.sp : M.sp * 0.5, a = Math.atan2(goal.y - m.y, goal.x - m.x);
-    m.x += Math.cos(a) * sp * DT; m.y += Math.sin(a) * sp * DT;
-    if (m.type === 'strider') pushOut(m, m.r);
-  }
-
-  for (const t of [...rs, ...machines]) { t.lx = t.x; t.ly = t.y; }
   // bullets
   bullets = bullets.filter(b => {
     const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
@@ -480,16 +400,16 @@ function update() {
     if (b.life <= 0) return false;
     if (Math.abs(nx) > half || Math.abs(ny) > half || blocked(b, { x: nx, y: ny })) { events.push(['w', nx | 0, ny | 0]); return false; }
     for (const r of rs) if (r !== b.own && r.state === 'in' && segDist(b.x, b.y, nx, ny, r.x, r.y) < RAIDER_R + 2) {
-      events.push(['h', r.x | 0, r.y | 0]); damageRaider(r, b.dmg, b.own.state === 'in' || b.own.type ? b.own : null); return false;
+      events.push(['h', r.x | 0, r.y | 0]); damageRaider(r, b.dmg, b.own.state === 'in' ? b.own : null); return false;
     }
-    if (b.k === 0) for (const m of machines) if (m.hp > 0 && segDist(b.x, b.y, nx, ny, m.x, m.y) < m.r + 2) { damageMachine(m, b.dmg, b.own); return false; }
     b.x = nx; b.y = ny;
     return true;
   });
-  machines = machines.filter(m => m.hp > 0);
-  if (phase === 'live' && tick % 240 === 0) {   // machines trickle back in
-    if (machines.filter(m => m.type === 'hornet').length < hornetsWanted()) spawnMachine('hornet', half);
-    if (machines.filter(m => m.type === 'strider').length < stridersWanted()) spawnMachine('strider', half);
+  // the storm eats at anyone outside it (armor doesn't help)
+  if (phase === 'live') for (const p of rs) if (p.state === 'in' && outside(p)) {
+    p.hp -= STAGES[zone.stage][3] * DT; p.hurtT = time;
+    if (tick % 15 === 0) events.push(['s', p.x | 0, p.y | 0]);
+    if (p.hp <= 0) killRaider(p, null);
   }
 
   rs.splice(0, rs.length, ...rs.filter(p => p.state === 'in'));   // anyone killed this tick can't loot
@@ -501,25 +421,18 @@ function update() {
     if (by && c.t >= SEARCH_TIME) {
       c.open = true;
       const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
-      const v = Math.round(rand(8, 24)), got = Math.min(v, capOf(by) - by.pack);
-      by.pack += got; events.push(['p', by.id, got ? `+${got} SCRAP` : 'PACK FULL', '#ffd27a']);
-      if (v > got) drop('s', v - got);
-      if (Math.random() < 0.3) drop('m', 50);
-      if (Math.random() < 0.4) drop('g', pick(LOOT));
+      drop('g', pick(LOOT));
+      if (Math.random() < 0.35) drop('g', pick(LOOT));
+      if (Math.random() < 0.4) drop('m', 50);
     }
   }
-  // pick up scrap and med kits you walk over. Gear is a choice: players get an offer to equip it,
+  // walk over med kits to heal. Gear is a choice: players get an offer to equip it,
   // bots take it if it's better than what they have.
   for (const p of rs) { p.offer = null; if (p.ignore && (!items.includes(p.ignore) || dist(p, p.ignore) > 40)) p.ignore = null; }
   for (const it of [...items]) {
     for (const p of rs) {
       if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? 30 : 22)) continue;
-      if (it.k === 's' || it.k === 'b') {
-        const got = Math.min(it.v, capOf(p) - p.pack);
-        if (!got) continue;
-        p.pack += got; it.v -= got; events.push(['p', p.id, `+${got} SCRAP`, '#ffd27a']);
-        if (!it.v) items.splice(items.indexOf(it), 1);
-      } else if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
+      if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
       else if (it.k === 'g' && it.v !== p.kit[GEAR[it.v].slot]) {
         if (!p.bot) { if (it !== p.ignore) p.offer = p.offer || it; }
         else if (better(p, it.v)) equip(p, it);
@@ -527,31 +440,26 @@ function update() {
     }
   }
 
-  // lifts: stand on one for EXTRACT_TIME without being hit to bank your pack
-  for (const p of rs) {
-    if (p.state !== 'in') continue;
-    const on = lifts.some(l => dist(p, l) < LIFT_R);
-    p.ext = on && phase === 'live' ? p.ext + DT : 0;
-    if (p.ext >= EXTRACT_TIME) {
-      p.stash += p.pack; say(`${p.name} EXTRACTED WITH ${p.pack}`);
-      events.push(['e', p.id, p.pack]);
-      Object.assign(p, { state: 'out', outT: time, haul: p.pack, pack: 0, ext: 0 });   // you keep your gear
-    }
+  // the end: one raider left standing, or every human is out (no point making them wait)
+  if (phase === 'live') {
+    const alive = raiders(), hs = all.filter(p => !p.bot);
+    if (alive.length <= 1 && time > 1) endMatch(alive[0]);
+    else if (hs.length && hs.every(p => p.state !== 'in')) { doneT = doneT ?? time; if (time - doneT > DONE_GRACE) endMatch(null); }
+    else doneT = null;
   }
 
-  feed = feed.filter(f => f.raid === raidNo && time - f.t < 6);
-  const live = raiders();
+  feed = feed.filter(f => f.match === matchNo && time - f.t < 6);
+  const alive = raiders().length;
   const state = JSON.stringify({
-    type: 'state', t: Math.max(0, RAID_LEN - time) | 0, phase, over: Math.max(0, BETWEEN - overT) | 0, size, late: LATE, drop: canDrop() ? 1 : 0,
-    next: Math.ceil(phase === 'over' ? BETWEEN - overT : (doneT !== null ? DONE_GRACE - (time - doneT) : RAID_LEN - time) + BETWEEN),
-    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: Math.max(0, p.hp) | 0, ar: p.ar | 0, arMax: armorOf(p), kit: SLOTS.map(sl => p.kit[sl]), cap: capOf(p), offer: p.offer ? p.offer.id : 0, stim: p.stimT > 0 ? 1 : 0, saved: p.saved || 0, name: p.name, color: p.color, s: p.state,
-      pack: p.pack, stash: p.stash, kills: p.kills, aim: +p.aim.toFixed(2), f: p.fired ? 1 : 0, ext: +(p.ext / EXTRACT_TIME).toFixed(2),
-      hurt: time - p.hurtT < 0.15 ? 1 : 0, lost: p.lost || 0, killer: p.killer || '', haul: p.haul || 0, })),
-    machines: machines.map(m => [m.x | 0, m.y | 0, m.type === 'strider' ? 1 : 0, +(m.hp / MACHINES[m.type].hp).toFixed(2), m.tgt ? 1 : 0]),
-    bullets: bullets.map(b => [b.x | 0, b.y | 0, (b.vx / 60) | 0, (b.vy / 60) | 0, b.k]),
+    type: 'state', phase, t: time | 0, over: Math.max(0, BETWEEN - overT) | 0, size, alive, join: phase === 'live' && time < JOIN_WINDOW ? 1 : 0,
+    next: Math.ceil(phase === 'over' ? BETWEEN - overT : (doneT !== null ? DONE_GRACE - (time - doneT) + BETWEEN : 0)),
+    zone: [zone.x | 0, zone.y | 0, zone.r | 0, zone.to.x | 0, zone.to.y | 0, zone.to.r | 0, Math.ceil(zone.left), zone.shrinking ? 1 : 0],
+    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: Math.max(0, p.hp) | 0, ar: p.ar | 0, arMax: armorOf(p), kit: SLOTS.map(sl => p.kit[sl]),
+      offer: p.offer ? p.offer.id : 0, stim: p.stimT > 0 ? 1 : 0, name: p.name, color: p.color, s: p.state, kills: p.kills, place: p.place,
+      aim: +p.aim.toFixed(2), f: p.fired ? 1 : 0, hurt: time - p.hurtT < 0.15 ? 1 : 0, killer: p.killer || '' })),
+    bullets: bullets.map(b => [b.x | 0, b.y | 0, (b.vx / 60) | 0, (b.vy / 60) | 0]),
     items: items.map(it => [it.x | 0, it.y | 0, it.k, it.v, it.id]),
     crates: crates.map(c => [c.x | 0, c.y | 0, c.open ? 1 : 0, +(c.t / SEARCH_TIME).toFixed(2)]),
-    lifts: lifts.map(l => [l.x | 0, l.y | 0, live.filter(p => dist(p, l) < LIFT_R).map(p => p.id)]),
     feed: feed.map(f => f.text), ev: events,
   });
   for (const c of wss.clients) if (c.readyState === 1) c.send(state);
@@ -566,23 +474,22 @@ wss.on('connection', ws => {
   ws.on('message', m => {
     try {
       const d = JSON.parse(m);
-      if (d.type === 'input') {   // analog stick: vector with length up to 1
+      if (d.type === 'input') {   // movement stick: vector with length up to 1
         let dx = +d.dx || 0, dy = +d.dy || 0; const l = Math.hypot(dx, dy);
         if (l > 1) { dx /= l; dy /= l; }
         p.dx = dx; p.dy = dy;
+      }
+      if (d.type === 'aim') {     // aim stick: an angle (or null to stop aiming) and whether the trigger is held
+        const a = +d.a;
+        p.aimA = d.a === null || !Number.isFinite(a) ? null : a;
+        p.trig = !!d.f;
+        if (d.f) p.pull = true;   // a quick tap still fires one shot
       }
       if (d.type === 'equip') {   // take the gear you're standing on; what you had drops in its place
         const it = items.find(i => i.id === d.id && i.k === 'g');
         if (it && p.state === 'in' && dist(p, it) < 40) equip(p, it);
       }
-      if (d.type === 'drop' && p.state === 'bench' && canDrop()) deploy(p);
-      if (d.type === 'buy') buy(p, String(d.key));
-      if (d.type === 'name') {
-        p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
-        p.stash = clamp(Math.floor(+d.stash || 0), 0, 1e7);   // your stash and kit live on your phone
-        p.kit = validKit(d.kit);
-        if (p.state === 'in') p.ar = armorOf(p);
-      }
+      if (d.type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
     } catch {}
   });
   ws.on('close', () => { delete players[p.id]; syncBots(); });
@@ -591,14 +498,13 @@ wss.on('connection', ws => {
 // tests and simulations require this file and drive update() themselves
 if (require.main === module) {
   syncBots();
-  newRaid();
+  newMatch();
   setInterval(update, TICK);
   server.listen(PORT, () => console.log(`Rustfall running on http://localhost:${PORT}`));
 }
 module.exports = {
-  get players() { return players; }, get machines() { return machines; }, set machines(v) { machines = v; },
-  get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
-  get lifts() { return lifts; }, set lifts(v) { lifts = v; }, get walls() { return walls; }, set walls(w) { walls = w; buildSolid(); },
-  get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, endRaid, get feed() { return feed; }, get size() { return size; },
-  addPlayer, syncBots, newRaid, update, deploy, buy, tradeIn, canDrop, spawnMachine, damageRaider, equip, GEAR, STARTER, RAID_LEN, EXTRACT_TIME, LIFT_R,
+  get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
+  get walls() { return walls; }, set walls(w) { walls = w; buildSolid(); }, get zone() { return zone; }, get bullets() { return bullets; },
+  get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
+  addPlayer, syncBots, newMatch, endMatch, update, deploy, damageRaider, equip, startStage, GEAR, STARTER, STAGES, JOIN_WINDOW,
 };
