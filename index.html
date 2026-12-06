@@ -6,69 +6,180 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Lamplighters</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #07080d; touch-action: none;
-    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: Georgia, 'Times New Roman', serif; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-  #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06060b; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #c { width: 100vw; height: 100vh; }
+  #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto;
     gap: 14px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
-    background: radial-gradient(circle at 50% 38%, #3a2a12 0, #120f14 45%, #07080d 75%); color: #efe6d2; text-align: center; }
-  #join h1 { margin: 0; font-size: 40px; font-weight: normal; color: #ffd27a; letter-spacing: 1px; text-shadow: 0 0 24px #ffb84d88; }
-  #join .lead { margin: 0; max-width: 330px; font-size: 17px; color: #f3e3bf; }
-  #join ul { margin: 0; padding: 0; list-style: none; max-width: 330px; text-align: left; font: 15px/1.45 system-ui, sans-serif; color: #c9bfae; }
-  #join li { margin: 6px 0; padding-left: 22px; position: relative; }
-  #join li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 8px; height: 8px; border-radius: 50%;
-    background: #ffd27a; box-shadow: 0 0 8px #ffb84d; }
-  #join input, #join button { font: 18px system-ui, sans-serif; min-height: 50px; padding: 0 16px; border-radius: 12px; border: 0; width: 250px; }
-  #join input { background: #efe6d2; color: #1a1410; }
-  #join button { background: #ffc857; color: #2a1a05; font-weight: bold; }
+    background: #06060b; color: #d9cdb4; text-align: center; font: 15px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  #join .lead { margin: 0; max-width: 330px; color: #e8c987; }
+  #join ul { margin: 0; padding: 0; list-style: none; max-width: 330px; text-align: left; color: #a89f8e; font-size: 14px; }
+  #join li { margin: 7px 0; padding-left: 20px; position: relative; }
+  #join li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 6px; height: 6px; background: #ffb84d; box-shadow: 0 0 6px #ff9a2e; }
+  #join input, #join button { font: bold 17px ui-monospace, Menlo, Consolas, monospace; min-height: 50px; padding: 0 16px; width: 250px;
+    border: 3px solid #0c0a10; border-radius: 0; box-shadow: 4px 4px 0 #000; box-sizing: border-box; }
+  #join input { background: #d9cdb4; color: #15110c; }
+  #join button { background: #ffb84d; color: #2a1405; text-transform: uppercase; letter-spacing: 1px; }
+  #join button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
   #join input:focus-visible, #join button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="join">
-  <h1>Lamplighters</h1>
-  <p class="lead">Light every street lamp before the shadows get you.</p>
+  <canvas id="title"></canvas>
+  <p class="lead">Light every lamp in town before the shades drink all the oil.</p>
   <ul>
-    <li>Drag anywhere to walk. Your lantern flicks sparks at shadows on its own.</li>
-    <li>Stand at a lamp to light it — faster together. Lit lamps keep shadows out, but they burn oil: stand at one to top it up.</li>
-    <li>Big wraiths shrug off sparks and smother lonely lamps. Stand at a lamp and it flares — its glow burns wraiths away.</li>
-    <li>Light every lamp at the same time to bring the dawn.</li>
-    <li>Walk close to friends and your lights merge: brighter, warmer, and it burns shadows.</li>
-    <li>Oil refills your flame and is shared with everyone in your light. Stand on a fallen friend to relight them.</li>
+    <li>Drag to walk. Stand at a lamp to light it. Stand at a lit one to top up its oil and make it flare.</li>
+    <li>Shades hunt oil. Light burns them: a little in lamplight or your lantern, a lot in a flare or merged lanterns.</li>
+    <li>Wraiths drink untended lamps dry. Light every lamp at once to bring the dawn.</li>
   </ul>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
   <button id="go">Light the lamps</button>
 </div>
 <script>
+// ---------- 8-bit look: the world is drawn into a small canvas and scaled up with hard pixels ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
-const LAMP_R = 150, LAMP_MIN_R = 60;
-// a lit lamp's light shrinks as its oil runs down (fuel is 0..1)
-const FLARE = 60;
+const lc = document.createElement('canvas'), lx = lc.getContext('2d');   // low-res world
+const fc = document.createElement('canvas'), fx = fc.getContext('2d');   // low-res fog
+const PX = 3;                                    // screen px per art pixel
+const LAMP_R = 150, LAMP_MIN_R = 60, FLARE = 60;
 const lampR = (lit, fuel) => (lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * fuel : 0);
-let me = null, st = null, ws, floaters = [], walls = [], windows = [], dawnAt = 0, dpr = 1;
+let me = null, st = null, ws, floaters = [], walls = [], roofs = [], dawnAt = 0, dpr = 1;
+const seen = {};                                 // per player: last position, facing, last time moving
 
-function resize() {
-  dpr = window.devicePixelRatio || 1;
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const fd = Math.min(dpr, 2);   // the fog doesn't need full retina resolution
-  fog.width = innerWidth * fd; fog.height = innerHeight * fd; fog.scale = fd;
-}
+function resize() { dpr = window.devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
 addEventListener('resize', resize); resize();
 
-// lit and dark windows on each building, the same for everyone (seeded by the wall's position)
-function makeWindows() {
-  windows = [];
-  for (const w of walls) {
-    let seed = (w.x * 73856093) ^ (w.y * 19349663);
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    for (let x = w.x + 10; x + 8 < w.x + w.w - 6; x += 24)
-      for (let y = w.y + 14; y + 10 < w.y + w.h - 6; y += 26) windows.push([x, y, rnd() < 0.35]);
+// ---------- a tiny 3x5 pixel font (5 rows of 3) ----------
+const GLYPHS = {
+  A: '.#. #.# ### #.# #.#', B: '##. #.# ##. #.# ##.', C: '.## #.. #.. #.. .##', D: '##. #.# #.# #.# ##.', E: '### #.. ##. #.. ###',
+  F: '### #.. ##. #.. #..', G: '.## #.. #.# #.# .##', H: '#.# #.# ### #.# #.#', I: '### .#. .#. .#. ###', J: '..# ..# ..# #.# .#.',
+  K: '#.# #.# ##. #.# #.#', L: '#.. #.. #.. #.. ###', M: '#.# ### ### #.# #.#', N: '##. #.# #.# #.# #.#', O: '.#. #.# #.# #.# .#.',
+  P: '##. #.# ##. #.. #..', Q: '.#. #.# #.# ##. .##', R: '##. #.# ##. #.# #.#', S: '.## #.. .#. ..# ##.', T: '### .#. .#. .#. .#.',
+  U: '#.# #.# #.# #.# ###', V: '#.# #.# #.# #.# .#.', W: '#.# #.# ### ### #.#', X: '#.# #.# .#. #.# #.#', Y: '#.# #.# .#. .#. .#.',
+  Z: '### ..# .#. #.. ###', 0: '### #.# #.# #.# ###', 1: '.#. ##. .#. .#. ###', 2: '##. ..# .#. #.. ###', 3: '##. ..# .#. ..# ##.',
+  4: '#.# #.# ### ..# ..#', 5: '### #.. ##. ..# ##.', 6: '.## #.. ### #.# ###', 7: '### ..# .#. .#. .#.', 8: '### #.# ### #.# ###',
+  9: '### #.# ### ..# ##.', '/': '..# ..# .#. #.. #..', '.': '... ... ... ... .#.', ',': '... ... ... .#. #..', '!': '.#. .#. .#. ... .#.',
+  '?': '##. ..# .#. ... .#.', ':': '... .#. ... .#. ...', '+': '... .#. ### .#. ...', '-': '... ... ### ... ...', "'": '.#. .#. ... ... ...',
+  '(': '.#. #.. #.. #.. .#.', ')': '.#. ..# ..# ..# .#.',
+};
+for (const k in GLYPHS) GLYPHS[k] = GLYPHS[k].split(' ').join('');
+const clean = s => String(s).replace(/[^\x20-\x7e]/g, '').trim().toUpperCase();
+function text(c, s, x, y, sc, col, align = 'left', shadow = '#000') {
+  s = clean(s);
+  const w = s.length * 4 * sc - sc;
+  const x0 = Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x); y = Math.round(y);
+  for (const [color, off] of shadow ? [[shadow, sc], [col, 0]] : [[col, 0]]) {
+    c.fillStyle = color;
+    for (let i = 0; i < s.length; i++) {
+      const g = GLYPHS[s[i]]; if (!g) continue;
+      for (let k = 0; k < 15; k++) if (g[k] === '#') c.fillRect(x0 + i * 4 * sc + (k % 3) * sc + off, y + ((k / 3) | 0) * sc + off, sc, sc);
+    }
   }
 }
 
+// ---------- sprites: strings of palette letters, baked once into little canvases ----------
+const cache = {};
+function sprite(key, rows, pal, flip) {
+  const id = key + (flip ? '<' : '>');
+  if (cache[id]) return cache[id];
+  const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((r, y) => [...(flip ? [...r].reverse().join('') : r)].forEach((ch, x) => {
+    if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
+  }));
+  return (cache[id] = c);
+}
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.min(255, Math.round(v * k));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+
+// a hooded lamplighter (11x14) and the lantern they carry (3x5)
+const HOOD = [
+  '...kkkkk...',
+  '..kcccccck.',
+  '.kccddddcck',
+  '.kcdsssdck.',
+  '.kcdesedck.',
+  '.kcdsssdck.',
+  '.kccdddcck.',
+  'kccccccccck',
+  'kccdcccdcck',
+  'kcdccccccdk',
+  'kccdcccdcck',
+  'kccccccccck',
+  '.kddkkkddk.',
+];
+const FEET = ['.kk.....kk.', '..kk...kk..'];
+const LANTERN = ['.m.', 'kyk', 'yYy', 'kyk', '.k.'];
+function hoodSprite(color, frame, flip, dead) {
+  const c = dead ? '#55525e' : color;
+  return sprite('hood' + c + frame, [...HOOD, FEET[frame]],
+    { k: '#0b0a10', c, d: shade(c, 0.55), s: '#211a19', e: dead ? '#211a19' : '#ffd9a0' }, flip);
+}
+const lanternSpr = () => sprite('lantern', LANTERN, { m: '#6b6470', k: '#2b2630', y: '#ffb84d', Y: '#fff4c8' });
+
+// a shade (9x9) with two tatter frames
+const SHADE = ['..kkkkk..', '.kprrppk.', 'kprppppk.', 'kpppppppk', 'kpppppppk', 'kpppppppk', 'kpppppppk'];
+const SHADE_TAIL = [['.kpkpkpk.', '..k...k..'], ['kpkpkpkp.', '.k...k...']];
+const shadeSpr = f => sprite('shade' + f, [...SHADE, ...SHADE_TAIL[f]], { k: '#06050b', p: '#221c40', r: '#5a5296' });
+// a wraith (15x17): tall hood, hollow face, spectral teal rim
+const WRAITH = [
+  '......kkk......',
+  '....kkpppkk....',
+  '...kpprrrppk...',
+  '..kpprpppprpk..',
+  '..kprpPPPpprk..',
+  '..kprPPPPPprk..',
+  '..kprPPPPPprk..',
+  '..kpppPPPpppk..',
+  '.kpppppppppppk.',
+  'kpprpppppppprpk',
+  'kprpppppppppprk',
+  'kpppppppppppppk',
+  'kpprpppppppprpk',
+  '.kpppppppppppk.',
+];
+const WRAITH_TAIL = [['..kpkppkppkpk..', '..kpk.kpk.kpk..', '...k...k...k...'], ['.kpkppkppkpk...', '.kpk.kpk.kpk...', '..k...k...k....']];
+const wraithSpr = f => sprite('wraith' + f, [...WRAITH, ...WRAITH_TAIL[f]], { k: '#05040a', p: '#141024', r: '#3aa597', P: '#010103' });
+// street lamp (7x14)
+const LAMP = ['..kkk..', '.kmmmk.', 'kgGGGgk', 'kgGGGgk', 'kgGGGgk', '.kmmmk.', '..kmk..',
+  '...m...', '...m...', '...m...', '...m...', '...m...', '..kmk..', '.kmmmk.'];
+const lampSpr = s => sprite('lamp' + s, LAMP, { k: '#0b0a10', m: '#4b4552',
+  g: s === 'lit' ? '#ffb84d' : s === 'dim' ? '#b8742e' : '#2b2a38', G: s === 'lit' ? '#fff4c8' : s === 'dim' ? '#e0a050' : '#3c3d52' });
+// oil flask (7x9)
+const FLASK = ['..kmk..', '..kmk..', '.kkkkk.', 'kooooOk', 'kooYoOk', 'koYYYok', 'kooYook', 'kooooOk', '.kkkkk.'];
+const flaskSpr = () => sprite('flask', FLASK, { k: '#0b0a10', m: '#8a8290', o: '#7a3e1c', O: '#c77a3a', Y: '#ffd27a' });
+
+// ---------- the town: cobbles and rooftops ----------
+function seeded(a, b) { let s = ((a * 73856093) ^ (b * 19349663)) & 0x7fffffff || 1; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); }
+let cobble = null;
+function cobblePattern() {
+  const c = document.createElement('canvas'); c.width = c.height = 30; const g = c.getContext('2d');
+  g.fillStyle = '#0d0e15'; g.fillRect(0, 0, 30, 30);
+  const rnd = seeded(7, 11);
+  for (let y = 0, row = 0; y < 30; y += 3, row++) for (let x = row % 2 ? -2 : 0; x < 30; x += 5) {
+    const v = rnd(); g.fillStyle = v < 0.15 ? '#1f2130' : v < 0.6 ? '#181a25' : '#14151e'; g.fillRect(x, y, 4, 2);
+    g.fillStyle = '#22253a'; g.fillRect(x, y, 3, 1);
+  }
+  for (let i = 0; i < 6; i++) { g.fillStyle = '#1a2a1c'; g.fillRect((rnd() * 30) | 0, (rnd() * 30) | 0, 1, 1); }   // moss
+  return lx.createPattern(c, 'repeat');
+}
+function makeRoofs() {
+  roofs = walls.map(b => {
+    const rnd = seeded(b.x | 0, b.y | 0), pick = rnd();
+    return { b, base: pick < 0.4 ? '#5a2a24' : pick < 0.75 ? '#3b3442' : '#4a3a26', chim: rnd(), win: [rnd(), rnd(), rnd(), rnd()] };
+  });
+}
+
+// ---------- join + network ----------
+(function drawTitle() {
+  const t = document.getElementById('title'), g = t.getContext('2d');
+  t.width = 62; t.height = 20; t.style.width = '310px'; t.style.height = '100px';
+  g.drawImage(lampSpr('lit'), 1, 3); g.drawImage(lampSpr('lit'), 54, 3);
+  text(g, 'LAMP', 31, 2, 1, '#ffb84d', 'center', '#3a1a05'); text(g, 'LIGHTERS', 31, 10, 1, '#ffd27a', 'center', '#3a1a05');
+})();
 try { document.getElementById('name').value = localStorage.zname || ''; } catch {}
 document.getElementById('go').onclick = () => {
   const name = document.getElementById('name').value.trim() || 'Lamplighter';
@@ -79,15 +190,23 @@ document.getElementById('go').onclick = () => {
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
     if (d.type === 'you') { me = d.id; return; }
-    if (d.type === 'walls') { walls = d.walls; makeWindows(); return; }
+    if (d.type === 'walls') { walls = d.walls; makeRoofs(); return; }
     if (d.dawn && !(st && st.dawn)) dawnAt = performance.now();
+    const now = performance.now();
+    for (const p of d.players) {
+      const s = seen[p.id] || (seen[p.id] = { x: p.x, y: p.y, flip: false, moving: 0 });
+      const dx = p.x - s.x, dy = p.y - s.y;
+      if (Math.abs(dx) > 0.5) s.flip = dx < 0;
+      if (Math.hypot(dx, dy) > 0.5) s.moving = now;
+      s.x = p.x; s.y = p.y;
+    }
     st = d;
-    for (const [id, n] of d.heals || []) floaters.push({ id, n, t: performance.now() });
+    for (const [id, n] of d.heals || []) floaters.push({ id, n, t: now });
   };
   ws.onclose = () => setTimeout(() => location.reload(), 1000);
 };
 
-// ---- input: floating touch joystick (mouse + keyboard also work) ----
+// ---------- input: floating touch joystick (mouse + keyboard also work) ----------
 let stick = null; const R = 60;
 const keys = {};
 function send(dx, dy) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', dx, dy })); }
@@ -108,220 +227,206 @@ function keyInput() {
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase(); if (!keys[k]) { keys[k] = 1; keyInput(); } });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; keyInput(); });
 
-// ---- render ----
-function glow(c, x, y, r, rgb, a) {
+// ---------- render helpers (all in art pixels) ----------
+// banded radial light: a few hard steps instead of a smooth gradient, like an old palette
+function bands(c, x, y, r, rgb, a, steps = 4) {
+  if (r <= 0) return;
   const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  for (let i = 0; i < steps; i++) {
+    const al = a * (1 - i / steps);
+    g.addColorStop(i / steps, `rgba(${rgb},${al})`); g.addColorStop((i + 1) / steps - 0.001, `rgba(${rgb},${al})`);
+  }
+  g.addColorStop(1, `rgba(${rgb},0)`);
   c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
 }
-function edgeArrow(w, h, dx, dy, drawFn) {
-  if (Math.abs(dx) < w / 2 - 20 && Math.abs(dy) < h / 2 - 20) return;
-  const a = Math.atan2(dy, dx), s = Math.min((w / 2 - 26) / Math.abs(Math.cos(a)), (h / 2 - 26) / Math.abs(Math.sin(a)));
-  ctx.save(); ctx.translate(w / 2 + Math.cos(a) * s, h / 2 + Math.sin(a) * s); ctx.rotate(a); drawFn(); ctx.restore();
+function dotRing(c, x, y, r, col, gap = 4, phase = 0) {
+  const n = Math.max(8, Math.round((Math.PI * 2 * r) / gap));
+  c.fillStyle = col;
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + phase; c.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); }
 }
+const blit = (c, s, x, y) => c.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height));   // anchored at the feet
 
 function draw() {
   requestAnimationFrame(draw);
   const w = innerWidth, h = innerHeight, now = performance.now();
-  ctx.fillStyle = '#07080d'; ctx.fillRect(0, 0, w, h);
-  if (!st) return;
+  const LW = Math.ceil(w / PX), LH = Math.ceil(h / PX);
+  if (lc.width !== LW || lc.height !== LH) { lc.width = fc.width = LW; lc.height = fc.height = LH; cobble = null; }
+  lx.imageSmoothingEnabled = false;
+  lx.setTransform(1, 0, 0, 1, 0, 0); lx.fillStyle = '#06060b'; lx.fillRect(0, 0, LW, LH);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
+  if (!st) { ctx.drawImage(lc, 0, 0, LW * PX, LH * PX); return; }
+  if (!cobble) cobble = cobblePattern();
+
   const byId = {}; for (const p of st.players) byId[p.id] = p;
   const self = byId[me] || { x: 0, y: 0 };
   const half = (st.size || 2000) / 2;
-  const zoom = Math.min(1, Math.min(w, h) / 600);
-  const toWorld = c => { c.translate(w / 2, h / 2); c.scale(zoom, zoom); c.translate(-self.x, -self.y); };
-  const flick = id => 1 + 0.035 * Math.sin(now / 90 + id * 1.7) + 0.02 * Math.sin(now / 37 + id);
+  const zoom = Math.min(1, Math.min(w, h) / 600), U = PX / zoom;   // world units per art pixel
+  const P = v => Math.round(v / U);
+  const ox = Math.round(LW / 2 - self.x / U), oy = Math.round(LH / 2 - self.y / U);
+  const flick = id => 1 + 0.04 * Math.sin(now / 90 + id * 1.7) + 0.02 * Math.sin(now / 37 + id);
   const lowFlick = (fuel, seed) => (fuel < 0.25 ? 1 - 0.12 * Math.max(0, Math.sin(now / 70 + seed)) : 1);
+  const step = Math.floor(now / 160) % 2;
+  const lampsArr = st.lamps || [];
 
-  ctx.save(); toWorld(ctx);
+  lx.setTransform(1, 0, 0, 1, ox, oy);
+  // cobbles inside the town walls
+  lx.fillStyle = cobble; lx.fillRect(P(-half), P(-half), P(half) - P(-half), P(half) - P(-half));
 
-  // cobbled streets
-  ctx.fillStyle = '#161821'; ctx.fillRect(-half, -half, half * 2, half * 2);
-  ctx.strokeStyle = '#1d202b'; ctx.lineWidth = 1;
-  for (let y = -half, row = 0; y <= half; y += 40, row++) {
-    ctx.beginPath(); ctx.moveTo(-half, y); ctx.lineTo(half, y); ctx.stroke();
-    for (let x = -half + (row % 2) * 30; x <= half; x += 60) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 40); ctx.stroke(); }
+  // warm light on the ground
+  lx.globalCompositeOperation = 'lighter';
+  for (const [x, y, lit, prog, fuel, flare] of lampsArr) {
+    if (lit) bands(lx, P(x), P(y), (lampR(lit, fuel) * lowFlick(fuel, x)) / U, '255,170,80', 0.3, 4);
+    if (flare) bands(lx, P(x), P(y), (lampR(lit, fuel) + FLARE) / U, '255,225,150', 0.12, 3);
+    else if (!lit && prog > 0) bands(lx, P(x), P(y), (30 + 60 * prog) / U, '255,170,80', 0.25 * prog, 3);
   }
+  for (const p of st.players) if (!p.dead) bands(lx, P(p.x), P(p.y), (p.light * flick(p.id)) / U, '255,190,110', p.pool > 1 ? 0.24 : 0.14, 3);
+  lx.globalCompositeOperation = 'source-over';
 
-  // warm ground light: lit lamps and every lantern (pools overlap into one warm patch)
-  ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) {
-    if (lit) glow(ctx, x, y, lampR(lit, fuel) * lowFlick(fuel, x) + 30, '255,190,95', 0.22);
-    if (flare) glow(ctx, x, y, lampR(lit, fuel) + FLARE + 20, '255,235,170', 0.16 + 0.06 * Math.sin(now / 90 + x));
-    else if (prog > 0) glow(ctx, x, y, 30 + 60 * prog, '255,190,95', 0.18 * prog);
-  }
-  for (const p of st.players) if (!p.dead) glow(ctx, p.x, p.y, p.light * flick(p.id), '255,200,120', p.pool > 1 ? 0.2 : 0.1);
-  ctx.globalCompositeOperation = 'source-over';
-
-  // buildings, clipped to the town limits
-  ctx.save(); ctx.beginPath(); ctx.rect(-half, -half, half * 2, half * 2); ctx.clip();
-  ctx.fillStyle = '#0009';
-  for (const b of walls) ctx.fillRect(b.x + 7, b.y + 9, b.w, b.h);
-  for (const b of walls) {
-    ctx.fillStyle = '#2a2431'; ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.fillStyle = '#3d3447'; ctx.fillRect(b.x, b.y, b.w, 7);
-    ctx.strokeStyle = '#0d0b10'; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
-  }
-  for (const [x, y, lit] of windows) { ctx.fillStyle = lit ? '#ffcf6b' : '#15121a'; ctx.fillRect(x, y, 8, 10); }
-  ctx.restore();
-  ctx.strokeStyle = '#5a3d1e'; ctx.lineWidth = 6; ctx.strokeRect(-half, -half, half * 2, half * 2);
-
-  // street lamps: post, glass head, lighting progress ring, edge of the safe light
-  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) {
-    if (lit) {
-      ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(255,200,110,0.25)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, lampR(lit, fuel), 0, 7); ctx.stroke(); ctx.setLineDash([]);
-      // oil gauge: a ring around the lamp head, red when it's nearly out
-      ctx.strokeStyle = '#0008'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.stroke();
-      ctx.strokeStyle = fuel < 0.25 ? '#ff6a3d' : '#ffd27a'; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + fuel * Math.PI * 2); ctx.stroke();
+  // rooftops: drop shadow, two slopes of tiles, a ridge, a chimney and the odd lit dormer
+  for (const { b, base, chim, win } of roofs) {
+    const x0 = P(b.x), y0 = P(b.y), x1 = P(b.x + b.w), y1 = P(b.y + b.h), rw = x1 - x0, rh = y1 - y0;
+    if (rw < 2 || rh < 2) continue;
+    lx.fillStyle = '#000a'; lx.fillRect(x0 + 2, y0 + 3, rw, rh);
+    const horiz = rw >= rh;
+    lx.fillStyle = base; lx.fillRect(x0, y0, rw, rh);
+    lx.fillStyle = shade(base, 0.7);
+    if (horiz) lx.fillRect(x0, y0 + (rh >> 1), rw, rh - (rh >> 1)); else lx.fillRect(x0 + (rw >> 1), y0, rw - (rw >> 1), rh);
+    lx.fillStyle = shade(base, 0.5);
+    if (horiz) { for (let y = y0 + 2; y < y1; y += 3) lx.fillRect(x0, y, rw, 1); for (let y = y0, r = 0; y < y1; y += 3, r++) for (let x = x0 + (r % 2) * 2; x < x1; x += 4) lx.fillRect(x, y, 1, 2); }
+    else { for (let x = x0 + 2; x < x1; x += 3) lx.fillRect(x, y0, 1, rh); for (let x = x0, r = 0; x < x1; x += 3, r++) for (let y = y0 + (r % 2) * 2; y < y1; y += 4) lx.fillRect(x, y, 2, 1); }
+    lx.fillStyle = shade(base, 1.4);
+    if (horiz) lx.fillRect(x0, y0 + (rh >> 1) - 1, rw, 1); else lx.fillRect(x0 + (rw >> 1) - 1, y0, 1, rh);
+    lx.fillStyle = '#0b0a10'; lx.fillRect(x0, y0, rw, 1); lx.fillRect(x0, y1 - 1, rw, 1); lx.fillRect(x0, y0, 1, rh); lx.fillRect(x1 - 1, y0, 1, rh);
+    if (rw > 6 && rh > 6) {   // chimney
+      const cx = horiz ? x0 + 2 + Math.floor(chim * (rw - 6)) : x0 + (rw >> 1) - 1, cy = horiz ? y0 + (rh >> 1) - 2 : y0 + 2 + Math.floor(chim * (rh - 6));
+      lx.fillStyle = '#0b0a10'; lx.fillRect(cx - 1, cy - 1, 4, 4); lx.fillStyle = '#5c5660'; lx.fillRect(cx, cy, 2, 2);
     }
-    ctx.fillStyle = '#0008'; ctx.beginPath(); ctx.ellipse(x + 4, y + 6, 12, 6, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#1c1c22'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
-    ctx.fillStyle = lit ? (fuel < 0.25 && Math.sin(now / 60 + x) > 0.3 ? '#c98a3a' : '#fff0b8') : '#4a4a55'; ctx.strokeStyle = lit ? '#ffcf6b' : '#25252c'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(x - 9, y - 9, 18, 18, 4); ctx.fill(); ctx.stroke();
-    if (!lit && prog > 0) {
-      ctx.strokeStyle = '#ffc857'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); ctx.stroke();
+    win.forEach((v, i) => {   // lit dormer windows along the eaves
+      if (v > 0.4) return;
+      const t = (i + 0.5) / 4;
+      const wx = horiz ? x0 + Math.floor(t * rw) : (i % 2 ? x1 - 2 : x0 + 1), wy = horiz ? (i % 2 ? y1 - 2 : y0 + 1) : y0 + Math.floor(t * rh);
+      lx.fillStyle = '#ffcf6b'; lx.fillRect(wx, wy, 1, 1);
+    });
+  }
+  // town wall
+  lx.fillStyle = '#3a332c';
+  const W0 = P(-half), W1 = P(half);
+  lx.fillRect(W0 - 2, W0 - 2, W1 - W0 + 4, 2); lx.fillRect(W0 - 2, W1, W1 - W0 + 4, 2);
+  lx.fillRect(W0 - 2, W0 - 2, 2, W1 - W0 + 4); lx.fillRect(W1, W0 - 2, 2, W1 - W0 + 4);
+
+  // y-sorted sprites: lamps, flasks, shades, wraiths, lamplighters
+  const things = [];
+  for (const [x, y, lit, prog, fuel] of lampsArr) things.push({ y, d: () => {
+    const X = P(x), Y = P(y);
+    if (lit) dotRing(lx, X, Y, lampR(lit, fuel) / U, 'rgba(255,200,110,0.35)', 5, now / 4000);
+    lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 2, 7, 2);
+    blit(lx, lampSpr(!lit ? 'off' : fuel < 0.25 && Math.sin(now / 60 + x) > 0.3 ? 'dim' : 'lit'), X, Y + 3);
+    if (lit || prog > 0) {   // oil gauge (lit) or lighting progress (unlit) under the lamp
+      lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y + 4, 13, 3);
+      lx.fillStyle = !lit ? '#fff1c4' : fuel < 0.25 ? '#ff5a36' : '#ffb84d';
+      lx.fillRect(X - 5, Y + 5, Math.max(1, Math.round(11 * (lit ? fuel : prog))), 1);
     }
-  }
+  } });
+  for (const [x, y] of st.medkits || []) things.push({ y, d: () => {
+    const X = P(x), Y = P(y);
+    lx.fillStyle = '#0008'; lx.fillRect(X - 3, Y + 1, 7, 1);
+    blit(lx, flaskSpr(), X, Y + Math.round(Math.sin(now / 250)));
+  } });
+  st.zombies.forEach(([x, y, r], i) => things.push({ y, d: () => {
+    const big = r > 15;
+    lx.globalAlpha = big ? 0.92 : 0.88;
+    blit(lx, big ? wraithSpr((step + i) % 2) : shadeSpr((step + i) % 2), P(x), P(y) + (big ? 6 : 4) + (Math.sin(now / 200 + i) > 0 ? 1 : 0));
+    lx.globalAlpha = 1;
+  } }));
+  for (const p of st.players) things.push({ y: p.y, d: () => {
+    const X = P(p.x), Y = P(p.y), s = seen[p.id] || {}, moving = now - (s.moving || 0) < 150;
+    const f = moving && !p.dead ? step : 0, flip = !!s.flip;
+    lx.fillStyle = '#0009'; lx.fillRect(X - 4, Y + 3, 9, 2);
+    blit(lx, hoodSprite(p.color, f, flip, p.dead), X, Y + 4);
+    if (!p.dead) lx.drawImage(lanternSpr(), X + (flip ? -8 : 5), Y - 6 + (moving ? step : 0));
+    else { lx.fillStyle = Math.sin(now / 200) > 0 ? '#ff7a3a' : '#a03a1a'; lx.fillRect(X, Y - 2, 1, 1); }
+  } });
+  things.sort((a, b) => a.y - b.y).forEach(t => t.d());
 
-  // oil cans, gently bobbing
-  const bob = Math.sin(now / 250) * 2;
-  for (const [x, y] of st.medkits || []) {
-    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y + 13, 10, 4, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#b85a26'; ctx.strokeStyle = '#3a1a08'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(x - 8, y - 9 + bob, 16, 20, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e0a060'; ctx.fillRect(x - 2, y - 13 + bob, 4, 5);
-    ctx.fillStyle = '#ffe3b0'; ctx.beginPath(); ctx.moveTo(x, y - 4 + bob); ctx.quadraticCurveTo(x + 5, y + 3 + bob, x, y + 5 + bob);
-    ctx.quadraticCurveTo(x - 5, y + 3 + bob, x, y - 4 + bob); ctx.fill();
-  }
+  // fog: darkness everywhere except in the light, in hard bands. Lifts at dawn.
+  const dawnK = st.dawn ? Math.min(1, (now - dawnAt) / 2500) : 0;
+  fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'source-over';
+  fx.clearRect(0, 0, LW, LH);
+  fx.fillStyle = `rgba(5,6,14,${0.9 * (1 - dawnK)})`; fx.fillRect(0, 0, LW, LH);
+  fx.setTransform(1, 0, 0, 1, ox, oy); fx.globalCompositeOperation = 'destination-out';
+  const hole = (x, y, r) => bands(fx, P(x), P(y), r / U, '0,0,0', 1, 4);
+  for (const p of st.players) hole(p.x, p.y, p.dead ? 45 : p.light * 1.3 * flick(p.id));
+  for (const [x, y, lit, prog, fuel, flare] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + (flare ? FLARE + 70 : 60) : 40 + 70 * prog);
+  lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(fc, 0, 0);
 
-  // shadows: soft dark bodies (their eyes are drawn above the fog)
-  for (const [x, y, r] of st.zombies) {
-    const big = r > 15, g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.5);
-    g.addColorStop(0, big ? 'rgba(25,5,40,0.97)' : 'rgba(8,4,16,0.95)'); g.addColorStop(0.65, big ? 'rgba(40,10,60,0.8)' : 'rgba(15,8,28,0.75)');
-    g.addColorStop(1, 'rgba(10,5,20,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.5, 0, 7); ctx.fill();
-  }
-
-  // sparks
-  for (const [x, y] of st.bullets) { glow(ctx, x, y, 8, '255,210,120', 0.8); ctx.fillStyle = '#fff1c4'; ctx.fillRect(x - 2, y - 2, 4, 4); }
-
-  // lamplighters: body, lantern, name, flame bar
-  ctx.textAlign = 'center'; ctx.font = 'bold 14px system-ui';
+  // above the fog: flares, burning shades, eyes, names, flame bars
+  lx.setTransform(1, 0, 0, 1, ox, oy);
+  for (const [x, y, lit, , fuel, flare] of lampsArr)
+    if (flare) dotRing(lx, P(x), P(y), (lampR(lit, fuel) + FLARE) / U, Math.sin(now / 120 + x) > 0 ? '#fff1c4' : '#ffb84d', 3, now / 2000);
+  st.zombies.forEach(([x, y, r], i) => {
+    const X = P(x), Y = P(y), big = r > 15, bob = Math.sin(now / 200 + i) > 0 ? 1 : 0;
+    let hot = false;   // burning in a lamp's light, a flare, or a lantern's glow
+    for (const [lx0, ly0, lit, , fuel, flare] of lampsArr) if (lit && Math.hypot(x - lx0, y - ly0) < lampR(lit, fuel) + (flare ? FLARE + r : 0)) hot = true;
+    for (const p of st.players) if (!p.dead && Math.hypot(x - p.x, y - p.y) < p.light) hot = true;
+    if (hot) for (let k = 0; k < (big ? 6 : 3); k++) {
+      const e = (now / 500 + k * 0.29 + i * 0.13) % 1, a = k * 2.1 + i;
+      lx.fillStyle = e < 0.3 ? '#fff1c4' : e < 0.6 ? '#ffb84d' : '#c0442a';
+      lx.fillRect(X + Math.round(Math.cos(a) * (big ? 5 : 3)), Y - (big ? 8 : 4) - Math.round(e * 8), 1, 1);
+    }
+    lx.fillStyle = big ? '#9ffcf0' : '#d8d4ff';
+    const ey = big ? Y - 11 + bob : Y - 4 + bob;
+    lx.fillRect(X - 2, ey, 1, 1); lx.fillRect(X + 1, ey, 1, 1);
+  });
   for (const p of st.players) {
-    ctx.globalAlpha = p.dead ? 0.45 : 1;
-    ctx.fillStyle = p.color; ctx.strokeStyle = p.id === me ? '#fff' : '#0b0b10'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 7); ctx.fill(); ctx.stroke();
-    if (!p.dead) { glow(ctx, p.x + 12, p.y - 8, 14, '255,210,120', 0.9); ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(p.x + 12, p.y - 8, 4, 0, 7); ctx.fill(); }
-    else { glow(ctx, p.x, p.y, 10, '255,120,60', 0.5 + 0.3 * Math.sin(now / 200)); }
-    ctx.fillStyle = '#fff'; ctx.fillText(p.dead ? p.name + ' (out)' : p.name, p.x, p.y - 26);
-    ctx.fillStyle = '#2a1a10'; ctx.fillRect(p.x - 18, p.y - 22, 36, 4);
-    ctx.fillStyle = '#ffb347'; ctx.fillRect(p.x - 18, p.y - 22, 36 * p.hp / 100, 4);
-    ctx.globalAlpha = 1;
+    const X = P(p.x), Y = P(p.y);
+    text(lx, p.dead ? clean(p.name) + ' (OUT)' : p.name, X, Y - 24, 1, p.id === me ? '#ffffff' : p.color, 'center');
+    if (!p.dead) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 6, Y - 18, 13, 3); lx.fillStyle = p.hp < 30 ? '#ff5a36' : '#ffb84d'; lx.fillRect(X - 5, Y - 17, Math.max(1, Math.round(11 * p.hp / 100)), 1); }
   }
-  // oil shares: warm ring + rising "+N"
   floaters = floaters.filter(f => now - f.t < 1200);
   for (const f of floaters) {
     const p = byId[f.id]; if (!p) continue;
     const k = (now - f.t) / 1200;
-    ctx.globalAlpha = 1 - k;
-    ctx.strokeStyle = '#ffc857'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 16 + k * 30, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 18px system-ui'; ctx.fillText('+' + f.n, p.x, p.y - 40 - k * 30);
-    ctx.globalAlpha = 1;
+    lx.globalAlpha = 1 - k; text(lx, '+' + f.n, P(p.x), P(p.y) - 30 - Math.round(k * 10), 1, '#ffd27a', 'center'); lx.globalAlpha = 1;
   }
-  ctx.restore();
 
-  // fog: dark everywhere except where there's light. Fades away at dawn.
-  const dawnK = st.dawn ? Math.min(1, (now - dawnAt) / 2500) : 0;
-  const fs = fog.scale;
-  fctx.setTransform(1, 0, 0, 1, 0, 0);
-  fctx.globalCompositeOperation = 'source-over'; fctx.clearRect(0, 0, fog.width, fog.height);
-  fctx.fillStyle = `rgba(4,5,12,${0.86 * (1 - dawnK)})`; fctx.fillRect(0, 0, fog.width, fog.height);
-  fctx.setTransform(fs, 0, 0, fs, 0, 0); toWorld(fctx);
-  fctx.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r) => {
-    const g = fctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.6, 'rgba(0,0,0,0.95)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    fctx.fillStyle = g; fctx.beginPath(); fctx.arc(x, y, r, 0, 7); fctx.fill();
+  // edge markers: unlit lamps (gold crosses) and teammates (their colour)
+  lx.setTransform(1, 0, 0, 1, 0, 0);
+  const edge = (wx, wy, drawFn) => {
+    const dx = (wx - self.x) / U, dy = (wy - self.y) / U;
+    if (Math.abs(dx) < LW / 2 - 6 && Math.abs(dy) < LH / 2 - 6) return;
+    const a = Math.atan2(dy, dx), s = Math.min((LW / 2 - 8) / Math.abs(Math.cos(a)), (LH / 2 - 8) / Math.abs(Math.sin(a)));
+    drawFn(Math.round(LW / 2 + Math.cos(a) * s), Math.max(24, Math.round(LH / 2 + Math.sin(a) * s)));   // keep clear of the HUD
   };
-  for (const p of st.players) if (!p.dead) hole(p.x, p.y, p.light * 1.25 * flick(p.id)); else hole(p.x, p.y, 45);
-  for (const [x, y, lit, prog, fuel, flare] of st.lamps || []) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + (flare ? FLARE + 70 : 60) : 40 + 70 * prog);
-  for (const [x, y] of st.bullets) hole(x, y, 30);
-  ctx.drawImage(fog, 0, 0, w, h);
+  for (const [x, y, lit] of lampsArr) if (!lit) edge(x, y, (X, Y) => {
+    lx.fillStyle = '#2a1405'; lx.fillRect(X - 1, Y - 3, 3, 7); lx.fillRect(X - 3, Y - 1, 7, 3);
+    lx.fillStyle = '#ffb84d'; lx.fillRect(X, Y - 2, 1, 5); lx.fillRect(X - 2, Y, 5, 1); lx.fillRect(X - 1, Y - 1, 3, 3);
+  });
+  for (const p of st.players) if (p.id !== me) edge(p.x, p.y, (X, Y) => {
+    lx.fillStyle = '#0b0a10'; lx.fillRect(X - 3, Y - 3, 7, 7); lx.fillStyle = p.color; lx.fillRect(X - 2, Y - 2, 5, 5);
+  });
 
-  ctx.save(); toWorld(ctx);
-  // flaring lamps: a bright scorching band where wraiths burn, drawn above the fog so it reads
-  ctx.globalCompositeOperation = 'lighter';
-  for (const [x, y, lit, , fuel, flare] of st.lamps || []) {
-    if (!flare) continue;
-    const r0 = lampR(lit, fuel), pulse = 0.5 + 0.5 * Math.sin(now / 120 + x);
-    const g = ctx.createRadialGradient(x, y, r0, x, y, r0 + FLARE);
-    g.addColorStop(0, 'rgba(255,220,140,0)'); g.addColorStop(0.75, `rgba(255,220,140,${0.12 + 0.08 * pulse})`); g.addColorStop(1, 'rgba(255,220,140,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r0 + FLARE, 0, 7); ctx.fill();
-    ctx.strokeStyle = `rgba(255,235,180,${0.35 + 0.25 * pulse})`; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(x, y, r0 + FLARE, 0, 7); ctx.stroke();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  // shadows' eyes glint through the fog; wraiths caught in a flare smoulder
-  for (const [x, y, r] of st.zombies) {
-    const big = r > 15;
-    // a wraith caught in a flaring lamp's glow smoulders
-    if (big && (st.lamps || []).some(([lx, ly, lit, , fuel, flare]) => flare && Math.hypot(x - lx, y - ly) < lampR(lit, fuel) + r + FLARE)) {
-      for (let i = 0; i < 8; i++) {
-        const a = now / 300 + i * 0.785, e = (now / 400 + i * 0.37) % 1;
-        ctx.fillStyle = `rgba(255,${140 + 80 * e | 0},60,${1 - e})`;
-        ctx.fillRect(x + Math.cos(a) * r * 0.9 - 3, y + Math.sin(a) * r * 0.9 - 3 - e * 22, 6, 6);
-      }
-    }
-    const a = Math.atan2(self.y - y, self.x - x), e = r * 0.35, f = r * 0.3;
-    for (const s of [-1, 1]) {
-      const ex = x + Math.cos(a) * f - Math.sin(a) * e * s, ey = y + Math.sin(a) * f + Math.cos(a) * e * s;
-      glow(ctx, ex, ey, r * 0.5, '200,180,255', 0.35);
-      ctx.fillStyle = '#efe8ff'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(2, r * 0.13), 0, 7); ctx.fill();
-    }
-  }
-  ctx.restore();
-
-  // edge markers: unlit lamps (gold) and teammates (their colour)
-  for (const [x, y, lit] of st.lamps || []) {
-    if (lit) continue;
-    edgeArrow(w, h, (x - self.x) * zoom, (y - self.y) * zoom, () => {
-      ctx.fillStyle = '#ffc857'; ctx.strokeStyle = '#3a2508'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(0, -8); ctx.lineTo(-8, 0); ctx.lineTo(0, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    });
-  }
-  for (const p of st.players) {
-    if (p.id === me) continue;
-    edgeArrow(w, h, (p.x - self.x) * zoom, (p.y - self.y) * zoom, () => {
-      ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.fill();
-    });
-  }
-
-  // HUD
-  const lamps = st.lamps || [], lit = lamps.filter(l => l[2]).length;
-  ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd27a';
-  ctx.fillText(`🏮 ${lit}/${lamps.length} lit   🌙 Night ${st.nights + (st.dawn ? 0 : 1)}   👥 ${st.players.length}`, 12, 26);
-  ctx.textAlign = 'right';
-  [...st.players].sort((a, b) => b.score - a.score).slice(0, 5)
-    .forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillText(`${p.name} ${p.score}`, w - 12, 26 + i * 20); });
-
-  ctx.textAlign = 'center';
-  if (st.dawn) {
-    ctx.fillStyle = `rgba(255,214,150,${0.25 * dawnK})`; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#fff3cf'; ctx.font = '34px Georgia, serif'; ctx.fillText('Dawn breaks', w / 2, h / 2 - 70);
-    ctx.font = '18px system-ui'; ctx.fillText(`Every lamp is lit. Nights survived: ${st.nights}`, w / 2, h / 2 - 40);
-  } else if (self.dead) {
-    ctx.fillStyle = '#ffb07a'; ctx.font = 'bold 20px system-ui';
-    ctx.fillText(st.reset ? 'Every lantern is out… the night is lost' : 'Your lantern went out! Wait for a friend', w / 2, h / 2 - 60);
-  }
-
-  // joystick
+  // joystick (pixel ring + knob)
   if (stick) {
-    ctx.strokeStyle = '#fff6'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(stick.ox, stick.oy, R, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.arc(stick.x, stick.y, 24, 0, 7); ctx.fill();
+    dotRing(lx, stick.ox / PX, stick.oy / PX, R / PX, 'rgba(255,255,255,0.55)', 3);
+    lx.fillStyle = 'rgba(255,255,255,0.6)'; lx.fillRect(Math.round(stick.x / PX) - 4, Math.round(stick.y / PX) - 4, 8, 8);
+  }
+
+  ctx.drawImage(lc, 0, 0, LW * PX, LH * PX);
+
+  // HUD in the pixel font
+  const lit = lampsArr.filter(l => l[2]).length;
+  ctx.drawImage(lampSpr('lit'), 12, 10, 14, 28);
+  text(ctx, `${lit}/${lampsArr.length}`, 32, 14, 3, '#ffd27a');
+  text(ctx, `NIGHT ${st.nights + (st.dawn ? 0 : 1)}`, 32, 36, 2, '#a8b4d8');
+  [...st.players].sort((a, b) => b.score - a.score).slice(0, 5)
+    .forEach((p, i) => text(ctx, `${clean(p.name)} ${p.score}`, w - 10, 12 + i * 16, 2, p.color, 'right'));
+  if (st.dawn) {
+    ctx.fillStyle = `rgba(255,200,140,${0.22 * dawnK})`; ctx.fillRect(0, 0, w, h);
+    text(ctx, 'DAWN BREAKS', w / 2, h / 2 - 90, Math.min(6, Math.floor(w / 50)), '#fff1c4', 'center', '#3a1a05');
+    text(ctx, `NIGHTS SURVIVED: ${st.nights}`, w / 2, h / 2 - 40, 3, '#ffd27a', 'center');
+  } else if (self.dead) {
+    text(ctx, st.reset ? 'EVERY LANTERN IS OUT' : 'YOUR LANTERN WENT OUT!', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
+    text(ctx, st.reset ? 'THE NIGHT IS LOST' : 'WAIT FOR A FRIEND', w / 2, h / 2 - 66, 3, '#ff9a6a', 'center');
   }
 }
 draw();
