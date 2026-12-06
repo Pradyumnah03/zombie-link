@@ -5,7 +5,10 @@ const fs = require('fs');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const W = 2000, H = 2000;          // world size
+// The world is a square centered on (0, 0) that grows as people join.
+// It grows right away, but only shrinks between rounds so nobody ends up outside the walls.
+const sizeFor = n => Math.min(5000, 1500 + 250 * n);
+let size = sizeFor(1);
 const LINK_RANGE = 260;            // players closer than this are "linked"
 const TICK = 1000 / 30;
 // distinct player colors, handed out in order (none are zombie-green)
@@ -29,11 +32,12 @@ function segDist(p, a, b) {
 }
 
 function spawnPlayer(p) {
-  Object.assign(p, { x: W / 2 + rand(-100, 100), y: H / 2 + rand(-100, 100), hp: 100, dead: false, cd: 0 });
+  Object.assign(p, { x: rand(-100, 100), y: rand(-100, 100), hp: 100, dead: false, cd: 0 });
 }
 
 function reset() {
   zombies = []; bullets = []; time = 0;
+  size = sizeFor(Object.keys(players).length);
   for (const p of Object.values(players)) { spawnPlayer(p); p.score = 0; }
 }
 
@@ -70,6 +74,8 @@ function links(alive) {
 function update() {
   const dt = TICK / 1000;
   const all = Object.values(players);
+  size = Math.max(size, sizeFor(all.length));
+  const half = size / 2;
   const alive = all.filter(p => !p.dead);
   time += dt;
 
@@ -92,8 +98,8 @@ function update() {
   const linkedSet = new Set(linked.flat());
 
   for (const p of alive) {
-    p.x = Math.max(0, Math.min(W, p.x + p.dx * 200 * dt));
-    p.y = Math.max(0, Math.min(H, p.y + p.dy * 200 * dt));
+    p.x = Math.max(-half, Math.min(half, p.x + p.dx * 200 * dt));
+    p.y = Math.max(-half, Math.min(half, p.y + p.dy * 200 * dt));
     // linked players regen and fire faster
     if (linkedSet.has(p)) p.hp = Math.min(100, p.hp + 4 * dt);
     p.cd -= dt;
@@ -134,7 +140,7 @@ function update() {
   zombies = zombies.filter(z => z.hp > 0);
 
   const state = JSON.stringify({
-    type: 'state', t: time | 0, reset: resetTimer,
+    type: 'state', t: time | 0, reset: resetTimer, size,
     players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     bullets: bullets.map(b => [b.x | 0, b.y | 0]),
