@@ -9,11 +9,11 @@
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
 const S = require('./shared/sim');
 const TICK = 1000 / 30, DT = TICK / 1000;
-const BETWEEN = 8;           // seconds of results between matches
-const JOIN_WINDOW = 12;      // you can still drop into a match this many seconds after it starts
+const BETWEEN = 6;           // seconds of results after a match
+const LOBBY = 12;            // then this many seconds of matchmaking (pick a build) before everyone drops in together
 const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
-const { SPEED, RAIDER_R, SLOTS, GEAR } = S, SEARCH_TIME = 1;
+const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS } = S, SEARCH_TIME = 1;
 const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
 // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
 // and back off once hurt. After that they hunt.
@@ -26,7 +26,7 @@ const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, d
   [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
 ];
 // gear lives in shared/sim.js: the phone needs it too
-const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // everyone drops in with this
+const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
@@ -51,7 +51,7 @@ function createMatch({ onWalls = () => {} } = {}) {
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null;
-  let nextId = 1, time = 0, phase = 'live', overT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
+  let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
   const rand = (a, b) => a + Math.random() * (b - a);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -122,18 +122,11 @@ function createMatch({ onWalls = () => {} } = {}) {
   function addPlayer(name, bot) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(Object.keys(BUILDS)) : 'assault', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
-    if (bot) { if (phase === 'live' && time < JOIN_WINDOW) deploy(p); return p; }
-    // a person never waits: early on they drop in; later they take a bot's place (so the match keeps its size),
-    // or if nobody else is still in this match, a fresh one starts for everyone
-    if (phase === 'live' && time >= JOIN_WINDOW && !humans().some(h => h !== p && h.state === 'in')) { newMatch(); return p; }
-    if (phase === 'live') {
-      const b = raiders().filter(o => o.bot).sort((x, y) => near(y) - near(x))[0];   // the bot furthest from any person
-      if (b && time >= JOIN_WINDOW) { dropDrone(b); delete players[b.id]; }
-      deploy(p);
-    }
+    // everyone waits for the next launch; a match only bots are left in isn't worth waiting for
+    if (!bot && phase === 'live' && !humans().some(h => h !== p && h.state === 'in')) startLobby();
     return p;
   }
   // bots fill the match up to RAIDERS, leaving as real players arrive
@@ -145,23 +138,18 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
   }
-  const near = b => Math.min(9999, ...humans().filter(h => h.state === 'in').map(h => dist(h, b)));
-  // drop in somewhere in the city, as far as possible from everyone else (mid-match: inside the storm's circle)
+  // drop in somewhere in the city, as far as possible from everyone else, with your build
   function deploy(p) {
-    const half = size / 2, late = time >= JOIN_WINDOW, others = raiders().filter(o => o !== p);
-    const lim = half * 0.85, spot = () => {
-      if (!late) return { x: rand(-lim, lim), y: rand(-lim, lim) };
-      const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * zone.r * 0.8;
-      return { x: clamp(zone.x + Math.cos(a) * r, -lim, lim), y: clamp(zone.y + Math.sin(a) * r, -lim, lim) };
-    };
+    const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
     let best = null, bestD = -1;
     for (let i = 0; i < 24; i++) {
-      const o = spot(), s = freeSpot(o.x, o.y, 20, half);
+      const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
     if (p.bot) p.calm = rand(...BOT_CALM);
-    Object.assign(p, best, { kit: { ...STARTER }, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
+    const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
@@ -221,6 +209,11 @@ function createMatch({ onWalls = () => {} } = {}) {
     zone = { x: 0, y: 0, r: half * 1.45 }; startStage(0); updateZone();
     onWalls(walls);
     for (const p of Object.values(players)) deploy(p);
+  }
+  // matchmaking: nobody's in the field; everyone drops in when the countdown ends
+  function startLobby() {
+    phase = 'lobby'; lobbyT = 0; doneT = null;
+    for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(Object.keys(BUILDS)); }
   }
   function endMatch(winner) {
     phase = 'over'; overT = 0;
@@ -401,7 +394,8 @@ function createMatch({ onWalls = () => {} } = {}) {
     tick++;
     events = [];
     const all = Object.values(players);
-    if (phase === 'over') { overT += DT; if (overT > BETWEEN) newMatch(); }
+    if (phase === 'over') { overT += DT; if (overT > BETWEEN) startLobby(); }
+    else if (phase === 'lobby') { lobbyT += DT; if (lobbyT > LOBBY) newMatch(); }
     else { time += DT; updateZone(); }
     const half = size / 2;   // after newMatch, which can change the map's size
 
@@ -504,6 +498,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       const it = items.find(i => i.id === d.id && i.k === 'g');
       if (it && p.state === 'in' && dist(p, it) < 40) equip(p, it);
     }
+    if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
@@ -511,8 +506,8 @@ function createMatch({ onWalls = () => {} } = {}) {
   function removePlayer(p) { dropDrone(p); delete players[p.id]; syncBots(); }
   // the numbers the HUD needs that aren't stored anywhere
   const info = () => ({
-    alive: raiders().length, over: Math.max(0, BETWEEN - overT) | 0, join: phase === 'live' && time < JOIN_WINDOW,
-    next: Math.ceil(phase === 'over' ? BETWEEN - overT : (doneT !== null ? DONE_GRACE - (time - doneT) + BETWEEN : 0)),
+    alive: raiders().length, over: Math.max(0, BETWEEN - overT) | 0, join: phase === 'lobby',
+    next: Math.ceil(phase === 'lobby' ? LOBBY - lobbyT : phase === 'over' ? BETWEEN - overT + LOBBY : (doneT !== null ? DONE_GRACE - (time - doneT) + BETWEEN + LOBBY : 0)),
   });
 
   return {
@@ -520,8 +515,8 @@ function createMatch({ onWalls = () => {} } = {}) {
     get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
     get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, get phys() { return phys; }, humans,
-    addPlayer, removePlayer, dispose, syncBots, newMatch, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
+    addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
   };
 }
 
-module.exports = { init, createMatch, RAIDERS, GEAR, SLOTS, STARTER, STAGES, JOIN_WINDOW, TICK, armorOf };
+module.exports = { init, createMatch, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };

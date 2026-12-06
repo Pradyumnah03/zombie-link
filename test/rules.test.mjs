@@ -5,9 +5,11 @@ import assert from 'node:assert';
 import G from '../game.js';
 
 await G.init();
-const g = G.createMatch(); g.JOIN_WINDOW = G.JOIN_WINDOW;
+const g = G.createMatch();
 const ok = (c, m) => test(m, () => assert.ok(c, m));   // checked now, reported in order
 const a = g.addPlayer('A', false), b = g.addPlayer('B', false), c = g.addPlayer('C', false);
+ok(g.phase === 'lobby' && a.state === 'spec', 'a new room starts with matchmaking');
+for (const p of [a, b, c]) p.build = '';   // no build: the plain arm pistol, for the shooting tests
 const park = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
 const run = (s, f) => { for (let i = 0; i < 30 * s; i++) { f && f(); g.update(); } };
 function fresh() { g.newMatch(); g.walls = []; g.crates = []; g.items = []; g.zone.x = 0; g.zone.y = 0; g.zone.r = 5000; g.zone.from = { x: 0, y: 0, r: 5000 }; g.zone.to = { x: 0, y: 0, r: 4000 }; }
@@ -42,17 +44,22 @@ ok(b.state === 'dead' && b.killer === 'THE STORM' && b.place === 3, `the storm c
 // last one standing
 g.damageRaider(c, 999, a); g.update();
 ok(g.phase === 'over' && a.place === 1 && c.place === 2 && a.kills === 1, 'the last one standing wins');
-// late joiners never wait: they take a bot's place, or start a fresh match if nobody else is playing
-run(9); const bot = g.addPlayer('🤖 Z', true); g.deploy(bot); g.time = g.JOIN_WINDOW + 1;
+// after the results comes matchmaking, then everyone drops in together with their build
+run(G.BETWEEN + 0.5);
+ok(g.phase === 'lobby' && [a, b, c].every(p => p.state === 'spec'), 'after the results, matchmaking: nobody is in the field');
+g.input(a, 'build', { id: 'brawler' }); g.input(b, 'build', { id: 'scout' }); g.input(c, 'build', { id: 'nope' });
+run(G.LOBBY + 0.5);
+ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit.armor === 'rig' && b.ar === 25 && c.kit.weapon === 'pistol',
+  'when the countdown ends everyone drops in with the build they picked');
 const late = g.addPlayer('D', false);
-ok(late.state === 'in' && !g.players[bot.id] && g.phase === 'live', 'joining mid-match drops you in, in place of a bot');
-const bot2 = g.addPlayer('🤖 Y', true); g.deploy(bot2); park(bot2, 2000, 2000);
-for (const p of [a, b, c, late]) g.damageRaider(p, 999, null);
-run(6, () => park(bot2, 0, 0));
+ok(late.state === 'spec' && g.phase === 'live', 'joining while others are playing means waiting for the next launch');
+const bot = g.addPlayer('🤖 Y', true); g.deploy(bot); park(bot, 2000, 2000);
+for (const p of [a, b, c]) g.damageRaider(p, 999, null);
+run(6, () => park(bot, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');
-run(9); for (const p of [a, b, c, late]) g.damageRaider(p, 999, null); g.time = g.JOIN_WINDOW + 5;
+run(G.BETWEEN + G.LOBBY + 1); for (const p of [a, b, c, late]) g.damageRaider(p, 999, null);
 const solo = g.addPlayer('E', false);
-ok(solo.state === 'in' && g.time < 1 && [a, b, c, late].every(p => p.state === 'in'), 'joining when nobody else is still in starts a fresh match for everyone');
+ok(g.phase === 'lobby' && solo.state === 'spec', 'joining a match only bots are left in starts matchmaking right away');
 
 // aim assist (always on): a shot aimed close to a drone bends onto it; it never fires for you
 const S = (await import('../shared/sim.js')).default;

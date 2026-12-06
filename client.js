@@ -231,6 +231,23 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 
 const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   // where to draw a drone
 
+// the starter builds: a button each, shown while you wait for a launch; your pick is kept on the phone
+let build = 'assault'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
+const buildBar = document.getElementById('builds');
+for (const [id, b] of Object.entries(S.BUILDS)) {
+  const btn = document.createElement('button'); btn.dataset.id = id;
+  const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
+  btn.innerHTML = `<b>${b.name}</b>${b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : ''}${extra.map(g => g.name).join(' + ')}`;
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); pickBuild(id); });
+  buildBar.appendChild(btn);
+}
+function pickBuild(id) {
+  build = id; try { localStorage.rbuild = id; } catch {}
+  for (const b of buildBar.children) b.classList.toggle('on', b.dataset.id === id);
+  if (room) room.send('build', { id });
+}
+pickBuild(build);
+
 document.querySelector('#offer button').addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
   if (room && offerId) room.send('equip', { id: offerId });
@@ -587,9 +604,12 @@ class Battle extends Phaser.Scene {
       card.querySelector('.vs').textContent = cur ? `Now: ${cur.name} (${cur.desc.toLowerCase()})` : 'Now: nothing';
     }
 
+    const waiting = self.s !== 'in';
+    if ((buildBar.style.display === 'grid') !== waiting) buildBar.style.display = waiting ? 'grid' : 'none';
+
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
-    this.text('h', `${st.alive} ${st.alive === 1 ? 'DRONE' : 'DRONES'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
+    if (st.phase !== 'lobby') this.text('h', `${st.alive} ${st.alive === 1 ? 'DRONE' : 'DRONES'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
     if (st.phase === 'live') {
       const msg2 = inStorm ? 'SIGNAL FAILING: LEAVE THE STORM' : z.shrinking ? `STORM CLOSING ${z.left}` : z.tr < z.r - 2 ? `STORM MOVES IN ${z.left}` : '';
       if (msg2) this.text('h', msg2, w / 2, 32, 2, inStorm ? (blink ? '#ff7a3a' : '#ffd27a') : z.shrinking ? '#ff9a5a' : '#c8bca0', 'center');
@@ -604,7 +624,7 @@ class Battle extends Phaser.Scene {
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 5; k < 10; k++) ui.fillRect(cx + dx * k - 1, cy + dy * k - 1, 2, 2);
       }
     }
-    this.text('h', `KILLS ${self.kills || 0}`, w - 10, 10, 2, '#c8bca0', 'right');
+    if (st.phase !== 'lobby') this.text('h', `KILLS ${self.kills || 0}`, w - 10, 10, 2, '#c8bca0', 'right');
     { // the feed readout: which drone's camera you're looking through
       const fp = self.s === 'in' ? self : st.players.get(String(watchId));
       if (fp) {
@@ -623,7 +643,8 @@ class Battle extends Phaser.Scene {
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'over') {
+    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], ['PICK YOUR BUILD', 1, '#a89f8e']]);
+    else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
         .map(p => [`#${p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
@@ -661,6 +682,7 @@ document.getElementById('go').onclick = async () => {
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');
   room.onMessage('you', d => { me = d.id; });
+  pickBuild(build);   // tell the room the build you picked last time
   room.onMessage('walls', ws => { buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
   room.onLeave(() => setTimeout(() => location.reload(), 1000));

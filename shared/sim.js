@@ -20,6 +20,13 @@ const GEAR = {
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
 };
+// starter builds: picked while waiting for a match; each adds one piece to the arm pistol, or swaps it
+const BUILDS = {
+  assault: { name: 'ASSAULT', kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  medic:   { name: 'MEDIC', kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },
+};
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
 
@@ -93,4 +100,4 @@ function assistTarget(me, a, cone, range, others, blocked) {
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { BUILDS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };

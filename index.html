@@ -33,11 +33,20 @@
   #offer button { margin-top: 8px; width: 100%; min-height: 46px; font: bold 16px ui-monospace, Menlo, Consolas, monospace; color: #1a1205;
     background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); border: 3px solid #0c0a08; text-transform: uppercase; letter-spacing: 1px; }
   #offer button:active { transform: translate(2px, 2px); }
+  /* the starter builds, picked while waiting for a launch */
+  #builds { z-index: 2; position: fixed; left: 50%; transform: translateX(-50%); bottom: max(44px, calc(env(safe-area-inset-bottom) + 24px)); width: min(360px, 94vw);
+    display: none; grid-template-columns: 1fr 1fr; gap: 8px; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+  #builds button { min-height: 58px; padding: 6px 8px; text-align: left; background: #16110c; color: #d8c8a8; border: 3px solid #3a2c1c; box-shadow: 3px 3px 0 #000;
+    font: inherit; border-radius: 0; }
+  #builds button b { display: block; font-size: 15px; letter-spacing: 1px; color: #e8b830; }
+  #builds button.on { border-color: #e8b830; background: #2a1f10; }
+  #builds button.on b { color: #fff3cf; }
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div id="offer"><div class="slot"></div><div class="nm"></div><div class="ds"></div><div class="vs"></div><button>Equip</button></div>
+<div id="builds"></div>
 <div id="join">
   <canvas id="title"></canvas>
   <p class="lead">Deep underground, people remotely operate raider drones in the ruined city above. Launch with an arm pistol, salvage better parts, and stay ahead of the rust storm.<br>Left thumb moves. Right thumb aims and shoots.<br>Last drone standing claims the salvage.</p>

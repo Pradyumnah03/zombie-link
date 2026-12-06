@@ -13,6 +13,7 @@ const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t } = require('@colyseus/schema');
 const { init, createMatch, SLOTS, TICK, armorOf } = require('./game');
+const { BUILDS } = require('./shared/sim');
 
 const PORT = +process.env.PORT || 3000;
 
@@ -22,7 +23,7 @@ const Player = schema({
   x: t.float32().default(0), y: t.float32().default(0), aim: t.float32().default(0), hurt: t.boolean().default(false), stim: t.boolean().default(false),
   hp: t.uint8().default(100), ar: t.uint8().default(0), arMax: t.uint8().default(0),
   weapon: t.string().default(''), armor: t.string().default(''), gadget: t.string().default(''), offer: t.uint32().default(0),
-  kills: t.uint8().default(0), place: t.uint8().default(0), killer: t.string().default(''),
+  kills: t.uint8().default(0), place: t.uint8().default(0), killer: t.string().default(''), build: t.string().default(''),
 }, 'Player');
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0) }, 'Crate');
@@ -43,6 +44,7 @@ const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0
 const Aim = z.object({ a: z.number().finite().nullable(), f: z.union([z.literal(0), z.literal(1)]) });
 const Equip = z.object({ id: z.number().int().positive() });
 const Name = z.object({ name: z.string().max(40) });
+const Build = z.object({ id: z.enum(Object.keys(BUILDS)) });
 
 // copy the plain match objects into the synced state; Colyseus only sends what changed
 const set = (o, k, v) => { if (o[k] !== v) o[k] = v; };
@@ -64,7 +66,7 @@ function mirror(m, st) {
     set(s, 'hurt', m.time - p.hurtT < 0.15); set(s, 'stim', p.stimT > 0);
     set(s, 'hp', Math.max(0, Math.ceil(p.hp))); set(s, 'ar', Math.ceil(p.ar)); set(s, 'arMax', armorOf(p));
     for (const sl of SLOTS) set(s, sl, p.kit[sl]);
-    set(s, 'offer', p.offer ? p.offer.id : 0); set(s, 'kills', p.kills); set(s, 'place', p.place); set(s, 'killer', p.killer || '');
+    set(s, 'offer', p.offer ? p.offer.id : 0); set(s, 'kills', p.kills); set(s, 'place', p.place); set(s, 'killer', p.killer || ''); set(s, 'build', p.build);
   }
 
   const ids = new Set(m.items.map(it => String(it.id)));
@@ -93,6 +95,7 @@ class BattleRoom extends Room {
     aim: validate(Aim, (client, d) => this.match.input(client.userData.p, 'aim', d)),       // aim stick and trigger
     equip: validate(Equip, (client, d) => this.match.input(client.userData.p, 'equip', d)), // take the gear you're standing on
     name: validate(Name, (client, d) => this.match.input(client.userData.p, 'name', d)),
+    build: validate(Build, (client, d) => this.match.input(client.userData.p, 'build', d)),   // the starter build for your next launch
   };
 
   onCreate() {
@@ -100,7 +103,8 @@ class BattleRoom extends Room {
     this.state.zone = new Zone();
     this.match = createMatch({ onWalls: walls => { this.walls = walls; this.state.match++; this.broadcast('walls', walls); } });
     this.match.syncBots();
-    this.match.newMatch();
+    this.match.newMatch();     // a city to show behind the first matchmaking countdown
+    this.match.startLobby();
     this.setPatchRate(TICK);
     this.setFixedTimestep(() => {
       // one buffered stick input per phone per step (if one is late, the drone keeps its last heading)
