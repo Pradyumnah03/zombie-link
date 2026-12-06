@@ -73,6 +73,14 @@ function moveDrone(phys, col, x, y, dx, dy, speed, dt, half) {
   col.setTranslation({ x, y });
   return { x, y };
 }
+// drones don't overlap: a drone (at me, collider col) overlapping another (at other) is nudged half the overlap
+// away from it, still sliding on walls. The server does this for both drones of every overlapping pair; the
+// phone does it for its own drone against everyone else, so pushing into a drone doesn't jitter.
+function pushApart(phys, col, me, other, dt, half) {
+  const d = Math.hypot(other.x - me.x, other.y - me.y);
+  if (d >= RAIDER_R * 2 || d <= 0) return { x: me.x, y: me.y };
+  return moveDrone(phys, col, me.x, me.y, (me.x - other.x) / d, (me.y - other.y) / d, (RAIDER_R * 2 - d) / 2 / dt, dt, half);
+}
 // can you see from a to b, or is a wall in the way?
 function lineBlocked(phys, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
@@ -107,4 +115,4 @@ function assistTarget(me, a, cone, range, others, blocked) {
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };

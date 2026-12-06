@@ -231,6 +231,7 @@ function bindInput(canvas) {
 // Colyseus runs the same movement step as the server (shared/sim.js, Rapier against the walls) on
 // every stick input, then checks it against the server's answer; everyone else is smoothed between updates.
 let predict = null, moveInput = null, myDrone = null, phys = null, myCol = null;
+const DEBUG = /[?&]debug\b/.test(location.search), corrections = [];
 function buildPhysics(ws) { if (phys) phys.world.free(); phys = S.makeWorld(ws || []); myCol = S.addDrone(phys, 0, 0, null); }
 function startPrediction() {
   predict = Predict.get(room, { mode: 'lerp', delay: 80 });
@@ -242,9 +243,15 @@ function predictSelf() {   // once your drone is in the state, its movement runs
   if (!self || myDrone) return;
   myDrone = predict.reconciler(self, {
     input: moveInput, fields: ['x', 'y'], snap: 150, smoothMs: 80,
+    // with ?debug in the address, every reconcile's correction (how far the server's answer moved your
+    // drone from where the phone had it) is kept in rustfall.corrections, for play tests
+    ...(DEBUG ? { warnOnDivergence: 8, onReconcile: () => corrections.push(myDrone.lastCorrectionMag) } : {}),
     step: (ctx, state, cmd) => {
       const p = meState(); if (!p || p.s !== 'in' || !phys) return;
-      const r = S.moveDrone(phys, myCol, state.x, state.y, cmd.dx, cmd.dy, S.speedOf(p, p.stim), ctx.dt, room.state.size / 2);
+      const half = room.state.size / 2;
+      let r = S.moveDrone(phys, myCol, state.x, state.y, cmd.dx, cmd.dy, S.speedOf(p, p.stim), ctx.dt, half);
+      // then out of any drone it now overlaps, as the server does (other drones at their latest server positions)
+      room.state.players.forEach(o => { if (o !== p && o.s === 'in') r = S.pushApart(phys, myCol, r, o, ctx.dt, half); });
       state.x = r.x; state.y = r.y;
     },
   });
@@ -817,4 +824,4 @@ document.getElementById('go').onclick = async () => {
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
 let phaserGame = null;
-window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; } };
+window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; }, corrections };

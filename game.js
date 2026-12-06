@@ -485,12 +485,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
     }
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
-      const a = rs[i], b = rs[j], d = dist(a, b);
-      if (d < RAIDER_R * 2 && d > 0) {
-        const o = (RAIDER_R * 2 - d) / 2 / DT, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
-        Object.assign(a, S.moveDrone(phys, a.col, a.x, a.y, -ux, -uy, o, DT, half));
-        Object.assign(b, S.moveDrone(phys, b.col, b.x, b.y, ux, uy, o, DT, half));
-      }
+      const a = rs[i], b = rs[j], a0 = { x: a.x, y: a.y };
+      if (dist(a, b) < RAIDER_R * 2) { Object.assign(a, S.pushApart(phys, a.col, a, b, DT, half)); Object.assign(b, S.pushApart(phys, b.col, b, a0, DT, half)); }
     }
     S.syncQueries(phys);   // shots and sight see where everyone now is
     for (const p of rs) (p.bot ? botFire : playerFire)(p);
