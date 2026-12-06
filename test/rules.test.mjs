@@ -83,6 +83,23 @@ const S = (await import('../shared/sim.js')).default;
   ok(Math.abs(A.aim - Math.PI / 2) < 1e-6, 'a light touch on the move stick does not swing the gun');
   g2.input(A, 'aim', { a: 0.05, f: 1 }); g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 5; i++) { hold(); g2.update(); }
   ok(Math.abs(A.aim - Math.PI / 2) < 1e-6, 'after a shot the gun points back the way you walked');
+  // letting go of the aim stick keeps that aim a moment, then the gun turns back to your walk
+  setup(); hold(); g2.input(A, 'aim', { a: 1, f: 0 }); g2.update(); g2.input(A, 'aim', { a: null, f: 0 });
+  for (let i = 0; i < 30 * S.AIM_HOLD * 0.6; i++) { hold(); A.dx = 0; A.dy = -1; g2.update(); }
+  ok(Math.abs(A.aim - 1) < 1e-6, 'just after you let go of the aim stick, the gun keeps that aim');
+  for (let i = 0; i < 30 * S.AIM_HOLD; i++) { hold(); A.dx = 0; A.dy = -1; g2.update(); }
+  ok(Math.abs(A.aim + Math.PI / 2) < 1e-6, 'a moment later it turns back to the way you walk');
+  // firing slows you a little: a drone holding the trigger covers less ground than one that isn't
+  const run = f => { setup(); Object.assign(A, { x: 0, y: -400, lx: 0, ly: -400 }); Object.assign(B, { x: 3000, y: 3000, lx: 3000, ly: 3000 }); g2.input(A, 'aim', { a: Math.PI / 2, f });
+    for (let i = 0; i < 30; i++) { A.dx = 1; A.dy = 0; g2.update(); } g2.input(A, 'aim', { a: null, f: 0 }); return A.x; };
+  const still = run(0), firing = run(1);
+  ok(firing < still * 0.95 && firing > still * 0.6, `firing slows you, a little (${still | 0} vs ${firing | 0} px in a second)`);
+  // a phone's step carries its aim and trigger: the shot goes on that very step
+  setup(); hold(); A.cool = 0; const fired0 = g2.events.length;
+  g2.input(A, 'input', { dx: 0, dy: 0, a: 0, aiming: true, f: true }); g2.update();
+  ok(g2.events.some(e => e[0] === 'b' && e[6] === A.id) && A.recoilN === S.RECOIL, 'a step with the trigger held fires on that step, and starts the recoil');
+  g2.input(A, 'input', { dx: 0, dy: 0, a: 0, aiming: true, f: false }); g2.update();
+  ok(!A.trig, 'the next step without the trigger lets go');
   const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
   ok(S.assistTarget(A, 0, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');

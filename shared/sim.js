@@ -9,10 +9,10 @@ const SPEED = 190, RAIDER_R = 10;
 const SLOTS = ['weapon', 'armor', 'gadget'];
 // gear: three slots, and every piece is a trade-off
 const GEAR = {
-  pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 7, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
-  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1000, score: 3 },
-  scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 7, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
-  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
+  pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 7, rate: 2.6, spread: 0.05, speed: 700, kick: 0.85, score: 1 },
+  rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1000, kick: 0.8, score: 3 },
+  scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 7, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, kick: 0.7, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
   vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+60 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 60, move: -0.25, score: 3 },
   rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
@@ -35,7 +35,12 @@ const BUILDS = {
   mechanic: { name: 'MECHANIC', cost: 1, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
-const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
+// firing slows you for RECOIL steps after each shot, by the gun's kick (heavier guns more), so standing
+// your ground and running away are different choices
+const TICK = 1000 / 30, STEP = TICK / 1000;   // the server's step, which the phone's prediction also runs at
+const RECOIL = 6;   // steps (0.2 s): counted in whole steps so the phone and the server agree exactly
+const speedOf = (kit, stim, recoil) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1)
+  * (recoil ? (GEAR[kit.weapon] || {}).kick || 1 : 1);
 
 // collision groups: what a query or a collider is, and what it touches
 const WALL = 1, DRONE = 2;
@@ -103,6 +108,7 @@ function castShot(phys, x, y, vx, vy, dt, shooter) {
 // a move stick pushed at least this far (of its reach) sets which way you face; a lighter touch, like a thumb
 // lifting off, doesn't swing the gun
 const FACE_MIN = 0.35;
+const AIM_HOLD = 0.5;   // after you let go of the aim stick, the gun keeps that aim this long before turning back to your walk
 const faceOf = (dx, dy, prev) => (Math.hypot(dx, dy) >= FACE_MIN ? Math.atan2(dy, dx) : prev);
 const ASSIST = { width: 30, cone: 0.45, sticky: { width: 48, cone: 0.6 }, tap: { width: 140, cone: 0.9 } };
 const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -123,4 +129,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { TICK, STEP, PAD_R, EXTRACT, BUILDS, RELICS, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
