@@ -57,21 +57,27 @@ const mix = (h1, h2, t) => { const a = hex(h1), b = hex(h2), f = s => Math.round
 const white = rows => Object.fromEntries([...new Set(rows.join(''))].filter(c => c !== '.').map(c => [c, '#fff']));
 
 // a raider drone (11x14): a humanoid frame in pale plating, a faceless helmet with a visor slit that
-// glows in the operator's colour (red on drones running on their own), shoulder plates and a chest core
-const RAIDER = [
-  '....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk',
-  '.kkAaaaAkk.', '...kAsAk...', '..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..',
+// glows in the operator's colour (red on drones running on their own), shoulder plates and a chest core.
+// Drawn three-quarter, facing right (flipped for left); seen from behind (no visor, no core) when walking up.
+const RAIDER = ['....kkk....', '...kaaak...', '..kaAeeek..', '...kAAAk...', '..kkkakkk..', 'kssaaaaassk', 'ksAaacaaAsk', '.kkAaaaAkk.', '...kAsAk...'];
+// the legs: standing, then a four-step walk (stride, right foot lifted, stride, left foot lifted)
+const RLEGS = [
+  ['..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..', '..kkk.kkk..'],
+  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
+  ['..kaakaak..', '..kAk.kAk..', '..kak.kkk..', '..kAk......', '..kkk......'],
+  ['..kaakaak..', '..kAk.kAk..', '.kak...kak.', '.kAk...kAk.', 'kkk.....kkk'],
+  ['..kaakaak..', '..kAk.kAk..', '..kkk.kak..', '......kAk..', '......kkk..'],
 ];
-const RFEET = ['..kkk.kkk..', '.kkk...kkk.'];
 // the Visitors' drones: a hovering shell with one eye, trailing feelers that sway as it moves
-const VISITOR = [
-  '...kkkkk...', '..kAaaaAk..', '.kAaeeeaAk.', '.kaeEEEeak.', '.kAaeeeaAk.', '..kAaaaAk..', '.kskkkkksk.',
-  'ksAk.c.kAsk', 'k.sk...ks.k', '...kAsAk...', '....kak....', '....kAk....', '.....k.....',
-];
-const VFEET = ['....k.k....', '...k...k...'];
-function raiderSpr(color, frame, flip, hurt, auto, visitor) {
-  const rows = visitor ? [...VISITOR, VFEET[frame]] : [...RAIDER, RFEET[frame]];
-  const v = visitor ? 'v' : '';
+const VISITOR = ['...kkkkk...', '..kAaaaAk..', '.kAaeeeaAk.', '.kaeEEEeak.', '.kAaeeeaAk.', '..kAaaaAk..', '.kskkkkksk.', 'ksAk.c.kAsk', 'k.sk...ks.k'];
+const VTAIL = ['...kAsAk...', '....kak....', '....kAk....', '.....k.....', '....k.k....'];
+const shift = (r, n) => (n > 0 ? '.'.repeat(n) + r.slice(0, r.length - n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
+const VSWAY = [[0, 0, 0, 0, 0], [0, 0, 1, 1, 2], [0, 0, 0, 0, 0], [0, 0, -1, -1, -2], [0, 0, 0, 0, 0]];   // per walk step, how far each tail row trails
+const backOf = rows => rows.map(r => r.replace(/[eE]/g, 'A').replace(/c/g, 'a'));   // from behind: no visor or eye, no core
+function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
+  let rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[frame][i]))] : [...RAIDER, ...RLEGS[frame]];
+  if (back) rows = backOf(rows);
+  const v = (visitor ? 'v' : '') + (back ? 'b' : '');
   if (hurt) return sprite('rh' + v + frame, rows, white(rows), flip);
   const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
   const pal = visitor ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow } : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow };
@@ -546,8 +552,9 @@ class Battle extends Phaser.Scene {
     this.buildMap(st.size, U); this.buildWalls(U);
 
     for (const p of players) {   // where each drone shows: predicted (you) or smoothed (everyone else)
-      const s = this.seen[p.id] || (this.seen[p.id] = { rx: p.x, ry: p.y, moving: 0 }), r = shown(p);
-      if (Math.hypot(r.x - s.rx, r.y - s.ry) > 0.3) s.moving = now;
+      const s = this.seen[p.id] || (this.seen[p.id] = { rx: p.x, ry: p.y, moving: 0, walk: 0, vx: 0, vy: 1 }), r = shown(p);
+      const mx = r.x - s.rx, my = r.y - s.ry, md = Math.hypot(mx, my);
+      if (md > 0.3 && md < 60) { s.moving = now; s.walk += md; s.vx = s.vx * 0.7 + mx * 0.3; s.vy = s.vy * 0.7 + my * 0.3; }   // which way it's heading, smoothed
       s.rx = r.x; s.ry = r.y;
       if (p.id === me && st.phase === 'over' && p.place === 1 && wonMatch < 0) { wonMatch = 1; wins++; try { localStorage.rwins = wins; } catch {} }
     }
@@ -608,16 +615,20 @@ class Battle extends Phaser.Scene {
       const s = pos(p), X = Math.round(s.rx / U), Y = Math.round(s.ry / U);
       if (p.stim && Math.random() < 0.6) this.fx.stim.explode(1, X + (Math.random() - 0.5) * 4, Y - 2);
       const aim = p.id === me && aimA !== null ? aimA : p.aim;   // your own aim shows instantly
-      const moving = now - s.moving < 150, flip = Math.cos(aim) < 0, gunBehind = Math.sin(aim) < 0;
+      // a moving drone faces the way it's going (legs stepping with the ground it covers); a still one faces its aim
+      const moving = now - s.moving < 150, frame = moving ? 1 + (Math.floor(s.walk / 9) % 4) : 0;
+      const flip = moving ? (Math.abs(s.vx) > 0.05 ? s.vx < 0 : !!s.flip) : Math.cos(aim) < 0; s.flip = flip;
+      const back = moving && s.vy < 0 && Math.abs(s.vy) > Math.abs(s.vx) * 1.2, gunBehind = back ? Math.sin(aim) > 0 : Math.sin(aim) < 0;
+      const bob = frame === 2 || frame === 4 ? 1 : 0;   // the body rises as a foot lifts
       lo.fillStyle(0, 0.5); lo.fillRect(X - 4, Y + 3, 9, 2);
       if (p.ext > 0) {   // extracting: everyone sees a ring fill around the drone
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
-      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.bot, p.side === 'visitor');
-      this.img(spr.key, spr, X, Y + 4, s.ry / U);
+      const spr = raiderSpr(p.color, frame, flip, p.hurt, p.bot, p.side === 'visitor', back);
+      this.img(spr.key, spr, X, Y + 4 - (p.side === 'visitor' ? 0 : bob), s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
-      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
+      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (Math.cos(aim) < 0 ? -2 : 2), gy = Y - 3 - (p.side === 'visitor' ? 0 : bob);
       for (let i = 2; i < 8; i++) { gg.fillStyle(i === 7 ? hex((GEAR[p.weapon] || {}).color || '#cccccc') : 0x1e1c1a, 1); gg.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
       if (now - (this.lastShot[p.id] ?? -1e9) < 70) {   // muzzle flash
         gg.fillStyle(0xfff4a0, 1); gg.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2);
