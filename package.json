@@ -4,15 +4,23 @@
   "description": "Tiny multiplayer 8-bit battle royale for phones",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "license": "ISC",
   "dependencies": {
     "@colyseus/schema": "^5.0.52",
     "@colyseus/sdk": "^0.18.10",
     "@colyseus/ws-transport": "^0.18.5",
+    "@dimforge/rapier2d-compat": "^0.21.0",
     "colyseus": "^0.18.12",
-    "phaser": "^4.2.1"
+    "esbuild": "^0.28.2",
+    "nipplejs": "^1.0.4",
+    "phaser": "^4.2.1",
+    "phaser4-rex-plugins": "^4.2.0",
+    "recast-navigation": "^0.44.0",
+    "zod": "^4.6.7",
+    "zzfx": "^1.4.0"
   },
   "engines": {
     "node": ">=22"

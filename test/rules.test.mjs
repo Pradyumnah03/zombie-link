@@ -1,0 +1,51 @@
+// The match rules, driven directly: shooting, loot, the storm, winning, late joiners.
+// Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert';
+import G from '../game.js';
+
+await G.init();
+const g = G.createMatch(); g.JOIN_WINDOW = G.JOIN_WINDOW;
+const ok = (c, m) => test(m, () => assert.ok(c, m));   // checked now, reported in order
+const a = g.addPlayer('A', false), b = g.addPlayer('B', false), c = g.addPlayer('C', false);
+const park = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+const run = (s, f) => { for (let i = 0; i < 30 * s; i++) { f && f(); g.update(); } };
+function fresh() { g.newMatch(); g.walls = []; g.crates = []; g.items = []; g.zone.x = 0; g.zone.y = 0; g.zone.r = 5000; g.zone.from = { x: 0, y: 0, r: 5000 }; g.zone.to = { x: 0, y: 0, r: 4000 }; }
+fresh();
+ok([a, b, c].every(p => p.state === 'in' && p.kit.weapon === 'pistol' && p.ar === 0), 'a new match drops everyone in with a pistol');
+// shooting is manual
+park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); a.hp = b.hp = 100;
+run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
+ok(b.hp === 100 && a.hp === 100, 'nobody fires without pulling the trigger');
+a.aimA = Math.PI; a.trig = true; run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
+ok(b.hp === 100 && g.bullets.length + 0 >= 0 && Math.cos(a.aim) < -0.9, 'aiming away from someone misses them');
+a.aimA = 0; run(1.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
+ok(b.hp < 100, `holding the trigger while aiming at someone hits them (B hp ${b.hp | 0})`);
+a.trig = false; a.aimA = null; b.hp = 100; run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
+const hp0 = b.hp; a.aim = 0; a.pull = true; run(0.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
+ok(b.hp === hp0 - 14, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
+// loot
+fresh(); park(a, 0, 0); park(b, 900, 900); park(c, -900, 900);
+g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
+run(1.2, () => { park(a, 0, 0); park(b, 900, 900); park(c, -900, 900); });
+ok(g.crates[0].open && g.items.some(i => i.k === 'g'), 'searching a crate for 1s drops gear');
+g.items = [{ id: 9001, x: 0, y: 0, k: 'g', v: 'plate' }]; g.update();
+ok(a.offer && a.offer.id === 9001 && a.kit.armor === '', 'standing on gear offers it without equipping it');
+g.equip(a, g.items[0]);
+ok(a.kit.armor === 'plate' && a.ar === 75, 'equipping riot plate gives 75 armor');
+// the storm
+Object.assign(g.zone, { x: 0, y: 0, r: 300 }); g.zone.from = { x: 0, y: 0, r: 300 }; g.zone.to = { x: 0, y: 0, r: 300 };
+b.hp = 100; b.ar = 50; run(2, () => { park(a, 0, 0); park(b, 900, 900); park(c, 0, 100); });
+ok(b.hp < 100 && b.ar === 50 && a.hp === 100, `the storm hurts you outside the circle, through armor (B hp ${b.hp | 0})`);
+b.hp = 1; run(1, () => { park(a, 0, 0); park(b, 900, 900); park(c, 0, 100); });
+ok(b.state === 'dead' && b.killer === 'THE STORM' && b.place === 3, `the storm can kill you; you placed #${b.place}`);
+// last one standing
+g.damageRaider(c, 999, a); g.update();
+ok(g.phase === 'over' && a.place === 1 && c.place === 2 && a.kills === 1, 'the last one standing wins');
+// late joiners watch; when every human is out the match ends early
+run(9); const late = (g.time = g.JOIN_WINDOW + 1, g.addPlayer('D', false));
+ok(late.state === 'spec', 'joining after the first seconds of a match means you watch until the next');
+const bot = g.addPlayer('🤖 Z', true); g.deploy(bot); park(bot, 2000, 2000);
+for (const p of [a, b, c]) g.damageRaider(p, 999, null);
+run(6, () => park(bot, 0, 0));
+ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');

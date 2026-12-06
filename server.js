@@ -1,19 +1,25 @@
 // Rustfall — a tiny 8-bit multiplayer battle royale for phones.
 // The server is a Colyseus app: each room runs one match (game.js) for up to 8 people, with bots
 // filling the empty places, and Colyseus keeps every phone's copy of the room's state in sync.
+// Each phone predicts its own drone's movement (Colyseus input prediction): it sends its stick as a
+// stream of inputs, one per 30 Hz step, and the server runs the very same step (shared/sim.js).
 // Run: npm install && node server.js   then open http://localhost:3000
 const path = require('path');
-const { Server, Room } = require('colyseus');
+const fs = require('fs');
+const zlib = require('zlib');
+const esbuild = require('esbuild');
+const { z } = require('zod');
+const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t } = require('@colyseus/schema');
-const { createMatch, GEAR, SLOTS, TICK, armorOf } = require('./game');
+const { init, createMatch, GEAR, SLOTS, TICK, armorOf } = require('./game');
 
 const PORT = +process.env.PORT || 3000;
 
 // ---------- what every phone sees, kept in sync by Colyseus (only changes are sent) ----------
 const Player = schema({
   id: t.uint16().default(0), name: t.string().default(''), color: t.string().default(''), s: t.string().default('spec'),
-  x: t.int16().default(0), y: t.int16().default(0), aim: t.float32().default(0), hurt: t.boolean().default(false), stim: t.boolean().default(false),
+  x: t.float32().default(0), y: t.float32().default(0), aim: t.float32().default(0), hurt: t.boolean().default(false), stim: t.boolean().default(false),
   hp: t.uint8().default(100), ar: t.uint8().default(0), arMax: t.uint8().default(0),
   weapon: t.string().default(''), armor: t.string().default(''), gadget: t.string().default(''), offer: t.uint32().default(0),
   kills: t.uint8().default(0), place: t.uint8().default(0), killer: t.string().default(''),
@@ -30,6 +36,13 @@ const State = schema({
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
   zone: Zone, players: t.map(Player), items: t.map(Item), crates: t.array(Crate), feed: t.array('string'),
 }, 'State');
+// one step of the move stick (length up to 1): what the phone sends 30 times a second
+const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0) }, 'MoveInput');
+
+// every other message is checked before it reaches the game (zod); Colyseus disconnects a phone that sends a malformed one
+const Aim = z.object({ a: z.number().finite().nullable(), f: z.union([z.literal(0), z.literal(1)]) });
+const Equip = z.object({ id: z.number().int().positive() });
+const Name = z.object({ name: z.string().max(40) });
 
 // copy the plain match objects into the synced state; Colyseus only sends what changed
 const set = (o, k, v) => { if (o[k] !== v) o[k] = v; };
@@ -47,7 +60,7 @@ function mirror(m, st) {
     let s = st.players.get(String(p.id));
     if (!s) { s = new Player(); s.id = p.id; st.players.set(String(p.id), s); }
     set(s, 'name', p.name); set(s, 'color', p.color); set(s, 's', p.state);
-    set(s, 'x', p.x | 0); set(s, 'y', p.y | 0); set(s, 'aim', Math.round(p.aim * 50) / 50);
+    set(s, 'x', p.x); set(s, 'y', p.y); set(s, 'aim', Math.round(p.aim * 50) / 50);
     set(s, 'hurt', m.time - p.hurtT < 0.15); set(s, 'stim', p.stimT > 0);
     set(s, 'hp', Math.max(0, Math.ceil(p.hp))); set(s, 'ar', Math.ceil(p.ar)); set(s, 'arMax', armorOf(p));
     for (const sl of SLOTS) set(s, sl, p.kit[sl]);
@@ -74,11 +87,12 @@ function mirror(m, st) {
 class BattleRoom extends Room {
   maxClients = 8;   // people; bots fill the rest of the match
 
+  inputs = this.defineInput(MoveInput);   // the move stick, buffered per phone
+
   messages = {
-    input: (client, d) => this.match.input(client.userData.p, 'input', d),   // move stick
-    aim: (client, d) => this.match.input(client.userData.p, 'aim', d),       // aim stick and trigger
-    equip: (client, d) => this.match.input(client.userData.p, 'equip', d),   // take the gear you're standing on
-    name: (client, d) => this.match.input(client.userData.p, 'name', d),
+    aim: validate(Aim, (client, d) => this.match.input(client.userData.p, 'aim', d)),       // aim stick and trigger
+    equip: validate(Equip, (client, d) => this.match.input(client.userData.p, 'equip', d)), // take the gear you're standing on
+    name: validate(Name, (client, d) => this.match.input(client.userData.p, 'name', d)),
   };
 
   onCreate() {
@@ -88,12 +102,17 @@ class BattleRoom extends Room {
     this.match.syncBots();
     this.match.newMatch();
     this.setPatchRate(TICK);
-    this.setSimulationInterval(() => {
+    this.setFixedTimestep(() => {
+      // one buffered stick input per phone per step (if one is late, the drone keeps its last heading)
+      for (const client of this.clients) {
+        const inp = client.userData && this.inputs.get(client.sessionId).next();
+        if (inp) this.match.input(client.userData.p, 'input', inp);
+      }
       this.match.update();
       mirror(this.match, this.state);
       // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks
       if (this.match.events.length) this.broadcast('ev', this.match.events);
-    }, TICK);
+    }, 1000 / TICK);
   }
 
   onJoin(client, options) {
@@ -111,17 +130,43 @@ class BattleRoom extends Room {
   }
 }
 
-const gameServer = new Server({
-  greet: false,
-  transport: new WebSocketTransport(),
-  express: app => {
-    // the client: one page, plus Phaser and the Colyseus SDK straight out of node_modules (no build step)
-    const file = (url, f) => app.get(url, (req, res) => res.sendFile(path.join(__dirname, f)));
-    file('/', 'index.html');
-    file('/client.js', 'client.js');
-    file('/phaser.min.js', 'node_modules/phaser/dist/phaser.min.js');
-    file('/colyseus.js', 'node_modules/@colyseus/sdk/dist/colyseus.js');
-  },
-});
-gameServer.define('battle', BattleRoom);
-gameServer.listen(PORT).then(() => console.log(`Rustfall running on http://localhost:${PORT}`));
+// the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX, the CRT
+// filter), bundled by esbuild when the server starts. Phaser itself is loaded by its own script tag.
+function bundle() {
+  const phaserGlobal = {   // `import ... from 'phaser'` (in the rex filters) means the Phaser global
+    name: 'phaser-global',
+    setup(b) {
+      b.onResolve({ filter: /^phaser$/ }, () => ({ path: 'phaser', namespace: 'phaser-global' }));
+      b.onLoad({ filter: /.*/, namespace: 'phaser-global' }, () => ({ contents: 'module.exports = window.Phaser;', loader: 'js' }));
+    },
+  };
+  return esbuild.build({
+    entryPoints: [path.join(__dirname, 'client.js')], bundle: true, write: false, format: 'iife', platform: 'browser',
+    target: 'es2022', minify: true, sourcemap: false, plugins: [phaserGlobal], logLevel: 'warning',
+  }).then(r => r.outputFiles[0].contents);
+}
+
+async function main() {
+  await init();   // Rapier, Recast and the behavior tree load WebAssembly / ES modules
+  // the two scripts are big (the bundle is mostly Rapier's WebAssembly), so they're compressed once here
+  const packed = buf => ({ raw: buf, br: zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }), gzip: zlib.gzipSync(buf, { level: 9 }) });
+  const scripts = { '/bundle.js': packed(Buffer.from(await bundle())), '/phaser.min.js': packed(fs.readFileSync(path.join(__dirname, 'node_modules/phaser/dist/phaser.min.js'))) };
+  const gameServer = new Server({
+    greet: false,
+    transport: new WebSocketTransport(),
+    express: app => {
+      const file = (url, f) => app.get(url, (req, res) => res.sendFile(path.join(__dirname, f)));
+      file('/', 'index.html');
+      for (const [url, s] of Object.entries(scripts)) app.get(url, (req, res) => {
+        const enc = req.acceptsEncodings('br', 'gzip');
+        res.type('js').set('Vary', 'Accept-Encoding');
+        if (enc) res.set('Content-Encoding', enc);
+        res.send(s[enc || 'raw']);
+      });
+    },
+  });
+  gameServer.define('battle', BattleRoom);
+  await gameServer.listen(PORT);
+  console.log(`Rustfall running on http://localhost:${PORT}`);
+}
+main();
