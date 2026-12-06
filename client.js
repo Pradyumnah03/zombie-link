@@ -63,11 +63,19 @@ const RAIDER = [
   '.kkAaaaAkk.', '...kAsAk...', '..kaakaak..', '..kAk.kAk..', '..kak.kak..', '..kAk.kAk..',
 ];
 const RFEET = ['..kkk.kkk..', '.kkk...kkk.'];
-function raiderSpr(color, frame, flip, hurt, auto) {
-  const rows = [...RAIDER, RFEET[frame]];
-  if (hurt) return sprite('rh' + frame, rows, white(rows), flip);
+// the Visitors' drones: a hovering shell with one eye, trailing feelers that sway as it moves
+const VISITOR = [
+  '...kkkkk...', '..kAaaaAk..', '.kAaeeeaAk.', '.kaeEEEeak.', '.kAaeeeaAk.', '..kAaaaAk..', '.kskkkkksk.',
+  'ksAk.c.kAsk', 'k.sk...ks.k', '...kAsAk...', '....kak....', '....kAk....', '.....k.....',
+];
+const VFEET = ['....k.k....', '...k...k...'];
+function raiderSpr(color, frame, flip, hurt, auto, visitor) {
+  const rows = visitor ? [...VISITOR, VFEET[frame]] : [...RAIDER, RFEET[frame]];
+  const v = visitor ? 'v' : '';
+  if (hurt) return sprite('rh' + v + frame, rows, white(rows), flip);
   const glow = auto ? '#ff3a2a' : mix(color, '#ffffff', 0.3);
-  return sprite('r' + color + frame + (auto ? 'a' : ''), rows, { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow }, flip);
+  const pal = visitor ? { k: '#0d0b09', a: '#3e5058', A: '#25323a', s: color, e: glow, E: '#ffffff', c: glow } : { k: '#0d0b09', a: '#c4c7cd', A: '#767b84', s: color, e: glow, c: glow };
+  return sprite('r' + v + color + frame + (auto ? 'a' : ''), rows, pal, flip);
 }
 const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
@@ -138,7 +146,7 @@ function groundCanvas() {
 (function drawTitle() {
   const t = document.getElementById('title'), g = t.getContext('2d');
   t.width = 74; t.height = 22; t.style.width = '296px'; t.style.height = '88px';
-  g.drawImage(raiderSpr('#ff5c5c', 0, false), 2, 7); g.drawImage(raiderSpr('#4da6ff', 0, true), 61, 7);
+  g.drawImage(raiderSpr('#ff5c5c', 0, false), 2, 7); g.drawImage(raiderSpr('#3ddbd9', 0, true, false, false, true), 61, 7);   // a human drone and a Visitor's
   canvasText(g, 'RUSTFALL', 38, 6, 1, '#e8b830', 'center', '#2a1004');
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
@@ -236,6 +244,21 @@ const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   /
 // the starter builds: a button each, shown while you wait for a launch; your pick is kept on the phone
 let build = 'assault'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
 const buildBar = document.getElementById('builds');
+// which side your drone flies for: people in the shelters, or the Visitors in orbit (only its look; everyone fights everyone)
+let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
+const sides = {};
+for (const [id, label] of [['human', 'HUMAN SHELTER'], ['visitor', 'VISITOR FLEET']]) {
+  const btn = sides[id] = document.createElement('button'); btn.className = 'side';
+  btn.innerHTML = `<b>${label}</b>`;
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); pickSide(id); });
+  buildBar.appendChild(btn);
+}
+function pickSide(id) {
+  side = id; try { localStorage.rside = id; } catch {}
+  for (const k in sides) sides[k].classList.toggle('on', k === id);
+  if (room) room.send('side', { id });
+}
+pickSide(side);
 for (const [id, b] of Object.entries(S.BUILDS)) {
   const btn = document.createElement('button'); btn.dataset.id = id;
   const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
@@ -245,7 +268,7 @@ for (const [id, b] of Object.entries(S.BUILDS)) {
 }
 function pickBuild(id) {
   build = id; try { localStorage.rbuild = id; } catch {}
-  for (const b of buildBar.children) b.classList.toggle('on', b.dataset.id === id);
+  for (const b of buildBar.children) if (b.dataset.id) b.classList.toggle('on', b.dataset.id === id);
   if (room) room.send('build', { id });
 }
 pickBuild(build);
@@ -517,7 +540,7 @@ class Battle extends Phaser.Scene {
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
-      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.name.includes('🤖'));
+      const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.name.includes('🤖'), p.side === 'visitor');
       this.img(spr.key, spr, X, Y + 4, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
@@ -675,7 +698,7 @@ class Battle extends Phaser.Scene {
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], ['PICK YOUR BUILD', 1, '#a89f8e']]);
+    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], ['PICK YOUR SIDE AND BUILD', 1, '#a89f8e']]);
     else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
@@ -715,7 +738,7 @@ document.getElementById('go').onclick = async () => {
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');
   room.onMessage('you', d => { me = d.id; });
-  pickBuild(build);   // tell the room the build you picked last time
+  pickBuild(build); pickSide(side);   // tell the room the build and side you picked last time
   room.onMessage('walls', ws => { buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
   room.onLeave(() => setTimeout(() => location.reload(), 1000));

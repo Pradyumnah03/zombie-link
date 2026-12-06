@@ -1,9 +1,11 @@
 // Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// The lore: people live underground and remotely operate raider drones in the ruined city above. Every drone drops
-// in with an arm pistol; loot salvage crates for better parts, shoot down the other drones (some
-// operated from below, some running on their own) and stay inside the rust storm, which scrambles the
-// signal. The last drone standing claims the salvage. In the code a drone is still called a raider.
+// The lore: a war between people and the Visitors (aliens) ended with no winner. People live in shelters
+// underground, the Visitors' fleet drifts broken in orbit, and neither can survive on the surface, so both
+// send drones into the ruined city to strip it for salvage, every operator for their own. Loot crates
+// for better parts and salvage, shoot down the other drones (some operated, some running on their own),
+// stay inside the rust storm (what's left of the war's last weapon, it scrambles the signal), and get
+// out on an extraction pad. In the code a drone is still called a raider.
 // Libraries: Rapier does collision (shared/sim.js, also run on the phone for prediction), Recast
 // builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
@@ -122,13 +124,13 @@ function createMatch({ onWalls = () => {} } = {}) {
 
 
   // ---------- raiders ----------
-  const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash'];
+  const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash', 'Ixil', 'Oro', 'Thessa', 'Quill', 'Ume'];
   const humans = () => Object.values(players).filter(p => !p.bot);
   const raiders = () => Object.values(players).filter(p => p.state === 'in');
   function addPlayer(name, bot) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(Object.keys(BUILDS)) : 'assault', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(Object.keys(BUILDS)) : 'assault', side: bot && Math.random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     // everyone waits for the next launch; a match only bots are left in isn't worth waiting for
@@ -545,6 +547,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       if (it && p.state === 'in' && dist(p, it) < 40) equip(p, it);
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
+    if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
     if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't

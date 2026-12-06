@@ -1,13 +1,15 @@
 # Rustfall
 
-Tiny multiplayer 8-bit battle royale for phones. Deep underground, people remotely operate raider drones in the ruined city above. Launch with an arm pistol, salvage better parts, stay ahead of the rust storm, and be the last drone standing to claim the salvage.
+Tiny multiplayer 8-bit extraction shooter for phones.
+
+The war between people and the Visitors ended with no winner. People hide in shelters underground; the Visitors' fleet drifts broken in orbit. Neither can live on the surface now, so both send drones into the ruined city to strip what's left, every operator for their own. The rust storm, what's left of the war's last weapon, still rolls across the city and scrambles any signal it touches. Loot better parts and salvage, stay ahead of the storm, and get your salvage out on an extraction pad, or be the last drone standing.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 
 ## Play
 
 - **Controls.** Left thumb: drag anywhere on the left half to walk. Right thumb: drag on the right half to aim, and you fire while you hold it; a quick tap fires once the way you're facing. A dotted line shows your aim out to your gun's range. On a computer: WASD to walk, the mouse to aim, click (or space) to shoot.
-- **Everyone launches together** with an arm pistol, spread out across the city. Up to 8 drones per match. Drones with no operator (Rook, Vex, Kade and friends, with red visors) fill the empty places.
+- **Everyone launches together** with an arm pistol, spread out across the city. Up to 8 drones per match. Drones with no operator (Rook, Ixil, Kade and friends, with red visors) fill the empty places. While waiting for a launch you pick your side, a human shelter's walker or a Visitor's hovering one-eyed drone; it only changes the look, since everyone fights everyone.
 - **Loot.** Stand at a crate for a second to search it. Crates drop drone parts and repair kits. Stand on gear to see how it compares with what you have, then tap EQUIP to swap; what you had drops on the ground. Every piece is a trade-off:
   - Weapon: arm pistol (starter), pulse rifle (rapid, mid range), scatter cannon (close burst), rail lance (long range, hits hard, but heavy)
   - Armor: scrap plating (+50), bulwark plating (+60 but slower), light frame (+25 and much faster)
