@@ -10,13 +10,17 @@ const PORT = process.env.PORT || 3000;
 // It grows right away, but only shrinks between rounds so nobody ends up outside the walls.
 const sizeFor = n => Math.min(5000, 1500 + 250 * n);
 let size = sizeFor(1);
-const LINK_RANGE = 260;            // players closer than this are "linked"
+// Lantern light: everyone lights a small circle. Lanterns whose lights touch (with no wall between)
+// merge into one pool, chains included; every lantern in a pool shines further, and pooled light
+// burns and slows shadows inside it, warms everyone in it, and shares oil across the whole pool.
+const LIGHT_BASE = 110, LIGHT_STEP = 35, LIGHT_MAX = 220;
 const TICK = 1000 / 30;
 // zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
 const SPAWN_BASE = 0.5, SPAWN_RAMP = 60;
-const MEDKIT_HEAL = 60;
-// street lamps: stand near one to light it (faster with more lighters); a lit lamp keeps shadows out
-const LAMP_R = 150, LIGHT_TIME = 2.5, lampsFor = n => Math.min(20, 5 + 2 * n);            // shared between the picker and everyone linked to them
+const MEDKIT_HEAL = 60;            // one oil can, shared across your light pool, most hurt first
+// street lamps: stand near one to light it (faster with more lighters); a lit lamp keeps shadows out.
+// Each night survived brings NIGHT_RAMP more shadows.
+const LAMP_R = 150, LIGHT_TIME = 4, NIGHT_RAMP = 0.4, lampsFor = n => Math.min(20, 5 + 2 * n);
 const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 // distinct player colors, handed out in order (none are zombie-green)
@@ -255,13 +259,6 @@ function separateZombies() {
 }
 function broadcast(msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
-// distance from point p to segment a-b
-function segDist(p, a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-
 function spawnPlayer(p) {
   Object.assign(p, { x: rand(-100, 100), y: rand(-100, 100), hp: 100, dead: false, cd: 0 });
 }
@@ -313,12 +310,16 @@ wss.on('connection', ws => {
   ws.on('close', () => { delete players[p.id]; syncBots(); });
 });
 
-function links(alive) {
-  const out = [];
+// group living players into light pools (union-find over lanterns whose base lights touch)
+function makePools(alive) {
+  const parent = alive.map((_, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (let i = 0; i < alive.length; i++)
     for (let j = i + 1; j < alive.length; j++)
-      if (dist(alive[i], alive[j]) < LINK_RANGE && !blocked(alive[i], alive[j])) out.push([alive[i], alive[j]]);
-  return out;
+      if (dist(alive[i], alive[j]) < LIGHT_BASE * 2 && !blocked(alive[i], alive[j])) parent[find(i)] = find(j);
+  const groups = new Map();
+  alive.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
+  for (const g of groups.values()) for (const p of g) { p.pool = g; p.light = Math.min(LIGHT_MAX, LIGHT_BASE + LIGHT_STEP * (g.length - 1)); }
 }
 
 function update() {
@@ -338,7 +339,7 @@ function update() {
   if (wonTimer) { wonTimer += dt; if (wonTimer > 6) reset(true); }
 
   // spawn shadows around players, faster over time (never inside a lamp's light, never at dawn)
-  const rate = (SPAWN_BASE + time / SPAWN_RAMP) * Math.max(1, alive.length) * dt;
+  const rate = (SPAWN_BASE + time / SPAWN_RAMP) * (1 + NIGHT_RAMP * nights) * Math.max(1, alive.length) * dt;
   if (alive.length && !wonTimer && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
     const big = Math.random() < Math.min(0.3, time / 300);
@@ -348,15 +349,15 @@ function update() {
 
   all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, all, half));
 
-  const linked = links(alive);
-  const linkedSet = new Set(linked.flat());
+  makePools(alive);
+  const pooled = alive.filter(p => p.pool.length > 1);
 
   for (const p of alive) {
     p.x = Math.max(-half, Math.min(half, p.x + p.dx * 200 * dt));
     p.y = Math.max(-half, Math.min(half, p.y + p.dy * 200 * dt));
     pushOut(p, 14);
-    // linked players regen and fire faster
-    if (linkedSet.has(p)) p.hp = Math.min(100, p.hp + 4 * dt);
+    // sharing a light pool warms your flame back up
+    if (p.pool.length > 1) p.hp = Math.min(100, p.hp + 4 * dt);
     p.cd -= dt;
     if (p.cd <= 0) {
       let best = null, bd = 450;
@@ -364,7 +365,7 @@ function update() {
       if (best) {
         const a = Math.atan2(best.y - p.y, best.x - p.x);
         bullets.push({ x: p.x, y: p.y, vx: Math.cos(a) * 600, vy: Math.sin(a) * 600, life: 0.8, owner: p });
-        p.cd = linkedSet.has(p) ? 0.25 : 0.5;
+        p.cd = 0.5;
       }
     }
   }
@@ -399,12 +400,12 @@ function update() {
     const m = { x: clamp(t.x + Math.cos(a) * r, -half + 30, half - 30), y: clamp(t.y + Math.sin(a) * r, -half + 30, half - 30) };
     if (!inWall(m.x, m.y, 20)) medkits.push(m);
   }
-  // pick up: the heal is shared with everyone linked to you, most hurt first
+  // pick up oil: shared with everyone in your light pool, most hurt first
   const heals = [];
   medkits = medkits.filter(m => {
     const p = alive.find(p => dist(p, m) < 26);
     if (!p) return true;
-    const group = [p, ...linked.filter(l => l.includes(p)).map(l => (l[0] === p ? l[1] : l[0]))];
+    const group = p.pool;
     if (!group.some(q => q.hp < 100)) return true;          // nobody needs it: leave it for later
     const got = new Map(group.map(q => [q, 0]));
     for (let left = MEDKIT_HEAL; left > 0; left--) {
@@ -421,13 +422,15 @@ function update() {
     // chase nearest living player, walking around walls
     let t = null, td = Infinity;
     for (const p of alive) { const d = dist(p, z); if (d < td) { td = d; t = p; } }
+    // pooled light burns shadows (hottest near the lanterns) and slows them to half speed
+    let burn = 0;
+    for (const p of pooled) { const d = dist(p, z); if (d < p.light) burn = Math.max(burn, 1 - d / p.light); }
+    z.hp -= 25 * burn * dt;
     if (t) {
-      const g = zombieGoal(z, t), a = Math.atan2(g.y - z.y, g.x - z.x);
-      z.x += Math.cos(a) * z.sp * dt; z.y += Math.sin(a) * z.sp * dt;
+      const g = zombieGoal(z, t), a = Math.atan2(g.y - z.y, g.x - z.x), sp = z.sp * (burn > 0 ? 0.5 : 1);
+      z.x += Math.cos(a) * sp * dt; z.y += Math.sin(a) * sp * dt;
       if (td < z.r + 14) { t.hp -= 25 * dt; if (t.hp <= 0) { t.dead = true; t.hp = 0; } }
     }
-    // the link beam between two players burns zombies that cross it
-    for (const [a, b] of linked) if (segDist(z, a, b) < z.r) z.hp -= 60 * dt;
   }
   zombies = zombies.filter(z => z.hp > 0);
   separateZombies();
@@ -442,12 +445,12 @@ function update() {
   const state = JSON.stringify({
     type: 'state', t: time | 0, reset: resetTimer, size, nights, dawn: wonTimer > 0,
     lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1]),
-    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score })),
+    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
+      light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     bullets: bullets.map(b => [b.x | 0, b.y | 0]),
     medkits: medkits.map(m => [m.x | 0, m.y | 0]),
     heals,
-    links: linked.map(([a, b]) => [a.id, b.id]),
   });
   for (const c of wss.clients) if (c.readyState === 1) c.send(state);
 }
