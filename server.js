@@ -12,7 +12,7 @@ const { z } = require('zod');
 const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t, StateView } = require('@colyseus/schema');
-const { init, createMatch, SLOTS, TICK, EXTRACT, armorOf } = require('./game');
+const { init, createMatch, TICK, EXTRACT, armorOf } = require('./game');
 const { BUILDS } = require('./shared/sim');
 
 const PORT = +process.env.PORT || 3000;
@@ -54,48 +54,63 @@ const Name = z.object({ name: z.string().max(40) });
 const Build = z.object({ id: z.enum(Object.keys(BUILDS)) });
 const Side = z.object({ id: z.enum(['human', 'visitor']) });
 
-// copy the plain match objects into the synced state; Colyseus only sends what changed
+// copy the plain match objects into the synced state; Colyseus only sends what changed.
+// Each synced type has a table: field -> how to read it from the match. Every schema field must have one
+// (checked when the server starts), so a field added to a schema can't silently never sync.
 const set = (o, k, v) => { if (o[k] !== v) o[k] = v; };
+const copy = (s, table, src, m) => { for (const k in table) set(s, k, table[k](src, m)); };
+const ZONE = {
+  x: z => z.x | 0, y: z => z.y | 0, r: z => z.r | 0, tx: z => z.to.x | 0, ty: z => z.to.y | 0, tr: z => z.to.r | 0,
+  left: z => Math.ceil(z.left), shrinking: z => !!z.shrinking,
+};
+const PLAYER = {
+  id: p => p.id, name: p => p.name, color: p => p.color, s: p => p.state,
+  x: p => p.x, y: p => p.y, aim: p => Math.round(p.aim * 50) / 50, hurt: (p, m) => m.time - p.hurtT < 0.15, stim: p => p.stimT > 0,
+  hp: p => Math.max(0, Math.ceil(p.hp)), ar: p => Math.ceil(p.ar), arMax: p => armorOf(p),
+  weapon: p => p.kit.weapon, armor: p => p.kit.armor, gadget: p => p.kit.gadget, offer: p => (p.offer ? p.offer.id : 0),
+  kills: p => p.kills, place: p => p.place, killer: p => p.killer || '', build: p => p.build, side: p => p.side, bot: p => !!p.bot,
+  salvage: p => Math.min(65535, p.salvage || 0), relics: p => Math.min(255, p.relics || 0), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
+};
+const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v) };   // loot never moves: set once
+const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.round(c.t * 10) / 10 };
+const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) => Math.max(0, Math.ceil(d.at - m.time)) };
+const WALL = { x: w => w.x, y: w => w.y, w: w => w.w, h: w => w.h, k: w => w.k };
+const STATE = {   // the room's own fields (zone, walls and the collections are filled below)
+  phase: m => m.phase, t: m => m.time | 0, size: m => m.size, alive: m => m.info().alive, join: m => m.info().join,
+  next: m => Math.max(0, m.info().next), over: m => m.info().over,
+};
+for (const [S, table, own] of [[Zone, ZONE], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Pad, PAD], [Wall, WALL],
+  [State, STATE, ['zone', 'players', 'items', 'crates', 'pads', 'feed', 'walls', 'match']]]) {
+  const missing = Object.keys(new S().toJSON()).filter(k => !(k in table) && !(own || []).includes(k));
+  if (missing.length) throw new Error(`server.js: no sync rule for ${S.name || 'a schema'} field(s) ${missing.join(', ')}`);
+}
 function mirror(m, st) {
-  const info = m.info(), z = m.zone;
-  set(st, 'phase', m.phase); set(st, 't', m.time | 0); set(st, 'size', m.size);
-  set(st, 'alive', info.alive); set(st, 'join', info.join); set(st, 'next', Math.max(0, info.next)); set(st, 'over', info.over);
-  const sz = st.zone;
-  set(sz, 'x', z.x | 0); set(sz, 'y', z.y | 0); set(sz, 'r', z.r | 0); set(sz, 'tx', z.to.x | 0); set(sz, 'ty', z.to.y | 0); set(sz, 'tr', z.to.r | 0);
-  set(sz, 'left', Math.ceil(z.left)); set(sz, 'shrinking', !!z.shrinking);
+  copy(st, STATE, m); copy(st.zone, ZONE, m.zone);
 
   const ps = m.players;
   for (const key of [...st.players.keys()]) if (!ps[key]) st.players.delete(key);
   for (const p of Object.values(ps)) {
     let s = st.players.get(String(p.id));
-    if (!s) { s = new Player(); s.id = p.id; st.players.set(String(p.id), s); }
-    set(s, 'name', p.name); set(s, 'color', p.color); set(s, 's', p.state);
-    set(s, 'x', p.x); set(s, 'y', p.y); set(s, 'aim', Math.round(p.aim * 50) / 50);
-    set(s, 'hurt', m.time - p.hurtT < 0.15); set(s, 'stim', p.stimT > 0);
-    set(s, 'hp', Math.max(0, Math.ceil(p.hp))); set(s, 'ar', Math.ceil(p.ar)); set(s, 'arMax', armorOf(p));
-    for (const sl of SLOTS) set(s, sl, p.kit[sl]);
-    set(s, 'offer', p.offer ? p.offer.id : 0); set(s, 'kills', p.kills); set(s, 'place', p.place); set(s, 'killer', p.killer || ''); set(s, 'build', p.build); set(s, 'side', p.side); set(s, 'bot', !!p.bot);
-    set(s, 'salvage', Math.min(65535, p.salvage || 0)); set(s, 'relics', Math.min(255, p.relics || 0)); set(s, 'ext', Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)));
+    if (!s) { s = new Player(); st.players.set(String(p.id), s); }
+    copy(s, PLAYER, p, m);
   }
 
   const ids = new Set(m.items.map(it => String(it.id)));
   for (const key of [...st.items.keys()]) if (!ids.has(key)) st.items.delete(key);
-  for (const it of m.items) if (!st.items.has(String(it.id))) {
-    const s = new Item(); s.x = it.x | 0; s.y = it.y | 0; s.k = it.k; s.v = String(it.v); st.items.set(String(it.id), s);
-  }
+  for (const it of m.items) if (!st.items.has(String(it.id))) { const s = new Item(); copy(s, ITEM, it, m); st.items.set(String(it.id), s); }
 
   if (st.crates.size !== m.crates.length) st.crates.clear();
   m.crates.forEach((c, i) => {
     let s = st.crates.get(String(i));
     if (!s) { s = new Crate(); st.crates.set(String(i), s); }
-    set(s, 'x', c.x | 0); set(s, 'y', c.y | 0); set(s, 'open', c.open); set(s, 't', Math.round(c.t * 10) / 10);
+    copy(s, CRATE, c, m);
   });
 
   if (st.pads.length !== m.pads.length) st.pads.clear();
   m.pads.forEach((d, i) => {
     let s = st.pads[i];
     if (!s) { s = new Pad(); st.pads.push(s); }
-    set(s, 'x', d.x | 0); set(s, 'y', d.y | 0); set(s, 'open', d.open); set(s, 'in', Math.max(0, Math.ceil(d.at - m.time)));
+    copy(s, PAD, d, m);
   });
 
   const feed = m.feed.map(f => f.text);
@@ -133,7 +148,7 @@ class BattleRoom extends Room {
     // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
     this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: walls => {
       const sw = this.state.walls; sw.clear();
-      for (const w of walls) { const s = new Wall(); s.x = w.x; s.y = w.y; s.w = w.w; s.h = w.h; s.k = w.k; sw.push(s); }
+      for (const w of walls) { const s = new Wall(); copy(s, WALL, w); sw.push(s); }
       this.state.match++;
       console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
     } });
