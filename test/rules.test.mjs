@@ -23,7 +23,7 @@ a.aimA = 0; run(1.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900);
 ok(b.hp < 100, `holding the trigger while aiming at someone hits them (B hp ${b.hp | 0})`);
 a.trig = false; a.aimA = null; b.hp = 100; run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
 const hp0 = b.hp; a.aim = 0; a.pull = true; run(0.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
-ok(b.hp === hp0 - 7, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
+ok(b.hp === hp0 - G.GEAR.pistol.dmg, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
 // loot
 fresh(); park(a, 0, 0); park(b, 900, 900); park(c, -900, 900);
 g.crates = [{ x: 0, y: 0, open: false, t: 0 }];

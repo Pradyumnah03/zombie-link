@@ -15,6 +15,9 @@ const DONE_GRACE = 4;        // once every human is out of the match, it ends th
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
 const { SPEED, RAIDER_R, SLOTS, GEAR } = S, SEARCH_TIME = 1;
 const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
+// for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
+// and back off once hurt. After that they hunt.
+const BOT_CALM = [140, 190], CALM = { sight: 140, reach: 120, flee: 70 }, HUNT = { sight: 300, flee: 45 };
 // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
 const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
   [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
@@ -140,7 +143,7 @@ function createMatch({ onWalls = () => {} } = {}) {
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
-    if (p.bot) p.calm = rand(140, 190);
+    if (p.bot) p.calm = rand(...BOT_CALM);
     Object.assign(p, best, { kit: { ...STARTER }, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
@@ -253,7 +256,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     if (time <= b.think) return true;
     b.think = time + 0.25;
     const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
-    const sight = time < b.calm ? 140 : 300;   // early on, bots loot and only fight what's close
+    const sight = time < b.calm ? CALM.sight : HUNT.sight;
     b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
     for (const o of raiders()) if (o !== b && dist(b, o) < sight && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
     if (Math.random() < 0.15) b.strafe = -b.strafe;
@@ -272,8 +275,9 @@ function createMatch({ onWalls = () => {} } = {}) {
   function flee(b) {
     const f = b.foe;
     // badly hurt and losing, or (early on, while still looting) hurt at all: get out of there
-    const losing = b.hp + b.ar < 45 && f && f.hp + f.ar > b.hp + b.ar, early = time < b.calm && b.hp + b.ar < 70;
-    if (!f || f.state !== 'in' || !(losing || early)) return false;
+    if (!f || f.state !== 'in') return false;
+    const mine = b.hp + b.ar, losing = mine < HUNT.flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
+    if (!losing && !early) return false;
     const d = dist(b, f) || 1;
     navTo(b, { x: clamp(b.x - (f.x - b.x) / d * 200, -H, H), y: clamp(b.y - (f.y - b.y) / d * 200, -H, H) }); return true;
   }
@@ -349,7 +353,7 @@ function createMatch({ onWalls = () => {} } = {}) {
   function botFire(p) {
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
-    const reach = time < p.calm && time - p.hurtT > 3 ? 120 : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
+    const reach = time < p.calm && time - p.hurtT > 3 ? CALM.reach : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
     const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < reach;
     if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
       let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
@@ -503,4 +507,4 @@ function createMatch({ onWalls = () => {} } = {}) {
   };
 }
 
-module.exports = { init, createMatch, GEAR, SLOTS, STARTER, STAGES, JOIN_WINDOW, TICK, armorOf };
+module.exports = { init, createMatch, RAIDERS, GEAR, SLOTS, STARTER, STAGES, JOIN_WINDOW, TICK, armorOf };
