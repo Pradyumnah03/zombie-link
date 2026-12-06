@@ -132,7 +132,7 @@ class BattleRoom extends Room {
   onDispose() { this.match.dispose(); }
 }
 
-// the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX, the CRT
+// the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX, the shockwave
 // filter), bundled by esbuild when the server starts. Phaser itself is loaded by its own script tag.
 function bundle() {
   const phaserGlobal = {   // `import ... from 'phaser'` (in the rex filters) means the Phaser global

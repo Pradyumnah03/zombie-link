@@ -6,7 +6,6 @@ import { Client } from '@colyseus/sdk';
 import { Predict } from '@colyseus/sdk/predict';
 import nipplejs from 'nipplejs';
 import { zzfx, ZZFX } from 'zzfx';
-import CrtFilterPlugin from 'phaser4-rex-plugins/plugins/crtfilter-plugin.js';
 import ShockwaveFilterPlugin from 'phaser4-rex-plugins/plugins/shockwavefilter-plugin.js';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
@@ -276,9 +275,7 @@ class Battle extends Phaser.Scene {
       x: em(['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2), stim: em(['#ffd23f'], 2, 0.3),
     };
 
-    // the camera feed: a CRT filter (curved glass and scanlines) over the world, and a shockwave
-    // ripple when a drone is wrecked nearby (rex plugins). The HUD camera stays flat and sharp.
-    this.crt = this.plugins.get('rexCrt').add(this.cameras.main, { warpX: 0.1, warpY: 0.1, scanLineStrength: 0.1, scanLineWidth: 1200 });
+    // a shockwave ripple over the world when a drone is wrecked nearby (rex plugins)
     this.wave = this.plugins.get('rexShock').add(this.cameras.main, { waveWidth: 40, powBaseScale: 0.9, powExponent: 0.15 });
     this.wave.active = false;
 
@@ -302,7 +299,6 @@ class Battle extends Phaser.Scene {
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * 0.35, LW / 2, LH / 2, Math.max(LW, LH) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); vx.fillStyle = vg; vx.fillRect(0, 0, LW, LH);
     if (this.vignette) { this.vignette.destroy(); this.textures.remove('vignette'); }
-    if (this.crt) this.crt.setScanLineWidth(Math.round(h * dpr / 3) * Math.PI);   // a scanline every third screen pixel row
     this.textures.addCanvas('vignette', vc);
     this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setScale(PX).setDepth(-2); this.hud.add(this.vignette);
   }
@@ -651,7 +647,7 @@ document.getElementById('go').onclick = async () => {
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#16130f', pixelArt: true, roundPixels: true, banner: false,
     scale: { mode: Phaser.Scale.NONE, width: Math.round(screenW() * dpr), height: Math.round(screenH() * dpr), zoom: 1 / dpr },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    plugins: { global: [{ key: 'rexCrt', plugin: CrtFilterPlugin, start: true }, { key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
+    plugins: { global: [{ key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
     scene: Battle,
   });
   try {
