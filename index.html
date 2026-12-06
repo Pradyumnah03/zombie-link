@@ -30,24 +30,50 @@
   #offer button { margin-top: 8px; width: 100%; min-height: 46px; font: bold 16px ui-monospace, Menlo, Consolas, monospace; color: #1a1205;
     background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); border: 3px solid #0c0a08; text-transform: uppercase; letter-spacing: 1px; }
   #offer button:active { transform: translate(2px, 2px); }
+  #bench { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(370px, 94vw); display: none;
+    background: #16110c; border: 3px solid #6a3a14; box-shadow: 4px 4px 0 #000; padding: 10px; box-sizing: border-box;
+    font: 13px/1.3 ui-monospace, Menlo, Consolas, monospace; color: #d8c8a8; }
+  #bench .hd { display: flex; justify-content: space-between; font-weight: bold; letter-spacing: 1px; margin-bottom: 8px; }
+  #bench .hd .st { color: #ffd27a; }
+  #bench .hd { cursor: pointer; min-height: 28px; align-items: center; }
+  #bench.min .tabs, #bench.min .list { display: none; }
+  #bench.min .drop { margin-top: 2px; }
+  #bench .tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+  #bench .tabs button { flex: 1; min-height: 40px; font: bold 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; color: #a89f8e;
+    background: #241b12; border: 2px solid #0c0a08; padding: 2px; }
+  #bench .tabs button.on { background: #3a2a18; color: #fff3cf; border-color: #e8b830; }
+  #bench .tabs button span { display: block; font-size: 9px; font-weight: normal; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bench .row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid #2c2218; min-height: 44px; }
+  #bench .row .nm { font-weight: bold; }
+  #bench .row .ds { font-size: 11px; color: #8a8070; }
+  #bench .row > div { flex: 1; min-width: 0; }
+  #bench .row button { width: 96px; min-height: 40px; font: bold 13px ui-monospace, Menlo, Consolas, monospace; border: 2px solid #0c0a08;
+    background: #e8b830; color: #1a1205; }
+  #bench .row button:disabled { background: #2a2219; color: #6a604f; }
+  #bench .row button.eq { background: transparent; color: #8ce36a; border-color: transparent; }
+  #bench .drop { margin-top: 8px; width: 100%; min-height: 52px; font: bold 17px ui-monospace, Menlo, Consolas, monospace; color: #1a1205; letter-spacing: 1px;
+    background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); border: 3px solid #0c0a08; box-shadow: 3px 3px 0 #000; text-transform: uppercase; }
+  #bench .drop:disabled { background: #2a2219; color: #a89f8e; box-shadow: none; }
+  #bench button:active:not(:disabled) { transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="offer"><div class="slot"></div><div class="nm"></div><div class="ds"></div><div class="vs"></div><button>Equip</button></div>
+<div id="bench"><div class="hd"><span class="tg"></span><span class="st"></span></div><div class="tabs"></div><div class="list"></div><button class="drop"></button></div>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Loot the ruins and gear up. Your gun fires on its own.<br>Reach a lift to keep your scrap and gear.</p>
+  <p class="lead">Loot the ruins. Your gun fires on its own.<br>Reach a lift to keep your scrap and gear.<br>One life per raid. Spend scrap on gear between raids.</p>
   <p class="stash" id="stash"></p>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
-  <button id="go">Drop in</button>
+  <button id="go">Play</button>
 </div>
 <script>
 // ---------- 8-bit look: the world is drawn into a small canvas and scaled up with hard pixels ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const lc = document.createElement('canvas'), lx = lc.getContext('2d');   // low-res world
 const PX = 3;                                    // screen px per art pixel
-let me = null, st = null, ws, walls = [], dpr = 1, GEAR = {}, kitReady = Infinity, offerId = 0;
+let me = null, watchId = 0, benchOpen = null, benchKey = '', benchTab = 'weapon', st = null, ws, walls = [], dpr = 1, GEAR = {}, kitReady = Infinity, offerId = 0;
 let floaters = [], parts = [], lastFrame = performance.now(), camX = 0, camY = 0, camSet = false;
 const seen = {};
 let SLOTS = ['weapon', 'armor', 'pack', 'gadget'];                                 // per player: last position and last time moving
@@ -273,6 +299,42 @@ document.getElementById('go').onclick = () => {
   ws.onclose = () => setTimeout(() => location.reload(), 1000);
 };
 
+// ---------- the workbench: between raids, spend scrap on gear, then drop in ----------
+const benchEl = document.getElementById('bench');
+function bench(self) {
+  const show = me && self.s && self.s !== 'in' && GEAR.pistol;
+  benchEl.style.display = show ? 'block' : 'none';
+  if (!show) { benchKey = ''; return; }
+  const ready = self.s === 'bench' && st.drop;
+  const watching = st.phase === 'live' && self.s !== 'bench';   // folded while you watch the rest of the raid; tap to open
+  if (!watching) benchOpen = null;
+  const open = benchOpen ?? !watching;
+  const key = [self.stash, self.kit.join(), benchTab, ready, ready ? 0 : st.next, open].join('|');
+  if (key === benchKey) return;
+  benchKey = key;
+  benchEl.classList.toggle('min', !open);
+  benchEl.querySelector('.tg').textContent = `WORKBENCH ${open ? '▾' : '▸'}`;
+  benchEl.querySelector('.st').textContent = `STASH ${self.stash}`;
+  const cur = sl => self.kit[SLOTS.indexOf(sl)];
+  benchEl.querySelector('.tabs').innerHTML = SLOTS.map(sl => `<button data-t="${sl}" class="${sl === benchTab ? 'on' : ''}">${sl.toUpperCase()}<span style="color:${cur(sl) ? GEAR[cur(sl)].color : '#6a604f'}">${cur(sl) ? GEAR[cur(sl)].name : 'NONE'}</span></button>`).join('');
+  const have = GEAR[cur(benchTab)], back = have ? Math.floor(have.price / 2) : 0;
+  benchEl.querySelector('.list').innerHTML = Object.entries(GEAR).filter(([, g]) => g.slot === benchTab).map(([k, g]) => {
+    const net = g.price - back, own = cur(benchTab) === k;
+    const b = own ? '<button class="eq" disabled>EQUIPPED</button>' : `<button data-k="${k}" ${self.stash < net ? 'disabled' : ''}>${net < 0 ? `SWAP +${-net}` : `BUY ${net}`}</button>`;
+    return `<div class="row"><div><div class="nm" style="color:${g.color}">${g.name}</div><div class="ds">${g.desc}${g.price ? ` · ${g.price}` : ''}</div></div>${b}</div>`;
+  }).join('') + (back ? `<div class="ds" style="font-size:11px;color:#8a8070;padding-top:4px">Prices include ${back} for trading in your ${have.name}</div>` : '');
+  const drop = benchEl.querySelector('.drop');
+  drop.disabled = !ready;
+  drop.textContent = ready ? 'Drop in' : `Next raid in ${mmss(Math.max(0, st.next))}`;
+}
+benchEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if ((b && b.disabled) || !ws) return;
+  if (e.target.closest('.hd')) { benchOpen = benchEl.classList.contains('min'); benchKey = ''; return; }
+  if (!b) return;
+  if (b.dataset.t) { benchTab = b.dataset.t; benchKey = ''; }
+  else if (b.dataset.k) ws.send(JSON.stringify({ type: 'buy', key: b.dataset.k }));
+  else if (b.classList.contains('drop')) ws.send(JSON.stringify({ type: 'drop' }));
+});
 document.querySelector('#offer button').addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
   if (ws && offerId) ws.send(JSON.stringify({ type: 'equip', id: offerId }));
@@ -315,7 +377,12 @@ function draw() {
 
   const byId = {}; for (const p of st.players) byId[p.id] = p;
   const self = byId[me] || { x: 0, y: 0, s: 'wait' };
-  if (self.s === 'in' || !camSet) { camX = self.x; camY = self.y; camSet = true; }   // the camera stays where you fell or left
+  if (self.s === 'in' || !camSet) { camX = self.x; camY = self.y; camSet = true; }
+  else if (self.s !== 'bench') {   // out of this raid: watch the rest of it, starting with whoever got you
+    const live = st.players.filter(p => p.s === 'in');
+    const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.name.includes('🤖')) || live[0];
+    if (f) { watchId = f.id; camX += (f.x - camX) * Math.min(1, dt * 4); camY += (f.y - camY) * Math.min(1, dt * 4); }
+  }
   const half = st.size / 2;
   const zoom = Math.min(1, Math.min(w, h) / 600), U = PX / zoom;   // world units per art pixel
   const P = v => Math.round(v / U);
@@ -480,16 +547,18 @@ function draw() {
 
   // ---------- big messages ----------
   const msg = lines => {
-    panel(ctx, w, h / 2 - 150, 24 + lines.length * 24);
-    lines.forEach(([s, sc, c], i) => text(ctx, s, w / 2, h / 2 - 138 + i * 24 + (i ? 6 : 0), sc, c, 'center'));
+    const y0 = Math.max(46, Math.min(h / 2 - 150, h - 420 - lines.length * 24));   // above the workbench
+    panel(ctx, w, y0, 24 + lines.length * 24);
+    lines.forEach(([s, sc, c], i) => text(ctx, s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), sc, c, 'center'));
   };
-  const again = st.t > st.late ? `REDEPLOY IN ${self.wait}` : 'WAIT FOR THE NEXT RAID';
   if (st.phase === 'over') {
     const rows = [...st.players].sort((a, b) => b.stash - a.stash).slice(0, 6).map(p => [`${clean(p.name)}  ${p.stash}  (${p.kills} K)`, 2, p.id === me ? '#ffffff' : p.color]);
-    msg([['RAID OVER', 4, '#e8b830'], ...rows, [`NEXT RAID IN ${st.over}`, 2, '#a89f8e']]);
-  } else if (self.s === 'dead') msg([['YOU DIED', 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [self.lost ? `DROPPED ${self.lost} SCRAP AND YOUR GEAR` : 'YOUR GEAR IS LOST', 2, '#ffd27a'], ...(self.saved ? [[`LOCKBOX SAVED ${self.saved}`, 2, '#9a9aa8']] : []), [again, 2, '#a89f8e']]);
-  else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.haul} SCRAP BANKED`, 2, '#ffd27a'], [`STASH ${self.stash}`, 2, '#e8dcc0'], ['GEAR KEPT FOR NEXT DROP', 2, '#8ce36a'], [again, 2, '#a89f8e']]);
-  else if (self.s === 'wait') msg([['RAID IN PROGRESS', 3, '#e8b830'], [`NEXT RAID IN ${mmss(st.t + 8)}`, 2, '#a89f8e']]);
+    msg([['RAID OVER', 4, '#e8b830'], ...rows]);
+  } else if (self.s === 'dead') msg([['YOU DIED', 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [self.lost ? `DROPPED ${self.lost} SCRAP AND YOUR GEAR` : 'YOUR GEAR IS LOST', 2, '#ffd27a'], ...(self.saved ? [[`LOCKBOX SAVED ${self.saved}`, 2, '#9a9aa8']] : []), ['WATCHING THE RAID', 1, '#a89f8e']]);
+  else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.haul} SCRAP BANKED`, 2, '#ffd27a'], [`STASH ${self.stash}`, 2, '#e8dcc0'], ['GEAR KEPT FOR NEXT DROP', 2, '#8ce36a']]);
+  else if (self.s === 'mia') msg([['LEFT BEHIND', 4, '#ff5a3a'], [self.lost ? `LOST ${self.lost} SCRAP AND YOUR GEAR` : 'YOUR GEAR IS LOST', 2, '#ffd27a']]);
+  else if (self.s === 'bench' && !st.drop) msg([['RAID IN PROGRESS', 3, '#e8b830'], ['TOO LATE TO DROP IN', 2, '#a89f8e']]);
+  bench(self);
 
   // the joystick
   if (stick) {
