@@ -1,8 +1,8 @@
 // Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// The lore: people live underground and fly raider drones up into the ruined city. Every drone drops
+// The lore: people live underground and remotely operate raider drones in the ruined city above. Every drone drops
 // in with an arm pistol; loot salvage crates for better parts, shoot down the other drones (some
-// piloted from below, some running on their own) and stay inside the rust storm, which scrambles the
+// operated from below, some running on their own) and stay inside the rust storm, which scrambles the
 // signal. The last drone standing claims the salvage. In the code a drone is still called a raider.
 const TICK = 1000 / 30, DT = TICK / 1000;
 const BETWEEN = 8;           // seconds of results between matches

@@ -1,6 +1,6 @@
 # Rustfall
 
-Tiny multiplayer 8-bit battle royale for phones. Deep underground, operators fly raider drones up into a ruined city. Launch with an arm pistol, salvage better parts, stay ahead of the rust storm, and be the last drone standing to claim the salvage.
+Tiny multiplayer 8-bit battle royale for phones. Deep underground, people remotely operate raider drones in the ruined city above. Launch with an arm pistol, salvage better parts, stay ahead of the rust storm, and be the last drone standing to claim the salvage.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 

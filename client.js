@@ -474,7 +474,7 @@ class Battle extends Phaser.Scene {
       top.fillStyle(0xfff0c8, 0.55);
       for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(aimA) * i), Math.round(Y + Math.sin(aimA) * i), 1, 1);
     }
-    // shots: tracers flown here from the shot events, stopped by walls
+    // shots: tracers moved along from the shot events, stopped by walls
     this.shots = this.shots.filter(b => {
       b.life -= dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
