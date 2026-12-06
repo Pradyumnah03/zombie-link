@@ -132,19 +132,12 @@ class BattleRoom extends Room {
   onDispose() { this.match.dispose(); }
 }
 
-// the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX, the shockwave
-// filter), bundled by esbuild when the server starts. Phaser itself is loaded by its own script tag.
+// the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, nipplejs, ZzFX), bundled by
+// esbuild when the server starts. Phaser itself is loaded by its own script tag.
 function bundle() {
-  const phaserGlobal = {   // `import ... from 'phaser'` (in the rex filters) means the Phaser global
-    name: 'phaser-global',
-    setup(b) {
-      b.onResolve({ filter: /^phaser$/ }, () => ({ path: 'phaser', namespace: 'phaser-global' }));
-      b.onLoad({ filter: /.*/, namespace: 'phaser-global' }, () => ({ contents: 'module.exports = window.Phaser;', loader: 'js' }));
-    },
-  };
   return esbuild.build({
     entryPoints: [path.join(__dirname, 'client.js')], bundle: true, write: false, format: 'iife', platform: 'browser',
-    target: 'es2022', minify: true, sourcemap: false, plugins: [phaserGlobal], logLevel: 'warning',
+    target: 'es2022', minify: true, sourcemap: false, logLevel: 'warning',
   }).then(r => r.outputFiles[0].contents);
 }
 

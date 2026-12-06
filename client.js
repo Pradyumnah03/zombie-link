@@ -6,7 +6,6 @@ import { Client } from '@colyseus/sdk';
 import { Predict } from '@colyseus/sdk/predict';
 import nipplejs from 'nipplejs';
 import { zzfx, ZZFX } from 'zzfx';
-import ShockwaveFilterPlugin from 'phaser4-rex-plugins/plugins/shockwavefilter-plugin.js';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
 let room = null, me = 0, GEAR = {}, SLOTS = ['weapon', 'armor', 'gadget'], walls = [], offerId = 0, watchId = 0, wonMatch = -1;
@@ -265,7 +264,7 @@ class Battle extends Phaser.Scene {
     this.pools = { wimg: [], wtxt: [], htxt: [], wgfx: [] };
     this.wallImgs = []; this.wallU = 0; this.mapKey = '';
     this.camX = 0; this.camY = 0; this.camSet = false;
-    this.seen = {}; this.shots = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = '';
+    this.seen = {}; this.shots = []; this.rings = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = '';
 
     // sparks, dust and blood: Phaser particle emitters, fired in bursts
     const em = (tints, speed, life, scale = 1) => { const e = this.add.particles(0, 0, 'dot', { speed: { min: speed * 0.3, max: speed }, angle: { min: 0, max: 360 },
@@ -275,9 +274,6 @@ class Battle extends Phaser.Scene {
       x: em(['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2), stim: em(['#ffd23f'], 2, 0.3),
     };
 
-    // a shockwave ripple over the world when a drone is wrecked nearby (rex plugins)
-    this.wave = this.plugins.get('rexShock').add(this.cameras.main, { waveWidth: 40, powBaseScale: 0.9, powExponent: 0.15 });
-    this.wave.active = false;
 
     const g = this.sys.game;
     bindInput(g.canvas);
@@ -368,13 +364,9 @@ class Battle extends Phaser.Scene {
   }
   // a burst of static across the feed: hits, death, and switching between drones' feeds
   cut(len, label = '', pow = 1) { this.cutT = this.time.now; this.cutLen = len * 1000; this.cutLabel = label; this.cutPow = pow; }
-  // a ripple out from a wreck at world (x, y)
-  shockwave(x, y) {
-    const cam = this.cameras.main, wv = this.wave;
-    wv.setCenter((x / this.U - cam.worldView.x) * cam.zoom, (y / this.U - cam.worldView.y) * cam.zoom);
-    wv.active = true; wv.waveRadius = 0;
-    this.tweens.add({ targets: wv, waveRadius: 160 * dpr, duration: 450, ease: 'Quad.easeOut', onComplete: () => { wv.active = false; } });
-  }
+  // a blast ring out from a wreck at world (x, y), drawn with the tracers (no camera filter: on iPhone those
+  // could leave the view zoomed in and stuck)
+  shockwave(x, y) { this.rings.push({ x, y, t0: this.time.now }); }
   // floating text over you that rises and fades: a Phaser tween
   floater(s, col) {
     const U = this.U, x = Math.round(this.camX / U), y = Math.round(this.camY / U) - 30;
@@ -510,6 +502,13 @@ class Battle extends Phaser.Scene {
       top.fillStyle(lock ? 0xffb090 : 0xfff0c8, 0.6);
       for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(a) * i), Math.round(Y + Math.sin(a) * i), 1, 1);
     }
+    // blast rings from wrecks: a pixel ring that grows and fades
+    this.rings = this.rings.filter(r => now - r.t0 < 450);
+    for (const r of this.rings) {
+      const k = (now - r.t0) / 450, rad = 4 + 36 * (1 - (1 - k) * (1 - k)), cx = P(r.x), cy = P(r.y) - 4, n = Math.ceil(rad * 2);
+      top.fillStyle(k < 0.4 ? 0xfff0c0 : 0xff8a3a, 0.9 * (1 - k));
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; top.fillRect(Math.round(cx + Math.cos(a) * rad), Math.round(cy + Math.sin(a) * rad), 1, 1); }
+    }
     // shots: tracers moved along from the shot events, stopped by walls
     this.shots = this.shots.filter(b => {
       b.life -= dt;
@@ -643,12 +642,11 @@ document.getElementById('go').onclick = async () => {
   const name = document.getElementById('name').value.trim() || 'Raider';
   try { localStorage.rname = name; } catch {}
   document.getElementById('join').remove();
-  const game = new Phaser.Game({
+  const game = phaserGame = new Phaser.Game({
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#16130f', pixelArt: true, roundPixels: true, banner: false,
     scale: { mode: Phaser.Scale.NONE, width: Math.round(screenW() * dpr), height: Math.round(screenH() * dpr), zoom: 1 / dpr },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    plugins: { global: [{ key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
-    scene: Battle,
+        scene: Battle,
   });
   try {
     ZZFX.audioContext.resume();   // sound can start now: this is a tap
@@ -665,4 +663,5 @@ document.getElementById('go').onclick = async () => {
 };
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
-window.rustfall = { get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; } };
+let phaserGame = null;
+window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; } };
