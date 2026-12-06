@@ -333,7 +333,15 @@ function createMatch({ onWalls = () => {} } = {}) {
     p.cool -= DT; p.fired = false;
     if (p.aimA !== null) p.aim = p.aimA;
     else if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx);   // not aiming: face where you walk
-    if ((p.trig || p.pull) && p.cool <= 0) { fire(p, W, p.aim); p.pull = false; }
+    if ((p.trig || p.pull) && p.cool <= 0) {
+      // aim assist, always on: a shot aimed close to a drone bends onto it (it never fires for you)
+      const t = S.assistTarget(p, p.aim, S.ASSIST, W.range + RAIDER_R, raiders().filter(o => o !== p), blocked);
+      if (t) {   // lead them: where they'll be when the shot gets there
+        const lead = dist(p, t) / W.speed;
+        p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
+      }
+      fire(p, W, p.aim); p.pull = false;
+    }
   }
   function botFire(p) {
     const W = weaponOf(p);

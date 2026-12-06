@@ -491,10 +491,20 @@ class Battle extends Phaser.Scene {
     }
 
     // your aim line while you aim: a dotted line out to your gun's range
+    // with aim assist, the line bends onto the drone your shots will lock to, and brackets mark it
     if (self.s === 'in' && aimA !== null && GEAR[self.weapon]) {
-      const s = pos(self), rr = GEAR[self.weapon].range / U, X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
-      top.fillStyle(0xfff0c8, 0.55);
-      for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(aimA) * i), Math.round(Y + Math.sin(aimA) * i), 1, 1);
+      const W = GEAR[self.weapon], s = pos(self), X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
+      const lock = phys && S.assistTarget(self, aimA, S.ASSIST, W.range + S.RAIDER_R, players.filter(p => p.s === 'in' && p.id !== me), (a, b) => S.lineBlocked(phys, a, b));
+      let a = aimA, rr = W.range / U;
+      if (lock) {
+        const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
+        a = Math.atan2(TY - Y, TX - X); rr = Math.hypot(TX - X, TY - Y) - 6;
+        const k = 7 + (Math.floor(now / 120) % 2), col = 0xff5a3a;   // corner brackets that pulse
+        top.fillStyle(col, 1);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { top.fillRect(TX + sx * k - (sx > 0 ? 2 : 0), TY + sy * k - (sy > 0 ? 0 : 0), 3, 1); top.fillRect(TX + sx * k - (sx > 0 ? 0 : 0), TY + sy * k - (sy > 0 ? 2 : 0), 1, 3); }
+      }
+      top.fillStyle(lock ? 0xffb090 : 0xfff0c8, 0.6);
+      for (let i = 8; i < rr; i += 4) top.fillRect(Math.round(X + Math.cos(a) * i), Math.round(Y + Math.sin(a) * i), 1, 1);
     }
     // shots: tracers moved along from the shot events, stopped by walls
     this.shots = this.shots.filter(b => {

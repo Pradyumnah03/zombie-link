@@ -73,7 +73,24 @@ function castShot(phys, x, y, vx, vy, dt, shooter) {
   if (!hit) return null;
   return { t: hit.time_of_impact ?? hit.timeOfImpact, drone: phys.owner.get(hit.collider.handle) || null };
 }
+// ---------- aim assist (always on): a shot aimed close to a drone bends onto it; the phone marks that drone ----------
+const ASSIST = 0.22;   // how far off your aim (radians, about 12 degrees) a drone can be
+const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+// the drone to lock onto: in range, within cone of aim angle a, not behind a wall; mostly the one closest to your aim line
+function assistTarget(me, a, cone, range, others, blocked) {
+  let best = null, bs = Infinity;
+  for (const t of others) {
+    const d = Math.hypot(t.x - me.x, t.y - me.y);
+    if (d > range || d < 1) continue;
+    const off = angleOff(Math.atan2(t.y - me.y, t.x - me.x), a);
+    if (off > cone) continue;
+    const s = off + 0.3 * d / range;   // a nearer drone wins a close call
+    if (s < bs && !blocked(me, t)) { bs = s; best = t; }
+  }
+  return best;
+}
+
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };

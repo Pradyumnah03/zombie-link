@@ -49,3 +49,21 @@ const bot = g.addPlayer('🤖 Z', true); g.deploy(bot); park(bot, 2000, 2000);
 for (const p of [a, b, c]) g.damageRaider(p, 999, null);
 run(6, () => park(bot, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');
+
+// aim assist (always on): a shot aimed close to a drone bends onto it; it never fires for you
+const S = (await import('../shared/sim.js')).default;
+{
+  const g2 = G.createMatch(), A = g2.addPlayer('A', false), B = g2.addPlayer('B', false);
+  const setup = () => { g2.newMatch(); g2.walls = []; g2.crates = []; g2.items = []; Object.assign(g2.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } }); };
+  const hold = () => { Object.assign(A, { x: 0, y: 0, dx: 0, dy: 0, lx: 0, ly: 0 }); Object.assign(B, { x: 150, y: 0, dx: 0, dy: 0, lx: 150, ly: 0 }); };
+  const shoot = (aim, f = 1) => { setup(); hold(); B.hp = 100; B.ar = 0; g2.input(A, 'aim', { a: aim, f }); for (let i = 0; i < 30; i++) { hold(); g2.update(); } g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 20; i++) { hold(); g2.update(); } return B.hp; };
+  ok(shoot(0.18) < 100, 'aiming 10 degrees off a drone still hits');
+  ok(shoot(0.6) === 100, 'aim assist does not reach a drone far off your aim');
+  ok(shoot(0.05, 0) === 100, 'aim assist never fires for you');
+  setup(); hold(); B.hp = 100; A.aim = Math.PI;
+  g2.input(A, 'aim', { a: Math.PI, f: 1 }); g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 20; i++) { hold(); g2.update(); }
+  ok(B.hp === 100, 'a tap facing away from a drone misses it');
+  const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
+  g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
+  ok(S.assistTarget(A, 0, S.ASSIST, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+}
