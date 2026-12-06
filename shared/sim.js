@@ -20,6 +20,8 @@ const GEAR = {
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
 };
+// extraction: a pad's radius, and how long you stand on an open one to get out
+const PAD_R = 50, EXTRACT = 8;
 // starter builds: picked while waiting for a match; each adds one piece to the arm pistol, or swaps it
 const BUILDS = {
   assault: { name: 'ASSAULT', kit: { weapon: 'rifle', armor: '', gadget: '' } },
@@ -100,4 +102,4 @@ function assistTarget(me, a, cone, range, others, blocked) {
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { BUILDS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { PAD_R, EXTRACT, BUILDS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };

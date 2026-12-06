@@ -14,7 +14,7 @@ const STORM = G.STAGES.reduce((t, [hold, shrink]) => t + hold + shrink, 0);   //
 G.init().then(() => {
   const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [], stageAtEnd = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
-  const how = { gun: 0, storm: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
+  const out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, storm: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
     const g = G.createMatch(); g.syncBots(); g.newMatch();
     let fk = null, ticks = 0;
@@ -29,12 +29,18 @@ G.init().then(() => {
     for (const t of checks) if (aliveAt[t].length <= m) aliveAt[t].push(t <= g.time ? g.info().alive : 0);   // the match ended before then
     lens.push(g.time); firstKill.push(fk ?? g.time); stageAtEnd.push(g.zone.stage);
     for (const p of Object.values(g.players)) if (p.place) for (const k of [p.kit.weapon, p.kit.armor || 'no armor', p.kit.gadget || 'no gadget']) (placeBy[k] ??= []).push(p.place);
+    for (const p of Object.values(g.players)) {   // how each drone's match ended
+      if (p.place === 1) out.won++; else if (p.state === 'out') out.extracted++; else out.downed++;
+      if (p.state === 'out') banked.push(p.banked);
+    }
     const w = Object.values(g.players).find(p => p.place === 1);
     if (w) { inc(wins, `${w.kit.weapon}${w.kit.armor ? '+' + w.kit.armor : ''}`); inc(held, w.kit.weapon); }
     g.dispose();   // frees the match's physics world and navmesh
   }
   console.log(`${N} matches of ${G.RAIDERS} bots`);
   console.log(`match length   median ${fmt(pct(lens, 0.5))}  (10% ${fmt(pct(lens, 0.1))}, 90% ${fmt(pct(lens, 0.9))})`);
+  const drones = out.extracted + out.won + out.downed;
+  console.log(`drones         extracted ${(100 * out.extracted / drones).toFixed(0)}%, last standing ${(100 * out.won / drones).toFixed(0)}%, downed ${(100 * out.downed / drones).toFixed(0)}%   salvage out: median ${pct(banked, 0.5)}`);
   console.log(`first kill     median ${fmt(pct(firstKill, 0.5))}`);
   console.log(`still up       ` + checks.map(t => `${fmt(t)}: ${avg(aliveAt[t]).toFixed(1)}`).join('   '));
   console.log(`storm stage at the end (0-${G.STAGES.length - 1}): median ${pct(stageAtEnd, 0.5)}`);

@@ -78,3 +78,25 @@ const S = (await import('../shared/sim.js')).default;
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
   ok(S.assistTarget(A, 0, S.ASSIST, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
 }
+
+// extraction: salvage from crates and wrecks; stand on an open pad to get out with it
+{
+  const g3 = G.createMatch(), A = g3.addPlayer('A', false), B = g3.addPlayer('B', false), C = g3.addPlayer('C', false);
+  for (const p of [A, B, C]) p.build = '';
+  g3.newMatch(); g3.walls = []; g3.items = []; Object.assign(g3.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const hold = () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); };
+  const step = (s, f = hold) => { for (let i = 0; i < 30 * s; i++) { f(); g3.update(); } };
+  g3.crates = [{ x: 0, y: 0, open: false, t: 0 }]; step(1.2);
+  ok(A.salvage >= 15, `searching a crate gives salvage (A carries ${A.salvage})`);
+  B.salvage = 50; g3.damageRaider(B, 999, C); g3.update();
+  ok(B.salvage === 0 && g3.items.some(i => i.k === 's' && i.v === 50), 'a downed drone drops the salvage it carried');
+  const s0 = C.salvage, drop = g3.items.find(i => i.k === 's'); step(0.2, () => { at(A, 0, 0); at(C, drop.x, drop.y); });
+  ok(C.salvage === s0 + 50, 'walking over salvage picks it up');
+  g3.pads.push({ x: 0, y: 0, open: true, at: 0 });
+  step(G.EXTRACT / 2); g3.damageRaider(A, 1, C); step(1);
+  ok(A.state === 'in' && A.ext < 2, 'a hit breaks off an extraction');
+  const carried = A.salvage; step(G.EXTRACT + 0.5);
+  ok(A.state === 'out' && A.banked === carried && g3.phase === 'over' && C.place === 1, `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage`);
+  ok(C.state === 'out' && C.banked === C.salvage && C.banked >= 100, 'the last drone standing extracts with a bonus');
+}

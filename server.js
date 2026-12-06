@@ -12,7 +12,7 @@ const { z } = require('zod');
 const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t } = require('@colyseus/schema');
-const { init, createMatch, SLOTS, TICK, armorOf } = require('./game');
+const { init, createMatch, SLOTS, TICK, EXTRACT, armorOf } = require('./game');
 const { BUILDS } = require('./shared/sim');
 
 const PORT = +process.env.PORT || 3000;
@@ -24,8 +24,10 @@ const Player = schema({
   hp: t.uint8().default(100), ar: t.uint8().default(0), arMax: t.uint8().default(0),
   weapon: t.string().default(''), armor: t.string().default(''), gadget: t.string().default(''), offer: t.uint32().default(0),
   kills: t.uint8().default(0), place: t.uint8().default(0), killer: t.string().default(''), build: t.string().default(''),
+  salvage: t.uint16().default(0), ext: t.uint8().default(0),   // what it carries; how far through extracting (0-100)
 }, 'Player');
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
+const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0) }, 'Pad');   // in: seconds until it opens
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0) }, 'Crate');
 const Zone = schema({
   x: t.int16().default(0), y: t.int16().default(0), r: t.int16().default(0),   // the storm's edge now
@@ -35,7 +37,7 @@ const Zone = schema({
 const State = schema({
   phase: t.string().default('live'), t: t.uint16().default(0), size: t.uint16().default(0), match: t.uint16().default(0),
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
-  zone: Zone, players: t.map(Player), items: t.map(Item), crates: t.array(Crate), feed: t.array('string'),
+  zone: Zone, players: t.map(Player), items: t.map(Item), crates: t.array(Crate), pads: t.array(Pad), feed: t.array('string'),
 }, 'State');
 // one step of the move stick (length up to 1): what the phone sends 30 times a second
 const MoveInput = schema({ dx: t.float32().default(0), dy: t.float32().default(0) }, 'MoveInput');
@@ -67,6 +69,7 @@ function mirror(m, st) {
     set(s, 'hp', Math.max(0, Math.ceil(p.hp))); set(s, 'ar', Math.ceil(p.ar)); set(s, 'arMax', armorOf(p));
     for (const sl of SLOTS) set(s, sl, p.kit[sl]);
     set(s, 'offer', p.offer ? p.offer.id : 0); set(s, 'kills', p.kills); set(s, 'place', p.place); set(s, 'killer', p.killer || ''); set(s, 'build', p.build);
+    set(s, 'salvage', Math.min(65535, p.salvage || 0)); set(s, 'ext', Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)));
   }
 
   const ids = new Set(m.items.map(it => String(it.id)));
@@ -80,6 +83,13 @@ function mirror(m, st) {
     let s = st.crates[i];
     if (!s) { s = new Crate(); st.crates.push(s); }
     set(s, 'x', c.x | 0); set(s, 'y', c.y | 0); set(s, 'open', c.open); set(s, 't', Math.round(c.t * 10) / 10);
+  });
+
+  if (st.pads.length !== m.pads.length) st.pads.clear();
+  m.pads.forEach((d, i) => {
+    let s = st.pads[i];
+    if (!s) { s = new Pad(); st.pads.push(s); }
+    set(s, 'x', d.x | 0); set(s, 'y', d.y | 0); set(s, 'open', d.open); set(s, 'in', Math.max(0, Math.ceil(d.at - m.time)));
   });
 
   const feed = m.feed.map(f => f.text);

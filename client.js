@@ -8,7 +8,7 @@ import nipplejs from 'nipplejs';
 import { zzfx, ZZFX } from 'zzfx';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
-const { GEAR, SLOTS } = S;   // the gear table is shared with the server
+const { GEAR, SLOTS, PAD_R, EXTRACT } = S;   // the gear table and extraction sizes are shared with the server
 let room = null, me = 0, walls = [], offerId = 0, watchId = 0, wonMatch = -1;
 let dpr = window.devicePixelRatio || 1;
 
@@ -73,6 +73,7 @@ const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
 const ITEMS = {
+  s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),   // salvage
   m: () => sprite('med', ['kkkkk', 'kwrwk', 'krrrk', 'kwrwk', 'kkkkk'], { k: '#141008', w: '#f0ece0', r: '#e03a30' }),
   g: key => {   // gear: an icon for its slot, in its colour
     const g = GEAR[key] || { slot: 'weapon', color: '#cccccc' }, c = g.color, d = mix(c, '#000000', 0.45);
@@ -141,9 +142,10 @@ function groundCanvas() {
   canvasText(g, 'RUSTFALL', 38, 6, 1, '#e8b830', 'center', '#2a1004');
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
-let wins = 0;
-try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; } catch {}
-if (wins) document.getElementById('stash').textContent = `Wins: ${wins}`;
+// kept on the phone: your wins, and the salvage your drones have got out of the city
+let wins = 0, stash = 0;
+try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; stash = +localStorage.rstash || 0; } catch {}
+if (wins || stash) document.getElementById('stash').textContent = `Stash: ${stash} salvage` + (wins ? `  ·  Wins: ${wins}` : '');
 
 // ---------- sound: ZzFX, tiny synthesized effects, no audio files ----------
 const SFX = {   // ZzFX parameter lists: volume, randomness, frequency, attack, sustain, release, shape, curve, slide, ...
@@ -382,6 +384,10 @@ class Battle extends Phaser.Scene {
         if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
         if (e[4] === me) this.cameras.main.shake(300, 0.01);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
+      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage]
+        stash += e[2]; try { localStorage.rstash = stash; } catch {}
+        this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
+      }
     }
   }
   // a burst of static across the feed: hits, death, and switching between drones' feeds
@@ -486,6 +492,16 @@ class Battle extends Phaser.Scene {
     lo.fillStyle(0, 0.3);
     for (const wl of walls) lo.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U));
 
+    // extraction pads: a dotted ring, grey until it opens, then pulsing green
+    st.pads.forEach(d => {
+      const X = P(d.x), Y = P(d.y), r = PAD_R / U, n = Math.round(r * 3);
+      lo.fillStyle(d.open ? 0x8ce36a : 0x8a8070, d.open ? 0.18 + 0.06 * Math.sin(now / 200) : 0.1); lo.fillCircle(X, Y, r);
+      lo.fillStyle(d.open ? 0x8ce36a : 0x8a8070, d.open ? 0.6 + 0.3 * Math.sin(now / 200) : 0.6);
+      for (let i = 0; i < n; i += 2) { const a = (i / n) * Math.PI * 2 + (d.open ? now / 1500 : 0); lo.fillRect(Math.round(X + Math.cos(a) * r), Math.round(Y + Math.sin(a) * r), 1, 1); }
+      lo.fillStyle(d.open ? 0x8ce36a : 0x8a8070, 0.8); lo.fillRect(X - 2, Y, 5, 1); lo.fillRect(X, Y - 2, 1, 5);
+      this.text('w', d.open ? 'EXTRACT' : `OPENS ${d.in}`, X, Y + Math.round(r) + 3, 1, d.open ? '#8ce36a' : '#c8bca0', 'center');
+    });
+
     // crates and raiders sort by depth with the walls, so nearer things overlap farther ones
     st.crates.forEach(c => {
       const cs = crateSpr(c.open); this.img(cs.key, cs, P(c.x), P(c.y) + 3, c.y / U);
@@ -497,6 +513,10 @@ class Battle extends Phaser.Scene {
       const aim = p.id === me && aimA !== null ? aimA : p.aim;   // your own aim shows instantly
       const moving = now - s.moving < 150, flip = Math.cos(aim) < 0, gunBehind = Math.sin(aim) < 0;
       lo.fillStyle(0, 0.5); lo.fillRect(X - 4, Y + 3, 9, 2);
+      if (p.ext > 0) {   // extracting: everyone sees a ring fill around the drone
+        top.fillStyle(0x8ce36a, 1);
+        for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
+      }
       const spr = raiderSpr(p.color, moving ? step : 0, flip, p.hurt, p.name.includes('🤖'));
       this.img(spr.key, spr, X, Y + 4, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
@@ -582,6 +602,15 @@ class Battle extends Phaser.Scene {
         this.text('h', 'SAFE', Math.max(10, Math.min(LW - 10, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
       }
     }
+    { // the nearest extraction pad (announced or open), when it's out of view
+      const d = self.s === 'in' && [...st.pads].sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y))[0];
+      const X = d && P(d.x) + ox, Y = d && P(d.y) + oy;
+      if (d && (X < 3 || X > LW - 3 || Y < 20 || Y > LH - 3)) {
+        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(LH - 7, Y)));
+        rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, d.open ? 0x8ce36a : 0x8a8070); rect(mx - 1, my - 3, 1, 7, 0x0b0a08); rect(mx - 3, my - 1, 7, 1, 0x0b0a08);
+        this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, Math.max(14, Math.min(LW - 14, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
+      }
+    }
     if (self.s === 'in' && self.gadget === 'scanner') for (const p of players) {   // scanner: raiders nearby but out of view show at the edge
       if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
       const X = P(p.x) + ox, Y = P(p.y) + oy;
@@ -618,7 +647,10 @@ class Battle extends Phaser.Scene {
       ui.fillStyle(0x0b0a08, 1); ui.fillRect(10, 10, 84, 10); ui.fillStyle(0x3a0c10, 1); ui.fillRect(12, 12, 80, 6);
       ui.fillStyle(self.hp < 30 && blink ? 0xff8a8a : 0xd8232e, 1); ui.fillRect(12, 12, Math.round(80 * self.hp / 100), 6);
       if (self.ar) { ui.fillStyle(0x7ab8ff, 1); ui.fillRect(12, 12, Math.round(80 * self.ar / 100), 2); }
-      kitOf(self).filter(Boolean).forEach((v, i) => GEAR[v] && this.text('h', GEAR[v].name, 10, 26 + i * 9, 1, GEAR[v].color));
+      const kitRows = kitOf(self).filter(v => GEAR[v]);
+      kitRows.forEach((v, i) => this.text('h', GEAR[v].name, 10, 26 + i * 9, 1, GEAR[v].color));
+      this.text('h', `SALVAGE ${self.salvage}`, 10, 30 + kitRows.length * 9, 1, '#e8b830');
+      if (self.ext > 0) this.text('h', `EXTRACTING ${Math.ceil(EXTRACT * (1 - self.ext / 100))}`, w / 2, Math.round(h * 0.3), 3, '#8ce36a', 'center', 2);
       if (now - this.hitMark < 160) {   // hit marker: your shot landed
         const cx = w / 2, cy = h / 2; ui.fillStyle(0xffffff, 0.9);
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 5; k < 10; k++) ui.fillRect(cx + dx * k - 1, cy + dy * k - 1, 2, 2);
@@ -647,9 +679,10 @@ class Battle extends Phaser.Scene {
     else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
-        .map(p => [`#${p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
+        .map(p => [`${p.s === 'out' && p.place !== 1 ? 'OUT' : '#' + p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
       msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ...soon]);
+    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['SALVAGE LOST', 1, '#a89f8e'], ...soon]);
+    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.salvage} SALVAGE TO YOUR STASH`, 2, '#e8b830'], [`STASH ${stash}`, 1, '#a89f8e'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // nipplejs draws the sticks while a thumb is down; at rest, a fire button shows where to aim from
