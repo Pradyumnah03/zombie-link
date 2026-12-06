@@ -199,7 +199,7 @@ function sfx(name, vol = 1) {
 
 // ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
 // On touch screens the sticks are Rex virtual joysticks in the bottom corners (the Sticks scene below).
-let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.25;
+let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.15;   // how far (of the stick's reach) a drag goes before it aims
 const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
 // aim goes out at most once per server step: a trigger press or release, or starting or stopping aiming,
 // goes at once; a moved angle waits for the next step (a mouse can fire hundreds of moves a second)
@@ -638,9 +638,11 @@ class Battle extends Phaser.Scene {
 
     // your aim line while you aim: a dotted line out to your gun's range
     // with aim assist, the line bends onto the drone your shots will lock to, and brackets mark it
+    if (aimA === null) this.lock = null;
     if (self.s === 'in' && aimA !== null && GEAR[self.weapon]) {
       const W = GEAR[self.weapon], s = pos(self), X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
-      const lock = phys && S.assistTarget(self, aimA, S.ASSIST, W.range + S.RAIDER_R, players.filter(p => p.s === 'in' && p.id !== me), (a, b) => S.lineBlocked(phys, a, b));
+      const lock = phys && S.assistTarget(self, aimA, W.range + S.RAIDER_R, players.filter(p => p.s === 'in' && p.id !== me), (a, b) => S.lineBlocked(phys, a, b), { prev: this.lock && this.lock.s === 'in' ? this.lock : null });
+      this.lock = lock;   // the same sticky lock the server keeps, so the brackets match where your shots go
       let a = aimA, rr = W.range / U;
       if (lock) {
         const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
@@ -708,10 +710,11 @@ class Battle extends Phaser.Scene {
       for (let i = 0; i < 3; i++) rect(0, (Math.random() * LH) | 0, LW, 1 + ((Math.random() * 2) | 0), 0xd8d0c0, 0.2 * amt);
     }
     const ox = LW / 2 - this.camX / U, oy = LH / 2 - this.camY / U;   // world (art px) to screen (art px)
+    const BOT = TOUCH ? Math.floor((h - 40 - 2 * STICK_R - 12) / PX) : LH;   // edge markers stay above the thumb sticks
     { // when the safe circle is out of view, a marker at the screen edge points to it
       const X = P(z.tx) + ox, Y = P(z.ty) + oy, d = Math.hypot(self.x - z.tx, self.y - z.ty);
       if (self.s === 'in' && d > z.tr * 0.9 && (X < 3 || X > LW - 3 || Y < 20 || Y > LH - 3)) {
-        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(LH - 7, Y)));
+        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(BOT - 7, Y)));
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, inStorm && blink ? 0xff7a3a : 0xf0ece0); rect(mx - 1, my - 1, 3, 3, 0x0b0a08);
         this.text('h', 'SAFE', Math.max(10, Math.min(LW - 10, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
       }
@@ -720,7 +723,7 @@ class Battle extends Phaser.Scene {
       const d = self.s === 'in' && [...st.pads].sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y))[0];
       const X = d && P(d.x) + ox, Y = d && P(d.y) + oy;
       if (d && (X < 3 || X > LW - 3 || Y < 20 || Y > LH - 3)) {
-        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(LH - 7, Y)));
+        const mx = Math.round(Math.max(6, Math.min(LW - 7, X))), my = Math.round(Math.max(36, Math.min(BOT - 7, Y)));
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, d.open ? 0x8ce36a : 0x8a8070); rect(mx - 1, my - 3, 1, 7, 0x0b0a08); rect(mx - 3, my - 1, 7, 1, 0x0b0a08);
         this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, Math.max(14, Math.min(LW - 14, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
       }
@@ -729,7 +732,7 @@ class Battle extends Phaser.Scene {
       if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
       const X = P(p.x) + ox, Y = P(p.y) + oy;
       if (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3) continue;
-      const mx = Math.round(Math.max(4, Math.min(LW - 5, X))), my = Math.round(Math.max(34, Math.min(LH - 5, Y)));
+      const mx = Math.round(Math.max(4, Math.min(LW - 5, X))), my = Math.round(Math.max(34, Math.min(BOT - 5, Y)));
       rect(mx - 3, my - 3, 7, 7, blink ? 0xff3a2a : 0x7a1a10); rect(mx - 1, my - 1, 3, 3, hex(p.color));
     }
 
@@ -801,7 +804,12 @@ class Battle extends Phaser.Scene {
     if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}  ${stash} SALVAGE`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
-      const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
+      // as many rows as fit above the build picker; you're always on it
+      const y0 = Math.max(46, h / 2 - 170), room = Math.floor((buildBar.getBoundingClientRect().top - y0 - 12 - 24 - 30 - 6) / 24);
+      const ranked = players.filter(p => p.place).sort((a, b) => a.place - b.place), fit = Math.max(2, Math.min(8, room));
+      let shownRows = ranked.slice(0, fit);
+      if (!shownRows.some(p => p.id === me) && ranked.some(p => p.id === me)) shownRows = [...ranked.slice(0, fit - 1), ranked.find(p => p.id === me)];
+      const rows = shownRows
         .map(p => [`${p.s === 'out' && p.place !== 1 ? 'OUT' : '#' + p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
       msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
     } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  #${self.place}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'DRONES IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');

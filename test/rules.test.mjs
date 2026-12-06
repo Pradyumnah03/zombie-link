@@ -80,7 +80,13 @@ const S = (await import('../shared/sim.js')).default;
   ok(B.hp === 100, 'a tap facing away from a drone misses it');
   const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
-  ok(S.assistTarget(A, 0, S.ASSIST, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+  ok(S.assistTarget(A, 0, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');
+  const open = () => false, near = { x: 60, y: 0 }, far = { x: 290, y: 0 };
+  ok(S.assistTarget(A, 0.4, 300, [near], open) === near && S.assistTarget(A, 0.4, 300, [far], open) === null,
+    'aim assist is forgiving up close and needs a steadier aim far away');
+  const one = { x: 200, y: 20 }, two = { x: 200, y: -20 };
+  ok(S.assistTarget(A, -0.08, 300, [one, two], open, { prev: one }) === one, 'once locked on, the lock holds against a drone just as close to your aim');
+  ok(S.assistTarget(A, 0.7, 300, [one], open, { tap: true }) === one, 'a tap fires at a drone you are roughly facing');
 }
 
 // extraction: salvage from crates and wrecks; stand on an open pad to get out with it
