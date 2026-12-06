@@ -1,4 +1,5 @@
-// Zombie Link — tiny multiplayer zombie survival server.
+// Lamplighters — tiny multiplayer survival game: light every street lamp before the shadows get you.
+// (Internally the shadows are still called zombies and oil cans are medkits.)
 // Run: npm install && node server.js   then open http://localhost:3000
 const http = require('http');
 const fs = require('fs');
@@ -13,7 +14,9 @@ const LINK_RANGE = 260;            // players closer than this are "linked"
 const TICK = 1000 / 30;
 // zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
 const SPAWN_BASE = 0.5, SPAWN_RAMP = 60;
-const MEDKIT_HEAL = 60;            // shared between the picker and everyone linked to them
+const MEDKIT_HEAL = 60;
+// street lamps: stand near one to light it (faster with more lighters); a lit lamp keeps shadows out
+const LAMP_R = 150, LIGHT_TIME = 2.5, lampsFor = n => Math.min(20, 5 + 2 * n);            // shared between the picker and everyone linked to them
 const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 // distinct player colors, handed out in order (none are zombie-green)
@@ -25,7 +28,8 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server });
 
-let players = {}, zombies = [], bullets = [], medkits = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
+let players = {}, zombies = [], bullets = [], medkits = [], lamps = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
+let nights = 0, wonTimer = 0;   // nights survived in a row; seconds since the last lamp was lit
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -128,8 +132,8 @@ function zombieGoal(z, target) {
 // ---------- friendly bots ----------
 // Three AI teammates keep a lone player company, and leave as soon as a second real player joins
 // (and come back if that player is alone again). Each one plays on its own: it keeps away from
-// zombies (nearer and bigger ones are scarier), roams the map with its own plans, sometimes heads
-// over to a teammate to link up, grabs medkits when hurt and revives fallen players when it's safe.
+// shadows (nearer and bigger ones are scarier), goes to light its own lamp, roams when there's
+// nothing to light, grabs oil when hurt and relights fallen players when it's safe.
 const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
 // a little personality each: how scared of zombies, and how often they seek company
 const BOT_STYLE = { '🤖 Ava': { caution: 1.3, social: 0.6 }, '🤖 Max': { caution: 0.8, social: 0.3 }, '🤖 Zed': { caution: 1.0, social: 0.45 } };
@@ -164,6 +168,10 @@ function botPlan(b, all, half, st) {
   if (fallen) return { x: fallen.x, y: fallen.y, kind: 'revive', stop: 8 };
   // hurt: go get a medkit
   if (b.hp < 70) { const k = nearest(medkits.filter(k => dist(b, k) < 800)); if (k) return { x: k.x, y: k.y, kind: 'medkit', stop: 0 }; }
+  // light a lamp: each bot picks the nearest unlit lamp no other bot is heading to, if it isn't swarmed
+  const taken = new Set(all.filter(p => p.bot && p !== b && p.plan && p.plan.kind === 'lamp').map(p => p.plan.lamp));
+  const lamp = nearest(lamps.filter(l => !l.lit && !taken.has(l) && swarm(l) <= (st.caution < 1 ? 3 : 1)));
+  if (lamp) return { x: lamp.x, y: lamp.y, kind: 'lamp', lamp, stop: 20 };
   // otherwise keep roaming toward the current spot for a while
   if (b.plan && b.plan.kind === 'roam' && tick < b.plan.until && dist(b, b.plan) > 30) return b.plan;
   // new roam spot: sometimes near a teammate (to link up), otherwise somewhere to explore
@@ -260,13 +268,28 @@ function spawnPlayer(p) {
 
 function newLayout() { walls = makeWalls(); buildSolid(); }
 
-function reset() {
-  zombies = []; bullets = []; medkits = []; time = 0;
+// spread the lamps out over open ground, away from the start
+function makeLamps(half) {
+  const out = [], want = lampsFor(Object.keys(players).length);
+  for (let tries = 0; out.length < want && tries < 3000; tries++) {
+    const x = rand(-half + 80, half - 80), y = rand(-half + 80, half - 80);
+    if (Math.hypot(x, y) < 300 || inWall(x, y, 45)) continue;
+    if (out.some(l => Math.hypot(l.x - x, l.y - y) < 350)) continue;
+    out.push({ x, y, lit: false, prog: 0 });
+  }
+  return out;
+}
+// a new night: fresh map and lamps. After a lost night the streak and scores reset.
+function reset(won = false) {
+  zombies = []; bullets = []; medkits = []; time = 0; wonTimer = 0;
+  if (!won) nights = 0;
   size = sizeFor(Object.keys(players).length);
   newLayout();
+  lamps = makeLamps(size / 2);
   broadcast({ type: 'walls', walls });
-  for (const p of Object.values(players)) { spawnPlayer(p); p.score = 0; }
+  for (const p of Object.values(players)) { spawnPlayer(p); if (!won) p.score = 0; }
 }
+const inLight = (x, y, pad = 0) => lamps.some(l => l.lit && Math.hypot(l.x - x, l.y - y) < LAMP_R + pad);
 
 wss.on('connection', ws => {
   const first = humans().length === 0;
@@ -306,19 +329,21 @@ function update() {
   const alive = all.filter(p => !p.dead);
   time += dt;
 
-  // everyone dead -> reset after 4s
-  if (all.length && !alive.length) {
+  // everyone's lantern out -> the night is lost, start over after 4s
+  if (all.length && !alive.length && !wonTimer) {
     resetTimer += dt;
     if (resetTimer > 4) { reset(); resetTimer = 0; }
   } else resetTimer = 0;
+  // every lamp lit -> dawn: shadows vanish, next night after 6s
+  if (wonTimer) { wonTimer += dt; if (wonTimer > 6) reset(true); }
 
-  // spawn zombies around players, faster over time
+  // spawn shadows around players, faster over time (never inside a lamp's light, never at dawn)
   const rate = (SPAWN_BASE + time / SPAWN_RAMP) * Math.max(1, alive.length) * dt;
-  if (alive.length && Math.random() < rate && zombies.length < 400) {
+  if (alive.length && !wonTimer && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
     const big = Math.random() < Math.min(0.3, time / 300);
     const x = t.x + Math.cos(a) * 600, y = t.y + Math.sin(a) * 600;
-    if (!inWall(x, y, 30)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
+    if (!inWall(x, y, 30) && !inLight(x, y, 40)) zombies.push({ id: tick, x, y, hp: big ? 60 : 20, r: big ? 22 : 12, sp: big ? 55 : rand(70, 110) });
   }
 
   all.filter(p => p.bot && !p.dead).forEach(b => botThink(b, all, half));
@@ -355,6 +380,18 @@ function update() {
     for (const z of zombies) if (z.hp > 0 && dist(b, z) < z.r) { z.hp -= 10; b.life = 0; if (z.hp <= 0) b.owner.score++; break; }
   }
   bullets = bullets.filter(b => b.life > 0);
+
+  // light lamps: every lamplighter standing at an unlit lamp adds to its progress
+  for (const l of lamps) {
+    if (l.lit) continue;
+    const lighters = alive.filter(p => Math.hypot(p.x - l.x, p.y - l.y) < 45);
+    if (lighters.length) l.prog += dt * lighters.length;
+    else l.prog = Math.max(0, l.prog - dt * 0.5);
+    if (l.prog >= LIGHT_TIME) { l.lit = true; for (const p of lighters) p.score += 5; }
+  }
+  if (!wonTimer && lamps.length && lamps.every(l => l.lit)) { wonTimer = 0.001; nights++; zombies = []; }
+  // the warm light of a lit lamp slowly restores your flame
+  for (const p of alive) if (inLight(p.x, p.y)) p.hp = Math.min(100, p.hp + 3 * dt);
 
   // medkits: spawn near a random living player, a few at a time
   if (alive.length && medkits.length < 1 + Math.ceil(alive.length / 2) && Math.random() < dt / 5) {
@@ -394,10 +431,17 @@ function update() {
   }
   zombies = zombies.filter(z => z.hp > 0);
   separateZombies();
+  for (const z of zombies) for (const l of lamps) {   // a lit lamp's light keeps shadows out and burns them
+    if (!l.lit) continue;
+    const dx = z.x - l.x, dy = z.y - l.y, d = Math.hypot(dx, dy) || 1, edge = LAMP_R + z.r;
+    if (d < edge) { z.x = l.x + (dx / d) * edge; z.y = l.y + (dy / d) * edge; z.hp -= 40 * dt; }
+  }
+  zombies = zombies.filter(z => z.hp > 0);
   for (const z of zombies) pushOut(z, z.r);   // walls win over crowd shoves
 
   const state = JSON.stringify({
-    type: 'state', t: time | 0, reset: resetTimer, size,
+    type: 'state', t: time | 0, reset: resetTimer, size, nights, dawn: wonTimer > 0,
+    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1]),
     players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     bullets: bullets.map(b => [b.x | 0, b.y | 0]),
@@ -409,5 +453,6 @@ function update() {
 }
 
 newLayout();
+lamps = makeLamps(size / 2);
 setInterval(update, TICK);
-server.listen(PORT, () => console.log(`Zombie Link running on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Lamplighters running on http://localhost:${PORT}`));
