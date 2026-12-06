@@ -23,7 +23,7 @@ a.aimA = 0; run(1.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900);
 ok(b.hp < 100, `holding the trigger while aiming at someone hits them (B hp ${b.hp | 0})`);
 a.trig = false; a.aimA = null; b.hp = 100; run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
 const hp0 = b.hp; a.aim = 0; a.pull = true; run(0.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
-ok(b.hp === hp0 - 14, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
+ok(b.hp === hp0 - 7, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
 // loot
 fresh(); park(a, 0, 0); park(b, 900, 900); park(c, -900, 900);
 g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
@@ -32,7 +32,7 @@ ok(g.crates[0].open && g.items.some(i => i.k === 'g'), 'searching a crate for 1s
 g.items = [{ id: 9001, x: 0, y: 0, k: 'g', v: 'plate' }]; g.update();
 ok(a.offer && a.offer.id === 9001 && a.kit.armor === '', 'standing on gear offers it without equipping it');
 g.equip(a, g.items[0]);
-ok(a.kit.armor === 'plate' && a.ar === 75, 'equipping riot plate gives 75 armor');
+ok(a.kit.armor === 'plate' && a.ar === 60, 'equipping bulwark plating gives 60 armor');
 // the storm
 Object.assign(g.zone, { x: 0, y: 0, r: 300 }); g.zone.from = { x: 0, y: 0, r: 300 }; g.zone.to = { x: 0, y: 0, r: 300 };
 b.hp = 100; b.ar = 50; run(2, () => { park(a, 0, 0); park(b, 900, 900); park(c, 0, 100); });
