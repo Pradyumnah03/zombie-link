@@ -6,7 +6,6 @@ import { Client } from '@colyseus/sdk';
 import { Predict } from '@colyseus/sdk/predict';
 import nipplejs from 'nipplejs';
 import { zzfx, ZZFX } from 'zzfx';
-import CrtFilterPlugin from 'phaser4-rex-plugins/plugins/crtfilter-plugin.js';
 import ShockwaveFilterPlugin from 'phaser4-rex-plugins/plugins/shockwavefilter-plugin.js';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
@@ -171,7 +170,7 @@ const sendAim = (a, f) => room && room.send('aim', { a: a ?? null, f: f ? 1 : 0 
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
 const facing = () => { const m = meState(); return m ? m.aim : 0; };
 function bindInput(canvas) {
-  if (matchMedia('(pointer: coarse)').matches) {
+  if (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches) {   // any touch screen gets the sticks
     const zone = side => { const z = document.createElement('div'); z.className = 'stickzone ' + side; document.body.appendChild(z); return z; };
     const opts = { mode: 'dynamic', size: 120, fadeTime: 120 };
     const move = nipplejs.create({ ...opts, zone: zone('left'), color: { back: 'rgba(232, 200, 150, 0.16)', front: 'rgba(232, 184, 48, 0.75)' } });
@@ -183,7 +182,7 @@ function bindInput(canvas) {
     aim.on('end', () => { if (!aiming) sendAim(facing(), 1); aiming = false; aimA = null; sendAim(null, 0); });   // a tap fires once the way you're facing
   } else {
     canvas.addEventListener('pointerdown', () => { mouseAim = true; sendAim(aimA, 1); });
-    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - innerHeight / 2, e.clientX - innerWidth / 2); sendAim(aimA, e.buttons & 1); });
+    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); sendAim(aimA, e.buttons & 1); });
     addEventListener('pointerup', () => sendAim(aimA, 0));
   }
   const keyInput = () => { mv.dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0); mv.dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0); };
@@ -217,6 +216,14 @@ function sendSteps() {   // one input per fixed step that's due
   const n = predict.tick(performance.now());
   for (let i = 0; i < n; i++) { moveInput.data.dx = mv.dx; moveInput.data.dy = mv.dy; moveInput.send(); }
 }
+// the screen's size in CSS pixels: the layout viewport, which a pinch zoom doesn't change (innerWidth does, on iPhone)
+const screenW = () => document.documentElement.clientWidth, screenH = () => document.documentElement.clientHeight;
+// no zooming the game: iPhone Safari ignores the page's no-zoom setting, so block pinch and double-tap zoom here too
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const t = Date.now(); if (t - lastTouchEnd < 350 && e.target.tagName !== 'INPUT') e.preventDefault(); lastTouchEnd = t; }, { passive: false });
+
 const shown = p => predict ? { x: predict.value(p, 'x'), y: predict.value(p, 'y') } : p;   // where to draw a drone
 
 document.querySelector('#offer button').addEventListener('pointerdown', e => {
@@ -268,9 +275,7 @@ class Battle extends Phaser.Scene {
       x: em(['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2), stim: em(['#ffd23f'], 2, 0.3),
     };
 
-    // the camera feed: a CRT filter (curved glass and scanlines) over the world, and a shockwave
-    // ripple when a drone is wrecked nearby (rex plugins). The HUD camera stays flat and sharp.
-    this.crt = this.plugins.get('rexCrt').add(this.cameras.main, { warpX: 0.1, warpY: 0.1, scanLineStrength: 0.1, scanLineWidth: 1200 });
+    // a shockwave ripple over the world when a drone is wrecked nearby (rex plugins)
     this.wave = this.plugins.get('rexShock').add(this.cameras.main, { waveWidth: 40, powBaseScale: 0.9, powExponent: 0.15 });
     this.wave.active = false;
 
@@ -282,7 +287,7 @@ class Battle extends Phaser.Scene {
 
   resize() {
     dpr = window.devicePixelRatio || 1;
-    const w = innerWidth, h = innerHeight;
+    const w = screenW(), h = screenH();
     this.scale.resize(Math.round(w * dpr), Math.round(h * dpr)); this.scale.setZoom(1 / dpr);
     this.cameras.main.setSize(this.scale.width, this.scale.height);
     this.hudCam.setSize(this.scale.width, this.scale.height).setZoom(dpr);
@@ -294,7 +299,6 @@ class Battle extends Phaser.Scene {
     const vx = vc.getContext('2d'), vg = vx.createRadialGradient(LW / 2, LH / 2, Math.min(LW, LH) * 0.35, LW / 2, LH / 2, Math.max(LW, LH) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,5,0,0.55)'); vx.fillStyle = vg; vx.fillRect(0, 0, LW, LH);
     if (this.vignette) { this.vignette.destroy(); this.textures.remove('vignette'); }
-    if (this.crt) this.crt.setScanLineWidth(Math.round(h * dpr / 3) * Math.PI);   // a scanline every third screen pixel row
     this.textures.addCanvas('vignette', vc);
     this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setScale(PX).setDepth(-2); this.hud.add(this.vignette);
   }
@@ -384,7 +388,7 @@ class Battle extends Phaser.Scene {
   buildMap(size, U) {
     const key = size + '@' + U;
     if (key === this.mapKey) return; this.mapKey = key;
-    const half = size / 2, P = v => Math.round(v / U), M0 = P(-half), M1 = P(half), LW = Math.ceil(innerWidth / PX) + 8, LH = Math.ceil(innerHeight / PX) + 8;
+    const half = size / 2, P = v => Math.round(v / U), M0 = P(-half), M1 = P(half), LW = Math.ceil(screenW() / PX) + 8, LH = Math.ceil(screenH() / PX) + 8;
     this.ground.setPosition(M0 - LW, M0 - LH).setSize(M1 - M0 + 2 * LW, M1 - M0 + 2 * LH);
     this.ground.tilePositionX = M0 - LW; this.ground.tilePositionY = M0 - LH;
     const e = this.edge.clear();
@@ -419,7 +423,7 @@ class Battle extends Phaser.Scene {
   }
 
   draw(now, dt) {
-    const st = room.state, w = innerWidth, h = innerHeight, U = this.U, P = v => Math.round(v / U);
+    const st = room.state, w = screenW(), h = screenH(), U = this.U, P = v => Math.round(v / U);
     const LW = Math.ceil(w / PX), LH = Math.ceil(h / PX);
     const players = [...st.players.values()], self = st.players.get(String(me)) || { x: 0, y: 0, s: 'spec', hp: 100 };
     const kitOf = p => [p.weapon, p.armor, p.gadget];
@@ -641,9 +645,9 @@ document.getElementById('go').onclick = async () => {
   document.getElementById('join').remove();
   const game = new Phaser.Game({
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#16130f', pixelArt: true, roundPixels: true, banner: false,
-    scale: { mode: Phaser.Scale.NONE, width: Math.round(innerWidth * dpr), height: Math.round(innerHeight * dpr), zoom: 1 / dpr },
+    scale: { mode: Phaser.Scale.NONE, width: Math.round(screenW() * dpr), height: Math.round(screenH() * dpr), zoom: 1 / dpr },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    plugins: { global: [{ key: 'rexCrt', plugin: CrtFilterPlugin, start: true }, { key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
+    plugins: { global: [{ key: 'rexShock', plugin: ShockwaveFilterPlugin, start: true }] },
     scene: Battle,
   });
   try {

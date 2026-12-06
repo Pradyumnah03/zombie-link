@@ -142,7 +142,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     if (p.bot) p.calm = rand(25, 50);
     Object.assign(p, best, { kit: { ...STARTER }, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0,
-      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
+      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
@@ -283,12 +283,13 @@ function createMatch({ onWalls = () => {} } = {}) {
     const want = W.range * (outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
     const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
     const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
-    if (blocked(b, { x: b.x + b.dx * 30, y: b.y + b.dy * 30 })) b.strafe = -b.strafe;   // a wall that way: strafe the other way
+    if (inWall(b.x + b.dx * 24, b.y + b.dy * 24, RAIDER_R)) b.strafe = -b.strafe;   // a wall that way (allowing for our size): strafe the other way
+    b.path = null;   // steering ourselves: any old path is stale by the time we walk again
     return true;
   }
   function search(b) {   // standing at a crate while it opens
     if (!b.goal || b.goal.open !== false || dist(b, b.goal) >= 18) return false;
-    b.dx = b.dy = 0; return true;
+    b.dx = b.dy = 0; b.path = null; return true;
   }
   function loot(b) {   // the nearest worthwhile thing that's safe from the storm, or a wander inside it
     const safe = zone.to, soon = zone.shrinking || zone.left < 15;
@@ -375,11 +376,11 @@ function createMatch({ onWalls = () => {} } = {}) {
   // ---------- the game loop ----------
   function update() {
     tick++;
-    const half = size / 2;
     events = [];
     const all = Object.values(players);
     if (phase === 'over') { overT += DT; if (overT > BETWEEN) newMatch(); }
     else { time += DT; updateZone(); }
+    const half = size / 2;   // after newMatch, which can change the map's size
 
     const rs = raiders();
     // movement
@@ -466,7 +467,7 @@ function createMatch({ onWalls = () => {} } = {}) {
   function input(p, type, d) {
     if (!p || !d || typeof d !== 'object') return;
     if (type === 'input') {   // movement stick: vector with length up to 1
-      let dx = +d.dx || 0, dy = +d.dy || 0; const l = Math.hypot(dx, dy);
+      let dx = Number.isFinite(+d.dx) ? +d.dx : 0, dy = Number.isFinite(+d.dy) ? +d.dy : 0; const l = Math.hypot(dx, dy);
       if (l > 1) { dx /= l; dy /= l; }
       p.dx = dx; p.dy = dy;
     }
@@ -482,6 +483,8 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     if (type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Raider';
   }
+  // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
+  function dispose() { if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
   function removePlayer(p) { dropDrone(p); delete players[p.id]; syncBots(); }
   // the numbers the HUD needs that aren't stored anywhere
   const info = () => ({
@@ -494,7 +497,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
     get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, get phys() { return phys; }, humans,
-    addPlayer, removePlayer, syncBots, newMatch, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
+    addPlayer, removePlayer, dispose, syncBots, newMatch, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
   };
 }
 
