@@ -1,16 +1,20 @@
 {
   "name": "rustfall",
   "version": "1.0.0",
-  "description": "Tiny multiplayer 8-bit extraction shooter for phones",
+  "description": "Tiny multiplayer 8-bit battle royale for phones",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "license": "ISC",
   "dependencies": {
-    "ws": "^8.23.1"
+    "@colyseus/schema": "^5.0.52",
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/ws-transport": "^0.18.5",
+    "colyseus": "^0.18.12",
+    "phaser": "^4.2.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   }
 }
