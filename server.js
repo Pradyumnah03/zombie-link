@@ -1,4 +1,5 @@
-// Lamplighters — tiny multiplayer survival game: light every street lamp before the monsters get you.
+// Lamplighters — tiny multiplayer survival game set in Emberwick, the town that lost its morning:
+// light every street lamp at once to close Hesper's Ring and bring the dawn. Lore: see LORE.md.
 // (Internally the monsters are still called zombies and herb bundles are medkits.)
 // Run: npm install && node server.js   then open http://localhost:3000
 const http = require('http');
@@ -137,20 +138,19 @@ function zombieGoal(z, target, field) {
 }
 const lampFlow = new Int32Array(GN * GN);   // walking distance to the nearest lit lamp (for wraiths)
 
-// ---------- friendly bots ----------
-// Three AI teammates keep a lone player company, and leave as soon as a second real player joins
-// (and come back if that player is alone again). Each one plays on its own: it keeps away from
+// ---------- friendly bots: the Remembered ----------
+// Three lamplighters who never came home (Ada, Mott and Wren) walk with a lone player, and fade back
+// to the guild hall as soon as a second real player joins (and return if that player is alone again). Each one plays on its own: it keeps away from
 // monsters (nearer and bigger ones are scarier), chooses between guarding lamps that wraiths are
 // after and lighting / topping up lamps, roams when there's nothing to do, grabs herbs when hurt and
 // revives fallen players when it's safe.
-const BOT_NAMES = ['🤖 Ava', '🤖 Max', '🤖 Zed'];
-// a little personality each: how scared of zombies, and how often they seek company
+const BOT_NAMES = ['Ada', 'Mott', 'Wren'];
 // caution: fear of monsters; social: how often they roam toward teammates;
 // guard / light: how much they like defending a threatened lamp vs lighting and topping up lamps
 const BOT_STYLE = {
-  '🤖 Ava': { caution: 1.3, social: 0.6, guard: 0.6, light: 1.3 },
-  '🤖 Max': { caution: 0.8, social: 0.3, guard: 1.5, light: 0.8 },
-  '🤖 Zed': { caution: 1.0, social: 0.45, guard: 1.0, light: 1.0 },
+  Ada: { caution: 1.3, social: 0.6, guard: 0.6, light: 1.3 },    // old Ada: lit more lamps than anyone
+  Mott: { caution: 0.8, social: 0.3, guard: 1.5, light: 0.8 },   // the warden: stands between wraiths and the flame
+  Wren: { caution: 1.0, social: 0.45, guard: 1.0, light: 1.0 },  // the youngest: a bit of everything
 };
 const humans = () => Object.values(players).filter(p => !p.bot);
 function addPlayer(name, bot) {
@@ -343,7 +343,7 @@ wss.on('connection', ws => {
         if (l > 1) { dx /= l; dy /= l; }
         p.dx = dx; p.dy = dy;
       }
-      if (d.type === 'name') p.name = String(d.name).replace(/🤖/gu, '').trim().slice(0, 12) || 'Player';
+      if (d.type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Player';
     } catch {}
   });
   ws.on('close', () => { delete players[p.id]; syncBots(); });
@@ -490,7 +490,7 @@ function update() {
   const state = JSON.stringify({
     type: 'state', t: time | 0, reset: resetTimer, size, nights, dawn: wonTimer > 0,
     lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1, (l.fuel / LAMP_FUEL).toFixed(2) * 1]),
-    players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
+    players: all.map(p => ({ id: p.id, bot: !!p.bot, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
       light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     medkits: medkits.map(m => [m.x | 0, m.y | 0]),

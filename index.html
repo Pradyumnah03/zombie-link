@@ -14,6 +14,7 @@
     gap: 14px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
     background: #06060b; color: #d9cdb4; text-align: center; font: 15px/1.45 ui-monospace, Menlo, Consolas, monospace; }
   #join .lead { margin: 0; max-width: 330px; color: #e8c987; }
+  #join .lore { margin: 0; max-width: 330px; color: #8f87a8; font-size: 13px; font-style: italic; }
   #join ul { margin: 0; padding: 0; list-style: none; max-width: 330px; text-align: left; color: #a89f8e; font-size: 14px; }
   #join li { margin: 7px 0; padding-left: 20px; position: relative; }
   #join li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 6px; height: 6px; background: #ffb84d; box-shadow: 0 0 6px #ff9a2e; }
@@ -29,14 +30,16 @@
 <canvas id="c"></canvas>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Light every lamp in town and keep them burning through the night.</p>
+  <p class="lore">The sun set over Emberwick and never rose. Mother Hesper's old promise is all that's left: while every lamp burns at once, no dark can hold the town.</p>
+  <p class="lead">Take up a lantern. Close the Ring. Bring back the dawn.</p>
   <ul>
     <li>Drag to walk. Stand at a lamp to light it. Stand at a lit one to top up its oil.</li>
-    <li>Spectres and wraiths attack you and smother the lamps. Light burns them, most of all where friends' lanterns merge.</li>
-    <li>Herbs heal you and friends in your light. Light every lamp at once to bring the dawn.</li>
+    <li>Spectres and wraiths come for your flame and smother the lamps. Light burns them, most of all kinlight, where friends' lanterns merge.</li>
+    <li>Sunroot herbs heal you and your kin. Stand over a fallen lighter to rekindle them.</li>
+    <li>Light every lamp at once and dawn breaks. The Murk comes back angrier each night.</li>
   </ul>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
-  <button id="go">Light the lamps</button>
+  <button id="go">Take up a lantern</button>
 </div>
 <script>
 // ---------- 8-bit look: the world is drawn into a small canvas and scaled up with hard pixels ----------
@@ -46,7 +49,10 @@ const fc = document.createElement('canvas'), fx = fc.getContext('2d');   // low-
 const PX = 3;                                    // screen px per art pixel
 const LAMP_R = 150, LAMP_MIN_R = 60;
 const lampR = (lit, fuel) => (lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * fuel : 0);
-let me = null, st = null, ws, floaters = [], walls = [], roofs = [], dawnAt = 0, dpr = 1;
+let me = null, st = null, ws, floaters = [], walls = [], roofs = [], dawnAt = 0, nightAt = 0, dpr = 1;
+// sayings of the Guild of the Wick: one on each night's title card (see LORE.md)
+const MAXIMS = ['EVERY LAMP, OR NO DAWN.', 'NO FLAME IS SMALL IN THE DARK.', 'LIGHT ONE, THEN THE NEXT.', 'TEND THE LAMP, NOT THE FEAR.',
+  'WALK TOGETHER. BURN BRIGHTER.', 'THE DARK REMEMBERS. SO DO WE.', 'OIL FIRST, PRAYERS AFTER.', 'A BLADE CANNOT HOLD A FLAME.', 'LEAVE NO EMBER ON THE STONES.'];
 const seen = {};                                 // per player: last position, facing, last time moving
 
 function resize() { dpr = window.devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
@@ -192,6 +198,7 @@ document.getElementById('go').onclick = () => {
     if (d.type === 'you') { me = d.id; return; }
     if (d.type === 'walls') { walls = d.walls; makeRoofs(); return; }
     if (d.dawn && !(st && st.dawn)) dawnAt = performance.now();
+    if (!d.dawn && d.t === 0 && (!st || st.t !== 0 || st.dawn)) nightAt = performance.now();   // a new night begins
     const now = performance.now();
     for (const p of d.players) {
       const s = seen[p.id] || (seen[p.id] = { x: p.x, y: p.y, flip: false, moving: 0 });
@@ -293,7 +300,9 @@ function draw() {
   for (const p of st.players) if (!p.dead) bands(lx, P(p.x), P(p.y), (p.light * flick(p.id)) / U, '255,190,110', p.pool > 1 ? 0.24 : 0.14, 3);
   lx.globalCompositeOperation = 'source-over';
 
-  // rooftops: drop shadow, two slopes of tiles, a ridge, a chimney and the odd lit dormer
+  // rooftops: drop shadow, two slopes of tiles, a ridge, a chimney and the odd lit dormer.
+  // The townsfolk take heart as the lamps come back: more windows glow the more lamps are lit.
+  const litFrac = st.dawn ? 1 : lampsArr.filter(l => l[2]).length / (lampsArr.length || 1);
   for (const { b, base, chim, win } of roofs) {
     const x0 = P(b.x), y0 = P(b.y), x1 = P(b.x + b.w), y1 = P(b.y + b.h), rw = x1 - x0, rh = y1 - y0;
     if (rw < 2 || rh < 2) continue;
@@ -313,7 +322,7 @@ function draw() {
       lx.fillStyle = '#0b0a10'; lx.fillRect(cx - 1, cy - 1, 4, 4); lx.fillStyle = '#5c5660'; lx.fillRect(cx, cy, 2, 2);
     }
     win.forEach((v, i) => {   // lit dormer windows along the eaves
-      if (v > 0.4) return;
+      if (v > 0.1 + 0.6 * litFrac) return;
       const t = (i + 0.5) / 4;
       const wx = horiz ? x0 + Math.floor(t * rw) : (i % 2 ? x1 - 2 : x0 + 1), wy = horiz ? (i % 2 ? y1 - 2 : y0 + 1) : y0 + Math.floor(t * rh);
       lx.fillStyle = '#ffcf6b'; lx.fillRect(wx, wy, 1, 1);
@@ -361,7 +370,9 @@ function draw() {
     const X = P(p.x), Y = P(p.y), s = seen[p.id] || {}, moving = now - (s.moving || 0) < 150;
     const f = moving && !p.dead ? step : 0, flip = !!s.flip;
     lx.fillStyle = '#0009'; lx.fillRect(X - 4, Y + 3, 9, 2);
+    if (p.bot) lx.globalAlpha = p.dead ? 0.35 : 0.5;   // the Remembered: only their lanterns are wholly here
     blit(lx, hoodSprite(p.color, f, flip, p.dead), X, Y + 4);
+    lx.globalAlpha = 1;
     if (!p.dead) lx.drawImage(lanternSpr(), X + (flip ? -8 : 5), Y - 6 + (moving ? step : 0));
     else { lx.fillStyle = Math.sin(now / 200) > 0 ? '#ff7a3a' : '#a03a1a'; lx.fillRect(X, Y - 2, 1, 1); }
   } });
@@ -378,8 +389,24 @@ function draw() {
   for (const [x, y, lit, prog, fuel] of lampsArr) hole(x, y, lit ? lampR(lit, fuel) * lowFlick(fuel, x) + 60 : 40 + 70 * prog);
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.drawImage(fc, 0, 0);
 
-  // above the fog: herb glints, burning monsters, eyes, names, health bars
+  // above the fog: Hesper's Ring, herb glints, burning monsters, eyes, names, health bars
   lx.setTransform(1, 0, 0, 1, ox, oy);
+  // Hesper's Ring: the lamps were set in a ring around the old market cross. A faint thread of light
+  // joins each pair of neighbouring lit lamps; when every lamp burns the Ring is whole and blazes.
+  const ring = lampsArr.map((_, i) => i).sort((a, b) => Math.atan2(lampsArr[a][1], lampsArr[a][0]) - Math.atan2(lampsArr[b][1], lampsArr[b][0]));
+  if (ring.length > 1) {
+    const ph = (now / 700) % 1;
+    for (let k = 0; k < ring.length; k++) {
+      const A = lampsArr[ring[k]], B = lampsArr[ring[(k + 1) % ring.length]];
+      if (!A[2] || !B[2]) continue;
+      const ax = P(A[0]), ay = P(A[1]) - 9, bx = P(B[0]), by = P(B[1]) - 9;   // flame to flame
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 3));
+      lx.fillStyle = st.dawn ? `rgba(255,240,190,${0.5 + 0.5 * dawnK})` : 'rgba(255,200,110,0.5)';
+      for (let s = 0; s < n; s++) { const t = (s + ph) / n; lx.fillRect(Math.round(ax + (bx - ax) * t), Math.round(ay + (by - ay) * t), 1, 1); }
+      const t = (now / 2400 + k * 0.37) % 1;   // a spark running along the thread
+      lx.fillStyle = '#fff4c8'; lx.fillRect(Math.round(ax + (bx - ax) * t) - 1, Math.round(ay + (by - ay) * t), 3, 1); lx.fillRect(Math.round(ax + (bx - ax) * t), Math.round(ay + (by - ay) * t) - 1, 1, 3);
+    }
+  }
   for (const [x, y] of st.medkits || []) {
     const t = (now / 900 + x * 0.01) % 1;
     lx.fillStyle = t < 0.5 ? '#c8ff9a' : '#5fae48';
@@ -402,7 +429,9 @@ function draw() {
   });
   for (const p of st.players) {
     const X = P(p.x), Y = P(p.y);
-    text(lx, p.dead ? clean(p.name) + ' (DOWN)' : p.name, X, Y - 24, 1, p.id === me ? '#ffffff' : p.color, 'center');
+    if (p.bot) lx.globalAlpha = 0.7;
+    text(lx, p.dead ? clean(p.name) + ' (EMBER)' : p.name, X, Y - 24, 1, p.id === me ? '#ffffff' : p.color, 'center');
+    lx.globalAlpha = 1;
     if (!p.dead) { lx.fillStyle = '#0b0a10'; lx.fillRect(X - 7, Y - 19, 15, 4); lx.fillStyle = '#3a0c10'; lx.fillRect(X - 6, Y - 18, 13, 2); lx.fillStyle = p.hp < 30 && Math.sin(now / 90) > 0 ? '#ff8a8a' : '#d8232e'; lx.fillRect(X - 6, Y - 18, Math.max(1, Math.round(13 * p.hp / 100)), 2); }
   }
   floaters = floaters.filter(f => now - f.t < 1200);
@@ -462,11 +491,22 @@ function draw() {
     .forEach((p, i) => text(ctx, `${clean(p.name)} ${p.score}`, w - 10, 12 + i * 16, 2, p.color, 'right'));
   if (st.dawn) {
     ctx.fillStyle = `rgba(255,200,140,${0.22 * dawnK})`; ctx.fillRect(0, 0, w, h);
-    text(ctx, 'DAWN BREAKS', w / 2, h / 2 - 90, Math.min(6, Math.floor(w / 50)), '#fff1c4', 'center', '#3a1a05');
-    text(ctx, `NIGHTS SURVIVED: ${st.nights}`, w / 2, h / 2 - 40, 3, '#ffd27a', 'center');
+    const y0 = Math.max(80, h / 2 - 190);   // above your own lamplighter, who stands at the centre
+    text(ctx, 'DAWN BREAKS', w / 2, y0, Math.min(6, Math.floor(w / 50)), '#fff1c4', 'center', '#3a1a05');
+    text(ctx, 'THE RING IS WHOLE. EMBERWICK SEES THE SUN.', w / 2, y0 + 44, w < 360 ? 1 : 2, '#fff1c4', 'center', '#3a1a05');
+    text(ctx, `NIGHTS SURVIVED: ${st.nights}`, w / 2, y0 + 64, 3, '#ffd27a', 'center');
   } else if (self.dead) {
-    text(ctx, st.reset ? 'EVERY LAMPLIGHTER HAS FALLEN' : 'YOU HAVE FALLEN!', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
-    text(ctx, st.reset ? 'THE NIGHT IS LOST' : 'WAIT FOR A FRIEND', w / 2, h / 2 - 66, 3, '#ff9a6a', 'center');
+    text(ctx, st.reset ? 'EVERY LANTERN HAS GUTTERED' : 'YOUR LANTERN GUTTERS', w / 2, h / 2 - 90, 3, '#ff9a6a', 'center');
+    text(ctx, st.reset ? 'THE TOWN FORGETS. THE NIGHT BEGINS AGAIN.' : 'WAIT FOR A FRIEND TO REKINDLE YOU', w / 2, h / 2 - 66, 2, '#ff9a6a', 'center');
+  } else if (nightAt && now - nightAt < 4500) {
+    // a new night's title card, with the guild's maxim for it
+    const k = now - nightAt, n = st.nights + 1;
+    ctx.globalAlpha = Math.min(1, k / 400, (4500 - k) / 900);
+    const y0 = Math.max(80, h / 2 - 190);
+    text(ctx, `NIGHT ${n}`, w / 2, y0, Math.min(5, Math.floor(w / 60)), '#a8b4d8', 'center');
+    text(ctx, MAXIMS[(n - 1) % MAXIMS.length], w / 2, y0 + 40, 2, '#e8c987', 'center');
+    if (st.players.some(p => p.bot)) text(ctx, 'THE REMEMBERED WALK WITH YOU', w / 2, y0 + 62, 2, '#8f87a8', 'center');
+    ctx.globalAlpha = 1;
   }
 }
 draw();

@@ -1,7 +1,7 @@
 {
   "name": "zombie-link",
   "version": "1.0.0",
-  "description": "Tiny multiplayer zombie survival game for phones",
+  "description": "Tiny multiplayer co-op lamplighting game for phones, set in the endless night of Emberwick",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
