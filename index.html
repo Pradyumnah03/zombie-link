@@ -21,13 +21,23 @@
   #join button { background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); color: #1a1205; text-transform: uppercase; letter-spacing: 1px; }
   #join button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
   #join input:focus-visible, #join button:focus-visible { outline: 3px solid #fff3cf; outline-offset: 2px; }
+  #offer { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(320px, 90vw); display: none;
+    background: #16110c; border: 3px solid #e8b830; box-shadow: 4px 4px 0 #000; padding: 10px 12px; box-sizing: border-box;
+    font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #d8c8a8; text-align: left; }
+  #offer .slot { color: #8a8070; font-size: 11px; letter-spacing: 1px; }
+  #offer .nm { font-weight: bold; font-size: 17px; }
+  #offer .vs { color: #8a8070; font-size: 12px; margin-top: 4px; }
+  #offer button { margin-top: 8px; width: 100%; min-height: 46px; font: bold 16px ui-monospace, Menlo, Consolas, monospace; color: #1a1205;
+    background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); border: 3px solid #0c0a08; text-transform: uppercase; letter-spacing: 1px; }
+  #offer button:active { transform: translate(2px, 2px); }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="offer"><div class="slot"></div><div class="nm"></div><div class="ds"></div><div class="vs"></div><button>Equip</button></div>
 <div id="join">
   <canvas id="title"></canvas>
-  <p class="lead">Loot the ruins. Your gun fires on its own.<br>Reach a lift to keep your scrap.</p>
+  <p class="lead">Loot the ruins and gear up. Your gun fires on its own.<br>Reach a lift to keep your scrap and gear.</p>
   <p class="stash" id="stash"></p>
   <input id="name" placeholder="Your name" maxlength="12" autocomplete="off">
   <button id="go">Drop in</button>
@@ -37,9 +47,10 @@
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const lc = document.createElement('canvas'), lx = lc.getContext('2d');   // low-res world
 const PX = 3;                                    // screen px per art pixel
-let me = null, st = null, ws, walls = [], dpr = 1, weapons = ['PIPE PISTOL', 'SCRAP RIFLE', 'SCATTERGUN', 'RAIL CARBINE'];
+let me = null, st = null, ws, walls = [], dpr = 1, GEAR = {}, kitReady = Infinity, offerId = 0;
 let floaters = [], parts = [], lastFrame = performance.now(), camX = 0, camY = 0, camSet = false;
-const seen = {};                                 // per player: last position and last time moving
+const seen = {};
+let SLOTS = ['weapon', 'armor', 'pack', 'gadget'];                                 // per player: last position and last time moving
 
 function resize() { dpr = window.devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
 addEventListener('resize', resize); resize();
@@ -134,13 +145,18 @@ const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const cratePal = { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' };
 const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, cratePal);
-const TIER = ['#c8c0b0', '#8ce36a', '#4da6ff', '#d08cff'];
 const ITEMS = {
   m: () => sprite('med', ['kkkkk', 'kwrwk', 'krrrk', 'kwrwk', 'kkkkk'], { k: '#141008', w: '#f0ece0', r: '#e03a30' }),
   a: () => sprite('arm', ['kkkkk', 'kbBbk', 'kBBBk', 'kbBbk', '.kbk.', '..k..'], { k: '#0d0b09', b: '#3a78c8', B: '#7ab8ff' }),
   s: () => sprite('scr', ['..k.k..', '.kykyk.', 'kyYyyyk', 'kyyykyk', '.kkkkk.'], { k: '#1a1208', y: '#b88a40', Y: '#ffd27a' }),
   b: () => sprite('bag', ['.kkkk.', 'kbbbbk', 'kbyybk', 'kbbbbk', 'kbbbbk', '.kkkk.'], { k: '#120d08', b: '#6a5034', y: '#ffd27a' }),
-  g: t => sprite('gun' + t, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c: TIER[t] }),
+  g: key => {   // gear: an icon for its slot, in its colour
+    const g = GEAR[key] || { slot: 'weapon', color: '#ccc' }, c = g.color, d = mix(c, '#000000', 0.45);
+    if (g.slot === 'weapon') return sprite('gw' + key, ['kkkkkkk.', 'kggggggk', 'kkcgkkk.', '..kk....'], { k: '#0d0b09', g: '#4a4744', c });
+    if (g.slot === 'armor') return sprite('ga' + key, ['kkkkkkk', 'kdcccdk', 'kdcccdk', '.kdcdk.', '..kdk..'], { k: '#0d0b09', c, d });
+    if (g.slot === 'pack') return sprite('gp' + key, ['.kkkk.', 'kddddk', 'kdccdk', 'kddddk', 'kddddk', '.kkkk.'], { k: '#0d0b09', c, d });
+    return sprite('gg' + key, ['..k..', '.kkk.', 'kcCck', 'kdddk', '.kkk.'], { k: '#0d0b09', c, C: '#ffffff', d });
+  },
 };
 const blit = (c, s, x, y) => c.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height));   // anchored at the feet
 
@@ -209,8 +225,9 @@ function groundPattern() {
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
 let stash = 0;
-try { document.getElementById('name').value = localStorage.rname || ''; stash = +localStorage.rstash || 0; } catch {}
-if (stash) document.getElementById('stash').textContent = `Stash: ${stash} scrap`;
+let kit = null, kitNames = '';
+try { document.getElementById('name').value = localStorage.rname || ''; stash = +localStorage.rstash || 0; kit = JSON.parse(localStorage.rkit || 'null'); kitNames = localStorage.rkitnames || ''; } catch {}
+if (stash || kitNames) document.getElementById('stash').textContent = [stash ? `Stash: ${stash} scrap` : '', kitNames ? `Kit: ${kitNames}` : ''].filter(Boolean).join(' · ');
 
 // ---------- particles and floating text (world units) ----------
 function burst(x, y, n, cols, speed, life, size = 1) {
@@ -233,10 +250,10 @@ document.getElementById('go').onclick = () => {
   try { localStorage.rname = name; } catch {}
   document.getElementById('join').remove();
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'name', name, stash }));
+  ws.onopen = () => { ws.send(JSON.stringify({ type: 'name', name, stash, kit })); kitReady = performance.now() + 2500; };
   ws.onmessage = e => {
     const d = JSON.parse(e.data);
-    if (d.type === 'you') { me = d.id; weapons = d.weapons || weapons; return; }
+    if (d.type === 'you') { me = d.id; GEAR = d.gear; SLOTS = d.slots; return; }
     if (d.type === 'walls') { walls = d.walls; wallArt = new Map(); return; }
     const now = performance.now();
     for (const p of d.players) {
@@ -244,6 +261,11 @@ document.getElementById('go').onclick = () => {
       if (Math.hypot(p.x - s.x, p.y - s.y) > 0.5) s.moving = now;
       s.x = p.x; s.y = p.y;
       if (p.id === me && p.stash !== stash) { stash = p.stash; try { localStorage.rstash = stash; } catch {} }
+      if (p.id === me && now > kitReady && p.kit) {   // your kit lives on your phone. In a raid it's at risk: only extracting keeps it
+        const safe = p.s === 'in' ? ['pistol', '', 'satchel', ''] : p.kit;
+        const k = Object.fromEntries(SLOTS.map((sl, i) => [sl, safe[i]])), js = JSON.stringify(k);
+        if (js !== JSON.stringify(kit)) { kit = k; try { localStorage.rkit = js; localStorage.rkitnames = safe.filter(v => v && v !== 'pistol' && v !== 'satchel').map(v => GEAR[v].name).join(', '); } catch {} }
+      }
     }
     onEvents(d.ev);
     st = d;
@@ -251,6 +273,10 @@ document.getElementById('go').onclick = () => {
   ws.onclose = () => setTimeout(() => location.reload(), 1000);
 };
 
+document.querySelector('#offer button').addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  if (ws && offerId) ws.send(JSON.stringify({ type: 'equip', id: offerId }));
+});
 // ---------- input: floating touch joystick (mouse + keyboard also work) ----------
 let stick = null; const R = 60;
 const keys = {};
@@ -321,11 +347,17 @@ function draw() {
   // flying things cast shadows on the ground
   for (const [x, y, k] of st.machines) if (!k) { lx.fillStyle = '#0006'; lx.fillRect(P(x) - 3, P(y) + 1, 7, 2); }
   // loot on the ground
-  for (const [x, y, k, v] of st.items) {
+  let near = null, nd = 130;   // only the nearest piece of gear shows its name
+  for (const it of st.items) { const d = Math.hypot(it[0] - camX, it[1] - camY); if (it[2] === 'g' && d > 32 && d < nd) { nd = d; near = it; } }
+  for (const [x, y, k, v, id] of st.items) {
     const X = P(x), Y = P(y) + Math.round(Math.sin(now / 250 + x) * 0.8);
     lx.fillStyle = '#0007'; lx.fillRect(X - 3, P(y) + 1, 7, 1);
     blit(lx, ITEMS[k](v), X, Y);
     if (k === 'b') text(lx, String(v), X, Y - 13, 1, '#ffd27a', 'center');
+    if (k === 'g') {
+      if ((now + x * 7) % 1400 < 120) { lx.fillStyle = '#fff'; lx.fillRect(X + 2, Y - 6, 1, 1); }   // a glint draws the eye
+      if (near && near[4] === id && GEAR[v]) text(lx, GEAR[v].name, X, Y - 13, 1, GEAR[v].color, 'center');
+    }
   }
   // wall shadows
   lx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -342,12 +374,13 @@ function draw() {
     blit(lx, striderSpr(step, hot), P(x), P(y) + 5);
     if (hp < 1) { lx.fillStyle = '#0b0a08'; lx.fillRect(P(x) - 7, P(y) - 12, 15, 3); lx.fillStyle = '#ff8a2a'; lx.fillRect(P(x) - 6, P(y) - 11, Math.max(1, Math.round(13 * hp)), 1); }
   } });
+  for (const p of st.players) if (p.s === 'in' && p.stim && Math.random() < 0.6) parts.push({ x: p.x + (Math.random() - 0.5) * 12, y: p.y + 6, vx: 0, vy: 0, life: 0.3, col: '#ffd23f', size: 1 });
   for (const p of st.players) if (p.s === 'in') things.push({ y: p.y, d: () => {
     const X = P(p.x), Y = P(p.y), moving = now - (seen[p.id] || {}).moving < 150, flip = Math.cos(p.aim) < 0;
     lx.fillStyle = '#0008'; lx.fillRect(X - 4, Y + 3, 9, 2);
     const gun = () => {   // the gun, pointing where they aim
       const ca = Math.cos(p.aim), sa = Math.sin(p.aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
-      for (let i = 2; i < 8; i++) { lx.fillStyle = i === 7 ? TIER[p.gun] : '#1e1c1a'; lx.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
+      for (let i = 2; i < 8; i++) { lx.fillStyle = i === 7 ? (GEAR[p.kit[0]] || {}).color || '#ccc' : '#1e1c1a'; lx.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
       if (p.f) { lx.fillStyle = '#fff4a0'; lx.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2); lx.fillStyle = '#ffb030'; lx.fillRect(Math.round(gx + ca * 10), Math.round(gy + sa * 10), 1, 1); }
     };
     if (Math.sin(p.aim) < 0) gun();   // aiming up: the gun is behind them
@@ -399,14 +432,36 @@ function draw() {
   for (const [x, y, on] of st.lifts) {
     const X = P(x) + ox, Y = P(y) + oy;
     if (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3) continue;
-    const mx = Math.max(5, Math.min(LW - 6, X)), my = Math.max(22, Math.min(LH - 6, Y));
+    const mx = Math.max(5, Math.min(LW - 6, X)), my = Math.max(34, Math.min(LH - 6, Y));
     const rival = on.some(id => id !== me);
     lx.fillStyle = rival && blink ? '#ff3a2a' : '#0b0a08'; lx.fillRect(mx - 4, my - 4, 9, 9);
     for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { lx.fillStyle = (i + j) % 4 < 2 ? '#e8b830' : '#16130f'; lx.fillRect(mx - 3 + i, my - 3 + j, 1, 1); }
     text(lx, 'LIFT', Math.max(10, Math.min(LW - 10, mx)), my < LH / 2 ? my + 7 : my - 12, 1, '#e8b830', 'center');
   }
 
+  // scanner: raiders nearby but out of view show up at the screen edge
+  if (self.s === 'in' && self.kit[3] === 'scanner') for (const p of st.players) {
+    if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
+    const X = P(p.x) + ox, Y = P(p.y) + oy;
+    if (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3) continue;
+    const mx = Math.max(4, Math.min(LW - 5, X)), my = Math.max(34, Math.min(LH - 5, Y));
+    lx.fillStyle = blink ? '#ff3a2a' : '#7a1a10'; lx.fillRect(mx - 3, my - 3, 7, 7); lx.fillStyle = p.color; lx.fillRect(mx - 1, my - 1, 3, 3);
+  }
   ctx.drawImage(lc, 0, 0, LW * PX, LH * PX);
+
+  // the equip card: stand on gear to see how it compares, tap to swap
+  const offer = self.s === 'in' && self.offer ? st.items.find(it => it[4] === self.offer) : null;
+  const card = document.getElementById('offer');
+  if (!offer) { if (offerId) { card.style.display = 'none'; offerId = 0; } }
+  else if (offerId !== self.offer && GEAR[offer[3]]) {
+    offerId = self.offer;
+    const g = GEAR[offer[3]], cur = GEAR[self.kit[SLOTS.indexOf(g.slot)]];
+    card.style.display = 'block'; card.style.borderColor = g.color;
+    card.querySelector('.slot').textContent = g.slot.toUpperCase();
+    card.querySelector('.nm').textContent = g.name; card.querySelector('.nm').style.color = g.color;
+    card.querySelector('.ds').textContent = g.desc;
+    card.querySelector('.vs').textContent = cur ? `Now: ${cur.name} (${cur.desc.toLowerCase()})` : 'Now: nothing';
+  }
 
   // ---------- HUD ----------
   const live = self.s === 'in', late = st.t <= st.late && st.phase === 'live';
@@ -416,8 +471,8 @@ function draw() {
     ctx.fillStyle = '#0b0a08'; ctx.fillRect(10, 10, 84, 10); ctx.fillStyle = '#3a0c10'; ctx.fillRect(12, 12, 80, 6);
     ctx.fillStyle = self.hp < 30 && blink ? '#ff8a8a' : '#d8232e'; ctx.fillRect(12, 12, Math.round(80 * self.hp / 100), 6);
     if (self.ar) { ctx.fillStyle = '#7ab8ff'; ctx.fillRect(12, 12, Math.round(80 * self.ar / 100), 2); }
-    text(ctx, `PACK ${self.pack}`, 10, 26, 2, '#ffd27a');
-    text(ctx, weapons[self.gun] || '', 10, 40, 1, TIER[self.gun] || '#ccc');
+    text(ctx, `PACK ${self.pack}/${self.cap}`, 10, 26, 2, self.pack >= self.cap && blink ? '#ff8a5a' : '#ffd27a');
+    self.kit.filter((v, i) => v && i !== 2).forEach((v, i) => text(ctx, GEAR[v].name, 10, 40 + i * 9, 1, GEAR[v].color));
   }
   text(ctx, `STASH ${self.stash || 0}`, w - 10, 10, 2, '#c8bca0', 'right');
   (st.feed || []).slice(-4).forEach((f, i) => text(ctx, f, w - 10, 28 + i * 9, 1, '#d8c8a8', 'right'));
@@ -432,8 +487,8 @@ function draw() {
   if (st.phase === 'over') {
     const rows = [...st.players].sort((a, b) => b.stash - a.stash).slice(0, 6).map(p => [`${clean(p.name)}  ${p.stash}  (${p.kills} K)`, 2, p.id === me ? '#ffffff' : p.color]);
     msg([['RAID OVER', 4, '#e8b830'], ...rows, [`NEXT RAID IN ${st.over}`, 2, '#a89f8e']]);
-  } else if (self.s === 'dead') msg([['YOU DIED', 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [self.lost ? `DROPPED ${self.lost} SCRAP` : 'YOU CARRIED NOTHING', 2, '#ffd27a'], [again, 2, '#a89f8e']]);
-  else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.haul} SCRAP BANKED`, 2, '#ffd27a'], [`STASH ${self.stash}`, 2, '#e8dcc0'], [again, 2, '#a89f8e']]);
+  } else if (self.s === 'dead') msg([['YOU DIED', 4, '#ff5a3a'], [`KILLED BY ${clean(self.killer)}`, 2, '#e8dcc0'], [self.lost ? `DROPPED ${self.lost} SCRAP AND YOUR GEAR` : 'YOUR GEAR IS LOST', 2, '#ffd27a'], ...(self.saved ? [[`LOCKBOX SAVED ${self.saved}`, 2, '#9a9aa8']] : []), [again, 2, '#a89f8e']]);
+  else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.haul} SCRAP BANKED`, 2, '#ffd27a'], [`STASH ${self.stash}`, 2, '#e8dcc0'], ['GEAR KEPT FOR NEXT DROP', 2, '#8ce36a'], [again, 2, '#a89f8e']]);
   else if (self.s === 'wait') msg([['RAID IN PROGRESS', 3, '#e8b830'], [`NEXT RAID IN ${mmss(st.t + 8)}`, 2, '#a89f8e']]);
 
   // the joystick
