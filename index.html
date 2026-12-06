@@ -23,13 +23,14 @@
   <h1>🧟 Zombie Link</h1>
   <p>Drag anywhere to move. You shoot automatically.<br>
   Stay close to friends: you <b>link up</b>, heal, shoot faster, and the beam between you burns zombies.<br>
+  Grab ✚ medkits to heal — the heal is shared with everyone linked to you.<br>
   Stand on a fallen friend to revive them.</p>
   <input id="name" placeholder="Your name" maxlength="12">
   <button id="go">PLAY</button>
 </div>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let me = null, st = null, ws;
+let me = null, st = null, ws, floaters = [];
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -45,7 +46,12 @@ document.getElementById('go').onclick = () => {
   document.getElementById('join').remove();
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => ws.send(JSON.stringify({ type: 'name', name }));
-  ws.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'you') me = d.id; else st = d; };
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.type === 'you') { me = d.id; return; }
+    st = d;
+    for (const [id, n] of d.heals || []) floaters.push({ id, n, t: performance.now() });
+  };
   ws.onclose = () => setTimeout(() => location.reload(), 1000);
 };
 
@@ -115,6 +121,14 @@ function draw() {
       ctx.fill();
     }
   }
+  // medkits: white box with a red cross, gently bobbing
+  const bob = Math.sin(performance.now() / 250) * 2;
+  for (const [x, y] of st.medkits || []) {
+    ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(x, y + 13, 11, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f4f4f4'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 11, y - 11 + bob, 22, 22, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e02424'; ctx.fillRect(x - 3, y - 8 + bob, 6, 16); ctx.fillRect(x - 8, y - 3 + bob, 16, 6);
+  }
   // bullets
   ctx.fillStyle = '#ff6';
   for (const [x, y] of st.bullets) ctx.fillRect(x - 3, y - 3, 6, 6);
@@ -127,6 +141,17 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.fillText(p.dead ? '💀 ' + p.name : p.name, p.x, p.y - 26);
     ctx.fillStyle = '#400'; ctx.fillRect(p.x - 18, p.y - 22, 36, 4);
     ctx.fillStyle = '#4e4'; ctx.fillRect(p.x - 18, p.y - 22, 36 * p.hp / 100, 4);
+    ctx.globalAlpha = 1;
+  }
+  // heal pops: green ring + rising "+N" on everyone who got a share
+  const now = performance.now();
+  floaters = floaters.filter(f => now - f.t < 1200);
+  for (const f of floaters) {
+    const p = byId[f.id]; if (!p) continue;
+    const k = (now - f.t) / 1200;
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = '#5f5'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 16 + k * 30, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#7f7'; ctx.font = 'bold 18px system-ui'; ctx.fillText('+' + f.n, p.x, p.y - 40 - k * 30);
     ctx.globalAlpha = 1;
   }
   ctx.restore();

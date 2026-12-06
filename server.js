@@ -11,6 +11,7 @@ const sizeFor = n => Math.min(5000, 1500 + 250 * n);
 let size = sizeFor(1);
 const LINK_RANGE = 260;            // players closer than this are "linked"
 const TICK = 1000 / 30;
+const MEDKIT_HEAL = 60;            // shared between the picker and everyone linked to them
 // distinct player colors, handed out in order (none are zombie-green)
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#ff9f1c', '#ffffff', '#ff6fb5', '#3ddbd9'];
 
@@ -20,7 +21,7 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server });
 
-let players = {}, zombies = [], bullets = [], nextId = 1, time = 0, resetTimer = 0;
+let players = {}, zombies = [], bullets = [], medkits = [], nextId = 1, time = 0, resetTimer = 0;
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -36,7 +37,7 @@ function spawnPlayer(p) {
 }
 
 function reset() {
-  zombies = []; bullets = []; time = 0;
+  zombies = []; bullets = []; medkits = []; time = 0;
   size = sizeFor(Object.keys(players).length);
   for (const p of Object.values(players)) { spawnPlayer(p); p.score = 0; }
 }
@@ -125,6 +126,29 @@ function update() {
   }
   bullets = bullets.filter(b => b.life > 0);
 
+  // medkits: spawn near a random living player, a few at a time
+  if (alive.length && medkits.length < 1 + Math.ceil(alive.length / 2) && Math.random() < dt / 5) {
+    const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2), r = rand(200, 500);
+    medkits.push({ x: Math.max(-half + 30, Math.min(half - 30, t.x + Math.cos(a) * r)),
+                   y: Math.max(-half + 30, Math.min(half - 30, t.y + Math.sin(a) * r)) });
+  }
+  // pick up: the heal is shared with everyone linked to you, most hurt first
+  const heals = [];
+  medkits = medkits.filter(m => {
+    const p = alive.find(p => dist(p, m) < 26);
+    if (!p) return true;
+    const group = [p, ...linked.filter(l => l.includes(p)).map(l => (l[0] === p ? l[1] : l[0]))];
+    if (!group.some(q => q.hp < 100)) return true;          // nobody needs it: leave it for later
+    const got = new Map(group.map(q => [q, 0]));
+    for (let left = MEDKIT_HEAL; left > 0; left--) {
+      const low = group.reduce((a, b) => (b.hp < a.hp ? b : a));
+      if (low.hp >= 100) break;
+      low.hp = Math.min(100, low.hp + 1); got.set(low, got.get(low) + 1);
+    }
+    for (const [q, n] of got) if (n > 0) heals.push([q.id, n]);
+    return false;
+  });
+
   for (const z of zombies) {
     // chase nearest living player
     let t = null, td = Infinity;
@@ -144,6 +168,8 @@ function update() {
     players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     bullets: bullets.map(b => [b.x | 0, b.y | 0]),
+    medkits: medkits.map(m => [m.x | 0, m.y | 0]),
+    heals,
     links: linked.map(([a, b]) => [a.id, b.id]),
   });
   for (const c of wss.clients) if (c.readyState === 1) c.send(state);
