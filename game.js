@@ -18,6 +18,9 @@ const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a
 // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
 // and back off once hurt. After that they hunt.
 const BOT_CALM = [140, 190], CALM = { sight: 140, reach: 120, flee: 70 }, HUNT = { sight: 300, flee: 45 };
+// against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
+// while calm they only notice a person who comes close or shoots them
+const VS_HUMAN = { acquire: 0.75, spread: 0.1, calmSight: 90 };
 // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
 const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
   [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
@@ -122,7 +125,15 @@ function createMatch({ onWalls = () => {} } = {}) {
       x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
-    if (phase === 'live' && time < JOIN_WINDOW) deploy(p);   // just after the start you can still drop in
+    if (bot) { if (phase === 'live' && time < JOIN_WINDOW) deploy(p); return p; }
+    // a person never waits: early on they drop in; later they take a bot's place (so the match keeps its size),
+    // or if nobody else is still in this match, a fresh one starts for everyone
+    if (phase === 'live' && time >= JOIN_WINDOW && !humans().some(h => h !== p && h.state === 'in')) { newMatch(); return p; }
+    if (phase === 'live') {
+      const b = raiders().filter(o => o.bot).sort((x, y) => near(y) - near(x))[0];   // the bot furthest from any person
+      if (b && time >= JOIN_WINDOW) { dropDrone(b); delete players[b.id]; }
+      deploy(p);
+    }
     return p;
   }
   // bots fill the match up to RAIDERS, leaving as real players arrive
@@ -134,12 +145,18 @@ function createMatch({ onWalls = () => {} } = {}) {
     }
     for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
   }
-  // drop in somewhere in the city, as far as possible from everyone else
+  const near = b => Math.min(9999, ...humans().filter(h => h.state === 'in').map(h => dist(h, b)));
+  // drop in somewhere in the city, as far as possible from everyone else (mid-match: inside the storm's circle)
   function deploy(p) {
-    const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
+    const half = size / 2, late = time >= JOIN_WINDOW, others = raiders().filter(o => o !== p);
+    const lim = half * 0.85, spot = () => {
+      if (!late) return { x: rand(-lim, lim), y: rand(-lim, lim) };
+      const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * zone.r * 0.8;
+      return { x: clamp(zone.x + Math.cos(a) * r, -lim, lim), y: clamp(zone.y + Math.sin(a) * r, -lim, lim) };
+    };
     let best = null, bestD = -1;
     for (let i = 0; i < 24; i++) {
-      const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
+      const o = spot(), s = freeSpot(o.x, o.y, 20, half);
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
@@ -258,7 +275,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
     const sight = time < b.calm ? CALM.sight : HUNT.sight;
     b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
-    for (const o of raiders()) if (o !== b && dist(b, o) < sight && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
+    for (const o of raiders()) if (o !== b && dist(b, o) < (o.bot || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
     if (Math.random() < 0.15) b.strafe = -b.strafe;
     return true;
   }
@@ -327,7 +344,7 @@ function createMatch({ onWalls = () => {} } = {}) {
 
   // ---------- shooting: players aim and pull the trigger; bots pick a target and aim for it ----------
   function fire(p, W, a) {
-    const spread = W.spread + (p.bot ? BOT_SPREAD : 0);
+    const spread = W.spread + (p.bot ? (p.tgt && !p.tgt.bot ? VS_HUMAN.spread : BOT_SPREAD) : 0);
     for (let i = 0; i < (W.pellets || 1); i++) {
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
@@ -354,10 +371,10 @@ function createMatch({ onWalls = () => {} } = {}) {
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
     const reach = time < p.calm && time - p.hurtT > 3 ? CALM.reach : W.range + RAIDER_R;   // early on, bots only open fire up close (or if shot)
-    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < reach;
+    const ok = t => t && t.state === 'in' && t !== p && dist(p, t) < (t.bot || time >= p.calm || t === p.foe ? reach : VS_HUMAN.calmSight);
     if (!ok(p.tgt) || (tick + p.id) % 6 === 0) {   // re-pick a few times a second, sticking with the current target if still good
       let best = ok(p.tgt) && !blocked(p, p.tgt) ? p.tgt : null, bd = best ? dist(p, best) * 0.8 : Infinity;
-      const cands = raiders().filter(t => t !== p && dist(p, t) < reach).sort((a, b) => dist(p, a) - dist(p, b));
+      const cands = raiders().filter(ok).sort((a, b) => dist(p, a) - dist(p, b));
       for (const t of cands) { if (dist(p, t) >= bd) break; if (!blocked(p, t)) { best = t; break; } }
       if (best !== p.tgt) p.acq = 0;
       p.tgt = best;
@@ -366,7 +383,7 @@ function createMatch({ onWalls = () => {} } = {}) {
     p.acq += DT;
     const t = p.tgt, lead = BOT_LEAD * dist(p, t) / W.speed;   // half-lead moving targets: dodging works on bots
     p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
-    if (p.acq >= BOT_ACQUIRE && p.cool <= 0) fire(p, W, p.aim);
+    if (p.acq >= (t.bot ? BOT_ACQUIRE : VS_HUMAN.acquire) && p.cool <= 0) fire(p, W, p.aim);
   }
   function equip(p, it) {
     const g = GEAR[it.v], old = p.kit[g.slot];

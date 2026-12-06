@@ -14,7 +14,8 @@ Tiny multiplayer 8-bit battle royale for phones. Deep underground, people remote
   - Gadget: repair nanites (repair out of combat), overclock (speed burst when hit), sensor suite (shows drones nearby at the screen edge)
 - **The storm.** A rust storm that scrambles drone signals closes in, in stages. A dotted line shows where it will close to next, and a SAFE marker points there when it's off screen. Outside it your feed fills with static and your drone loses health every second, more with each stage, and armor doesn't help.
 - **One drone.** When yours goes down, its parts spill on the ground, the feed cuts to static (SIGNAL LOST) and you watch the rest of the match through other drones' feeds. The last drone standing wins; the results rank everyone by place. If every human is out, the next match starts a few seconds later.
-- You can join a match in its first 12 seconds; after that you watch until the next one. Your wins are kept on your phone.
+- You never wait to play. In a match's first 12 seconds you drop in; later you take a bot's place (fresh, with a pistol, inside the storm's circle), and if nobody else is still playing, a fresh match starts. Your wins are kept on your phone.
+- **Bots** fill each match to 8 drones. For their first few minutes they mostly loot, and against people they react a little slower and aim a little worse than against each other, so a person can hold their own.
 - **Rooms.** Each room holds up to 8 people. When one fills up, the next player gets a new room, so several matches can run at once.
 
 ## How it's built

@@ -42,13 +42,17 @@ ok(b.state === 'dead' && b.killer === 'THE STORM' && b.place === 3, `the storm c
 // last one standing
 g.damageRaider(c, 999, a); g.update();
 ok(g.phase === 'over' && a.place === 1 && c.place === 2 && a.kills === 1, 'the last one standing wins');
-// late joiners watch; when every human is out the match ends early
-run(9); const late = (g.time = g.JOIN_WINDOW + 1, g.addPlayer('D', false));
-ok(late.state === 'spec', 'joining after the first seconds of a match means you watch until the next');
-const bot = g.addPlayer('🤖 Z', true); g.deploy(bot); park(bot, 2000, 2000);
-for (const p of [a, b, c]) g.damageRaider(p, 999, null);
-run(6, () => park(bot, 0, 0));
+// late joiners never wait: they take a bot's place, or start a fresh match if nobody else is playing
+run(9); const bot = g.addPlayer('🤖 Z', true); g.deploy(bot); g.time = g.JOIN_WINDOW + 1;
+const late = g.addPlayer('D', false);
+ok(late.state === 'in' && !g.players[bot.id] && g.phase === 'live', 'joining mid-match drops you in, in place of a bot');
+const bot2 = g.addPlayer('🤖 Y', true); g.deploy(bot2); park(bot2, 2000, 2000);
+for (const p of [a, b, c, late]) g.damageRaider(p, 999, null);
+run(6, () => park(bot2, 0, 0));
 ok(g.phase === 'over', 'with every human out, the match ends a few seconds later');
+run(9); for (const p of [a, b, c, late]) g.damageRaider(p, 999, null); g.time = g.JOIN_WINDOW + 5;
+const solo = g.addPlayer('E', false);
+ok(solo.state === 'in' && g.time < 1 && [a, b, c, late].every(p => p.state === 'in'), 'joining when nobody else is still in starts a fresh match for everyone');
 
 // aim assist (always on): a shot aimed close to a drone bends onto it; it never fires for you
 const S = (await import('../shared/sim.js')).default;
