@@ -8,7 +8,8 @@ import nipplejs from 'nipplejs';
 import { zzfx, ZZFX } from 'zzfx';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
-let room = null, me = 0, GEAR = {}, SLOTS = ['weapon', 'armor', 'gadget'], walls = [], offerId = 0, watchId = 0, wonMatch = -1;
+const { GEAR, SLOTS } = S;   // the gear table is shared with the server
+let room = null, me = 0, walls = [], offerId = 0, watchId = 0, wonMatch = -1;
 let dpr = window.devicePixelRatio || 1;
 
 // ---------- a tiny 3x5 pixel font (5 rows of 3) ----------
@@ -223,7 +224,7 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
 let lastTouchEnd = 0;
 document.addEventListener('touchend', e => { const t = Date.now(); if (t - lastTouchEnd < 350 && e.target.tagName !== 'INPUT') e.preventDefault(); lastTouchEnd = t; }, { passive: false });
 
-const shown = p => predict ? { x: predict.value(p, 'x'), y: predict.value(p, 'y') } : p;   // where to draw a drone
+const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   // where to draw a drone
 
 document.querySelector('#offer button').addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
@@ -231,7 +232,6 @@ document.querySelector('#offer button').addEventListener('pointerdown', e => {
 });
 
 // ---------- the scene ----------
-const mmss = t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 class Battle extends Phaser.Scene {
   constructor() { super('battle'); }
 
@@ -300,12 +300,12 @@ class Battle extends Phaser.Scene {
   }
 
   // ---- pooled drawing helpers ----
-  img(key, canvas, x, y, depth, alpha = 1) {
+  img(key, canvas, x, y, depth) {
     if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
     const pool = this.pools.wimg; let o = pool[this.ni++];
     if (!o) { o = this.add.image(0, 0, key); this.world.add(o); pool.push(o); }
     if (o.texture.key !== key) o.setTexture(key);
-    return o.setPosition(x, y).setOrigin(Math.round(canvas.width / 2) / canvas.width, 1).setDepth(depth).setAlpha(alpha).setVisible(true);
+    return o.setPosition(x, y).setOrigin(Math.round(canvas.width / 2) / canvas.width, 1).setDepth(depth).setVisible(true);
   }
   text(layer, s, x, y, sc, col, align = 'left', depth = 1e6 + 1) {
     const pool = layer === 'w' ? this.pools.wtxt : this.pools.htxt, i = layer === 'w' ? this.nw++ : this.nh++;
@@ -480,7 +480,7 @@ class Battle extends Phaser.Scene {
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
       const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (flip ? -2 : 2), gy = Y - 3;
       for (let i = 2; i < 8; i++) { gg.fillStyle(i === 7 ? hex((GEAR[p.weapon] || {}).color || '#cccccc') : 0x1e1c1a, 1); gg.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
-      if (now - (this.lastShotAt(p.id)) < 70) {   // muzzle flash
+      if (now - (this.lastShot[p.id] ?? -1e9) < 70) {   // muzzle flash
         gg.fillStyle(0xfff4a0, 1); gg.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2);
         gg.fillStyle(0xffb030, 1); gg.fillRect(Math.round(gx + ca * 10), Math.round(gy + sa * 10), 1, 1);
       }
@@ -634,7 +634,6 @@ class Battle extends Phaser.Scene {
       ui.fillStyle(0xfff3cf, 1); ui.fillRect(bx - 9, by - 1, 7, 2); ui.fillRect(bx + 3, by - 1, 7, 2); ui.fillRect(bx - 1, by - 9, 2, 7); ui.fillRect(bx - 1, by + 3, 2, 7);
     }
   }
-  lastShotAt(id) { return this.lastShot[id] || -1e9; }
 }
 
 // ---------- joining: Colyseus finds (or makes) a room with space and keeps its state in sync ----------
@@ -656,7 +655,7 @@ document.getElementById('go').onclick = async () => {
     startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');
-  room.onMessage('you', d => { me = d.id; GEAR = d.gear; SLOTS = d.slots; });
+  room.onMessage('you', d => { me = d.id; });
   room.onMessage('walls', ws => { buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws; });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
   room.onLeave(() => setTimeout(() => location.reload(), 1000));

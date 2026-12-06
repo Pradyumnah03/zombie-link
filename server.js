@@ -12,7 +12,7 @@ const { z } = require('zod');
 const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t } = require('@colyseus/schema');
-const { init, createMatch, GEAR, SLOTS, TICK, armorOf } = require('./game');
+const { init, createMatch, SLOTS, TICK, armorOf } = require('./game');
 
 const PORT = +process.env.PORT || 3000;
 
@@ -120,7 +120,7 @@ class BattleRoom extends Room {
     this.match.input(p, 'name', { name: options && options.name });
     this.match.syncBots();
     client.userData = { p };
-    client.send('you', { id: p.id, gear: GEAR, slots: SLOTS });
+    client.send('you', { id: p.id });
     client.send('walls', this.walls);
     mirror(this.match, this.state);
   }
