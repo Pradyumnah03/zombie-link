@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Zombie Link</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: #111d; color: #eee; text-align: center; padding: 20px; }
+  #join h1 { margin: 0; font-size: 34px; color: #7f7; }
+  #join p { margin: 0; max-width: 320px; line-height: 1.4; color: #bbb; }
+  #join input, #join button { font-size: 20px; padding: 12px 16px; border-radius: 10px; border: 0; width: 240px; }
+  #join button { background: #4c4; color: #000; font-weight: bold; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="join">
+  <h1>🧟 Zombie Link</h1>
+  <p>Drag anywhere to move. You shoot automatically.<br>
+  Stay close to friends: you <b>link up</b>, heal, shoot faster, and the beam between you burns zombies.<br>
+  Stand on a fallen friend to revive them.</p>
+  <input id="name" placeholder="Your name" maxlength="12">
+  <button id="go">PLAY</button>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let me = null, st = null, ws;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+document.getElementById('name').value = localStorage.zname || '';
+document.getElementById('go').onclick = () => {
+  const name = document.getElementById('name').value.trim() || 'Player';
+  localStorage.zname = name;
+  document.getElementById('join').remove();
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'name', name }));
+  ws.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'you') me = d.id; else st = d; };
+  ws.onclose = () => setTimeout(() => location.reload(), 1000);
+};
+
+// ---- input: floating touch joystick (mouse + keyboard also work) ----
+let stick = null; const R = 60;
+const keys = {};
+function send(dx, dy) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'input', dx, dy })); }
+function stickMove(x, y) {
+  let dx = x - stick.ox, dy = y - stick.oy; const l = Math.hypot(dx, dy);
+  if (l > R) { dx *= R / l; dy *= R / l; }
+  stick.x = stick.ox + dx; stick.y = stick.oy + dy;
+  send(dx / R, dy / R);
+}
+cv.addEventListener('pointerdown', e => { stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', e => { if (stick && e.pointerId === stick.id) stickMove(e.clientX, e.clientY); });
+const end = e => { if (stick && e.pointerId === stick.id) { stick = null; send(0, 0); } };
+addEventListener('pointerup', end); addEventListener('pointercancel', end);
+function keyInput() {
+  send((keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0),
+       (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0));
+}
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (!keys[k]) { keys[k] = 1; keyInput(); } });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; keyInput(); });
+
+// ---- render ----
+function draw() {
+  requestAnimationFrame(draw);
+  const w = innerWidth, h = innerHeight;
+  ctx.fillStyle = '#1b1f1b'; ctx.fillRect(0, 0, w, h);
+  if (!st) return;
+  const byId = {}; for (const p of st.players) byId[p.id] = p;
+  const self = byId[me] || { x: 1000, y: 1000 };
+  // zoom out a bit on small screens so you can see what's coming
+  const zoom = Math.min(1, Math.min(w, h) / 600);
+  ctx.save();
+  ctx.translate(w / 2, h / 2); ctx.scale(zoom, zoom); ctx.translate(-self.x, -self.y);
+
+  // grid + world border
+  ctx.strokeStyle = '#263026'; ctx.lineWidth = 1;
+  for (let x = 0; x <= 2000; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 2000); ctx.stroke(); }
+  for (let y = 0; y <= 2000; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(2000, y); ctx.stroke(); }
+  ctx.strokeStyle = '#a33'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, 2000, 2000);
+
+  // link beams
+  for (const [a, b] of st.links) {
+    const A = byId[a], B = byId[b]; if (!A || !B) continue;
+    const flick = 0.75 + Math.random() * 0.25;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+    ctx.strokeStyle = `rgba(80,240,255,${0.18 * flick})`; ctx.lineWidth = 26; ctx.stroke(); // outer glow
+    ctx.strokeStyle = `rgba(80,240,255,${0.45 * flick})`; ctx.lineWidth = 12; ctx.stroke(); // inner glow
+    ctx.strokeStyle = `rgba(230,255,255,${flick})`; ctx.lineWidth = 4; ctx.stroke();       // hot core
+  }
+  // zombies
+  for (const [x, y, r] of st.zombies) {
+    const big = r > 15;
+    ctx.fillStyle = big ? '#3f6b2a' : '#6aa84f';
+    ctx.strokeStyle = '#142409'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    // glowing red eyes, facing the player you're watching
+    const a = Math.atan2(self.y - y, self.x - x), e = r * 0.35, f = r * 0.45;
+    ctx.fillStyle = '#ff2a2a';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * f + Math.cos(a + Math.PI / 2) * e * s, y + Math.sin(a) * f + Math.sin(a + Math.PI / 2) * e * s, Math.max(2.5, r * 0.18), 0, 7);
+      ctx.fill();
+    }
+  }
+  // bullets
+  ctx.fillStyle = '#ff6';
+  for (const [x, y] of st.bullets) ctx.fillRect(x - 3, y - 3, 6, 6);
+  // players
+  ctx.textAlign = 'center'; ctx.font = 'bold 14px system-ui';
+  for (const p of st.players) {
+    ctx.globalAlpha = p.dead ? 0.35 : 1;
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 7); ctx.fill();
+    if (p.id === me) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.fillStyle = '#fff'; ctx.fillText(p.dead ? '💀 ' + p.name : p.name, p.x, p.y - 26);
+    ctx.fillStyle = '#400'; ctx.fillRect(p.x - 18, p.y - 22, 36, 4);
+    ctx.fillStyle = '#4e4'; ctx.fillRect(p.x - 18, p.y - 22, 36 * p.hp / 100, 4);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // arrows pointing to off-screen teammates (so you can find each other)
+  for (const p of st.players) {
+    if (p.id === me) continue;
+    const dx = (p.x - self.x) * zoom, dy = (p.y - self.y) * zoom;
+    if (Math.abs(dx) < w / 2 - 20 && Math.abs(dy) < h / 2 - 20) continue;
+    const a = Math.atan2(dy, dx), s = Math.min((w / 2 - 24) / Math.abs(Math.cos(a)), (h / 2 - 24) / Math.abs(Math.sin(a)));
+    ctx.save(); ctx.translate(w / 2 + Math.cos(a) * s, h / 2 + Math.sin(a) * s); ctx.rotate(a);
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.fill();
+    ctx.restore();
+  }
+
+  // HUD
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'left';
+  const mm = String(Math.floor(st.t / 60)), ss = String(st.t % 60).padStart(2, '0');
+  ctx.fillText(`⏱ ${mm}:${ss}   🧟 ${st.zombies.length}   👥 ${st.players.length}`, 12, 26);
+  ctx.textAlign = 'right';
+  [...st.players].sort((a, b) => b.score - a.score).slice(0, 5)
+    .forEach((p, i) => { ctx.fillStyle = p.color; ctx.fillText(`${p.name} ${p.score}`, w - 12, 26 + i * 20); });
+  ctx.textAlign = 'center';
+  if (self.dead) {
+    ctx.fillStyle = '#f66'; ctx.font = 'bold 22px system-ui';
+    ctx.fillText(st.reset ? 'Everyone is down… restarting' : 'You are down! Wait for a friend to revive you', w / 2, h / 2 - 60);
+  }
+
+  // joystick
+  if (stick) {
+    ctx.strokeStyle = '#fff6'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(stick.ox, stick.oy, R, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.arc(stick.x, stick.y, 24, 0, 7); ctx.fill();
+  }
+}
+draw();
+</script>
+</body>
+</html>

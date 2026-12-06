@@ -1,0 +1,16 @@
+{
+  "name": "zombie-link",
+  "version": "1.0.0",
+  "description": "Tiny multiplayer zombie survival game for phones",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
