@@ -75,9 +75,14 @@ const S = (await import('../shared/sim.js')).default;
   ok(shoot(0.18) < 100, 'aiming 10 degrees off a drone still hits');
   ok(shoot(0.6) === 100, 'aim assist does not reach a drone far off your aim');
   ok(shoot(0.05, 0) === 100, 'aim assist never fires for you');
-  setup(); hold(); B.hp = 100; A.aim = Math.PI;
+  setup(); hold(); B.hp = 100; A.face = Math.PI;
   g2.input(A, 'aim', { a: Math.PI, f: 1 }); g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 20; i++) { hold(); g2.update(); }
   ok(B.hp === 100, 'a tap facing away from a drone misses it');
+  // the gun follows a firm push on the move stick, ignores a thumb lifting off, and comes back after a shot
+  setup(); hold(); A.dx = 0, A.dy = 1; g2.update(); hold(); A.dx = 0.1; A.dy = -0.1; g2.update();
+  ok(Math.abs(A.aim - Math.PI / 2) < 1e-6, 'a light touch on the move stick does not swing the gun');
+  g2.input(A, 'aim', { a: 0.05, f: 1 }); g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 5; i++) { hold(); g2.update(); }
+  ok(Math.abs(A.aim - Math.PI / 2) < 1e-6, 'after a shot the gun points back the way you walked');
   const blocked = (a, b) => S.lineBlocked(g2.phys, a, b);
   g2.walls = [{ x: 60, y: -40, w: 30, h: 80, k: 'w' }]; hold();
   ok(S.assistTarget(A, 0, 300, [B], blocked) === null, 'aim assist does not lock onto a drone behind a wall');

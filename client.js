@@ -217,7 +217,9 @@ function sendAim(a, f) {
 }
 const flushAim = () => { if (aimWaiting && performance.now() - aimSentT >= 1000 / 30) { const m = aimWaiting; aimWaiting = null; sendAim(m.a, m.f); } };
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
-const facing = () => { const m = meState(); return m ? m.aim : 0; };
+// which way you face when not aiming: your own last firm push on the move stick, known here at once
+let face = null;
+const facing = () => { const m = meState(); face = S.faceOf(mv.dx, mv.dy, face ?? (m ? m.aim : 0)); return face; };
 const TOUCH = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;   // any touch screen gets the sticks
 function bindInput(canvas) {
   if (!TOUCH) {
@@ -624,7 +626,7 @@ class Battle extends Phaser.Scene {
     for (const p of players) if (p.s === 'in') {
       const s = pos(p), X = Math.round(s.rx / U), Y = Math.round(s.ry / U);
       if (p.stim && Math.random() < 0.6) this.fx.stim.explode(1, X + (Math.random() - 0.5) * 4, Y - 2);
-      const aim = p.id === me && aimA !== null ? aimA : p.aim;   // your own aim shows instantly
+      const aim = p.id === me ? aimA ?? facing() : p.aim;   // your own aim shows instantly
       // a moving drone faces the way it's going (legs stepping with the ground it covers); a still one faces its aim
       const moving = now - s.moving < 150, frame = moving ? 1 + (Math.floor(s.walk / 9) % 4) : 0;
       const flip = moving ? (Math.abs(s.vx) > 0.05 ? s.vx < 0 : !!s.flip) : Math.cos(aim) < 0; s.flip = flip;

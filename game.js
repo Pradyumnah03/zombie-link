@@ -440,8 +440,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const W = weaponOf(p);
     p.cool -= DT; p.fired = false;
     if (!p.trig) p.lock = null;   // the lock lasts while you hold the trigger
-    if (p.aimA !== null) p.aim = p.aimA;
-    else if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx);   // not aiming: face where you walk
+    // not aiming: the gun points the way you last walked, and comes back there after each shot
+    p.face = S.faceOf(p.dx, p.dy, p.face ?? p.aim);
+    p.aim = p.aimA !== null ? p.aimA : p.face;
     if ((p.trig || p.pull) && p.cool <= 0) {
       // aim assist, always on: a shot aimed close to a drone bends onto it (it never fires for you)
       const tap = p.pull && p.aimA === null;   // a tap on the aim stick: fire at what you're facing

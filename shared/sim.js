@@ -100,6 +100,10 @@ function castShot(phys, x, y, vx, vy, dt, shooter) {
 // near drone, which covers a wide angle, is easy to hit and a far one still needs a steady thumb. Once locked
 // on (prev), you stay on that drone in a wider window, so the lock doesn't flick between two drones; a tap
 // (no drag) picks the drone you're roughly facing.
+// a move stick pushed at least this far (of its reach) sets which way you face; a lighter touch, like a thumb
+// lifting off, doesn't swing the gun
+const FACE_MIN = 0.35;
+const faceOf = (dx, dy, prev) => (Math.hypot(dx, dy) >= FACE_MIN ? Math.atan2(dy, dx) : prev);
 const ASSIST = { width: 30, cone: 0.45, sticky: { width: 48, cone: 0.6 }, tap: { width: 140, cone: 0.9 } };
 const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 // the drone to lock onto: in range, close to the aim line at angle a, not behind a wall
@@ -119,4 +123,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
