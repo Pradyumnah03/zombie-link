@@ -19,6 +19,7 @@ const T = {
   BETWEEN: 6,           // seconds of results after a match
   LOBBY: 12,            // then this many seconds of matchmaking (pick a build) before everyone drops in together
   DONE_GRACE: 4,        // once every human is out of the match, it ends this many seconds later
+  JOIN_WINDOW: 20,      // a person who arrives this early in a match drops straight in (a bot makes room); later, they wait
   BOT_LEAD: 0.5, BOT_ACQUIRE: 0.4, BOT_SPREAD: 0.06,   // bots aim like a decent human, not a machine
   // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
   // and back off once hurt. After that they hunt.
@@ -42,7 +43,7 @@ const T = {
 const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
-const { BETWEEN, LOBBY, DONE_GRACE, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
+const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
   LAST_BONUS, CRATE_SALVAGE, CRATE_RELIC, BOT_RELIC, BOT_GREED, PEOPLE } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
@@ -159,14 +160,20 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const BOT_NAMES = ['Rook', 'Vex', 'Kade', 'Juno', 'Pike', 'Moss', 'Wren', 'Sable', 'Ash', 'Ixil', 'Oro', 'Thessa', 'Quill', 'Ume'];
   const humans = () => Object.values(players).filter(p => !p.bot);
   const raiders = () => Object.values(players).filter(p => p.state === 'in');
-  function addPlayer(name, bot) {
+  // a person's name, build and side come with their join (opts), so a drone that drops straight in launches as picked
+  function addPlayer(name, bot, opts = {}) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9, hitT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
-    // everyone waits for the next launch; a match only bots are left in isn't worth waiting for
-    if (!bot && phase === 'live' && !humans().some(h => h !== p && h.state === 'in')) startLobby();
+    if (!bot) for (const k of ['name', 'build', 'side']) if (opts[k] !== undefined) input(p, k, k === 'name' ? { name: opts.name } : { id: opts[k] });
+    // people play together: early in a match you drop straight in; later you wait for the next launch,
+    // unless only bots are left in it (then it isn't worth waiting for)
+    if (!bot && phase === 'live') {
+      if (!humans().some(h => h !== p && h.state === 'in')) startLobby();
+      else if (time < JOIN_WINDOW) { syncBots(); deploy(p); }
+    }
     return p;
   }
   // bots fill the match up to RAIDERS, leaving as real players arrive
@@ -176,7 +183,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const taken = new Set(Object.values(players).map(p => p.name));
       addPlayer(BOT_NAMES.find(n => !taken.has(n)) || 'Bot', true);
     }
-    for (const b of bots.slice(want)) { dropDrone(b); delete players[b.id]; }
+    // bots make room for people between matches, or early in one (never out of a fight in progress)
+    const spare = bots.filter(b => b.state !== 'in' || phase !== 'live' || time < JOIN_WINDOW).sort((a, b) => (a.state === 'in') - (b.state === 'in'));
+    for (const b of spare.slice(0, Math.max(0, bots.length - want))) { dropDrone(b); delete players[b.id]; }
   }
   // drop in somewhere in the city, as far as possible from everyone else, with your build
   function deploy(p) {
@@ -191,13 +200,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0,
-      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
+      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
     if (p.state !== 'in') return;
     const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
-    p.hurtT = time; p.ext = 0;   // a hit breaks off an extraction
+    p.hurtT = p.hitT = time; p.ext = 0;   // a hit breaks off an extraction (hitT: the white flash, which the storm doesn't give)
     if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
@@ -261,6 +270,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function startLobby() {
     phase = 'lobby'; lobbyT = 0; doneT = null;
     for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(PAID); }
+    syncBots();   // bots that stayed for the last match make room for the people waiting
   }
   // a drone leaves the city with what it carries
   function extract(p, bonus = 0) {
@@ -286,7 +296,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function endMatch(winner) {
     phase = 'over'; overT = 0;
     if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST DRONE STANDING`); extract(winner, LAST_BONUS); }
-    for (const p of raiders()) if (!p.place) p.place = 1;
+    // no last drone (every person is out): the bots still standing leave the field together, tied, so the
+    // results don't change under you while they keep fighting
+    const left = raiders();
+    for (const p of left) { p.place = left.length; Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false }); dropDrone(p); }
   }
 
   // ---------- bot raiders ----------
@@ -603,4 +616,4 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-module.exports = { init, createMatch, TUNE: T, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };

@@ -342,7 +342,7 @@ class Battle extends Phaser.Scene {
     this.pools = { wimg: [], wtxt: [], htxt: [], wgfx: [] };
     this.wallImgs = []; this.wallU = 0; this.mapKey = '';
     this.camX = 0; this.camY = 0; this.camSet = false;
-    this.seen = {}; this.shots = []; this.rings = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = '';
+    this.seen = {}; this.shots = []; this.rings = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = ''; this.kickT = -1e9; this.kickX = 0; this.kickY = 0; this.kickLen = 1; this.hurtT = -1e9;
 
     // sparks, dust and blood: Phaser particle emitters, fired in bursts
     const em = (tints, speed, life, scale = 1) => { const e = this.add.particles(0, 0, 'dot', { speed: { min: speed * 0.3, max: speed }, angle: { min: 0, max: 360 },
@@ -430,14 +430,18 @@ class Battle extends Phaser.Scene {
         this.fx.h.explode(4, x / U, y / U - 4);
         const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40); if (i >= 0) this.shots.splice(i, 1);
         if (e[3] === me) { this.hitMark = this.time.now; sfx('hit'); }
-        if (e[4] === me) { this.cameras.main.shake(120, 0.004); sfx('hurt'); if (this.time.now - this.cutT > this.cutLen) this.cut(0.18, '', 0.45); }
+        if (e[4] === me) {   // you were hit: a red flash at the edges and a small recoil away from the shooter (no random shake: on a phone it jitters)
+          sfx('hurt'); this.hurtT = this.time.now;
+          const sh = room.state.players.get(String(e[3])), m = meState();
+          if (sh && m) this.kick(m.x - sh.x, m.y - sh.y, 2, 160);
+        }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(14, x / U, y / U - 4);
         if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
-        if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
-        if (e[4] === me) this.cameras.main.shake(300, 0.01);
+        if (e[3] === me) this.floater('DRONE DOWN', '#ff5a3a');
+        if (e[4] === me) { const sh = room.state.players.get(String(e[3])), m = meState(); this.kick(sh && m ? m.x - sh.x : 0, sh && m ? m.y - sh.y : 1, 4, 320); }
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
       else if (k === 'l' && e[1] === me) { relics = Math.max(0, relics - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveRelics(); pickBuild(build); }   // launched: pay for the build
       else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics]
@@ -447,6 +451,13 @@ class Battle extends Phaser.Scene {
     }
   }
   // a burst of static across the feed: hits, death, and switching between drones' feeds
+  // the camera recoils up to px art pixels in direction (dx, dy) and eases back over ms; a new kick only
+  // replaces a weaker or older one, so steady fire doesn't keep the view moving
+  kick(dx, dy, px, ms) {
+    const now = this.time.now, left = Math.max(0, 1 - (now - this.kickT) / this.kickLen), d = Math.hypot(dx, dy) || 1;
+    if (left * Math.hypot(this.kickX, this.kickY) > px * 0.5) return;
+    this.kickT = now; this.kickLen = ms; this.kickX = (dx / d) * px; this.kickY = (dy / d) * px;
+  }
   cut(len, label = '', pow = 1) { this.cutT = this.time.now; this.cutLen = len * 1000; this.cutLabel = label; this.cutPow = pow; }
   // a blast ring out from a wreck at world (x, y), drawn with the tracers (no camera filter: on iPhone those
   // could leave the view zoomed in and stuck)
@@ -553,10 +564,12 @@ class Battle extends Phaser.Scene {
       }
       if (f) { this.camX += (pos(f).rx - this.camX) * Math.min(1, dt * 8); this.camY += (pos(f).ry - this.camY) * Math.min(1, dt * 8); }
     }
+    if (this.prevS === 'in' && self.s !== 'in') this.leftT = now;   // downed or extracted: the big message shows a moment, then gets out of the way
     if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); sfx('lost'); }
     if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; }
     this.prevS = self.s;
-    this.cameras.main.centerOn(Math.round(this.camX / U), Math.round(this.camY / U));
+    const kk = Math.max(0, 1 - (now - this.kickT) / this.kickLen) ** 2;   // the recoil, easing out
+    this.cameras.main.centerOn(Math.round(this.camX / U + this.kickX * kk), Math.round(this.camY / U + this.kickY * kk));
     const step = Math.floor(now / 140) % 2, blink = Math.floor(now / 250) % 2 === 0;
     const lo = this.low, top = this.top;
 
@@ -671,7 +684,12 @@ class Battle extends Phaser.Scene {
     for (let i = 0; i < 24; i++) { const sx = ((i * 97 + now / (40 + i)) % (LW + 20)) - 10, sy = (i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH; rect(Math.round(sx), Math.round(sy), 1, 1, 0xe8c896, 0.35); }
     const inStorm = self.s === 'in' && Math.hypot(self.x - z.x, self.y - z.y) > z.r;
     if (inStorm) for (let i = 0; i < 60; i++) rect(Math.round((i * 131 + now / 3) % LW), Math.round((i * 71 + now / 5 + i * i) % LH), 2, 1, i % 2 ? 0xff7832 : 0x78280f, i % 2 ? 0.5 : 0.6);
-    // static: a little while the storm scrambles your signal, a burst on a hit, a lot when the feed cuts
+    { // hit: a red glow at the screen's edges that fades in a quarter second
+      const hk = Math.max(0, 1 - (now - this.hurtT) / 260);
+      if (hk > 0) for (let i = 0; i < 4; i++) { const t = 2 + i * 2, a = 0.22 * hk * (1 - i / 4);
+        rect(0, 0, LW, t, 0xd8232e, a); rect(0, LH - t, LW, t, 0xd8232e, a); rect(0, t, t, LH - 2 * t, 0xd8232e, a); rect(LW - t, t, t, LH - 2 * t, 0xd8232e, a); }
+    }
+    // static: a little while the storm scrambles your signal, a lot when the feed cuts
     const cutK = Math.max(0, 1 - (now - this.cutT) / this.cutLen), amt = Math.max(inStorm ? 0.22 : 0, cutK * this.cutPow);
     if (amt > 0) {
       if (amt > 0.5) rect(0, 0, LW, LH, 0x0b0a08, (amt - 0.5) * 1.4);
@@ -718,7 +736,7 @@ class Battle extends Phaser.Scene {
       card.querySelector('.vs').textContent = cur ? `Now: ${cur.name} (${cur.desc.toLowerCase()})` : 'Now: nothing';
     }
 
-    const waiting = self.s !== 'in';
+    const waiting = st.phase !== 'live';   // the build picker: before a launch and on the results, not over a feed you're watching
     if ((buildBar.style.display === 'grid') !== waiting) buildBar.style.display = waiting ? 'grid' : 'none';
 
     // ---------- HUD (screen pixels) ----------
@@ -752,7 +770,7 @@ class Battle extends Phaser.Scene {
       }
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
-    st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, 28 + i * 9, 1, '#d8c8a8', 'right'));
+    st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? 82 : 28) + i * 9, 1, '#d8c8a8', 'right'));
 
     // big messages on a dark band
     const msg = lines => {
@@ -760,6 +778,14 @@ class Battle extends Phaser.Scene {
       ui.fillStyle(0x0e0a06, 0.82); ui.fillRect(0, y0, w, hh); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0, w, 2); ui.fillRect(0, y0 + hh - 2, w, 2);
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
+    // while you watch a match you're out of: one small strip under the HUD, so the feed stays visible
+    const strip = (head, col) => {
+      const fp = players.find(p => p.id === watchId && p.s === 'in'), y0 = 44;
+      ui.fillStyle(0x0e0a06, 0.72); ui.fillRect(0, y0, w, 30); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0 + 28, w, 2);
+      this.text('h', head + (fp ? `  WATCHING ${clean(fp.name)}` : ''), w / 2, y0 + 5, 1, col, 'center', 2);
+      this.text('h', st.next > 0 ? `NEXT LAUNCH IN ${st.next}` : 'WATCHING DRONE FEEDS', w / 2, y0 + 17, 1, '#a89f8e', 'center', 2);
+    };
+    const settled = st.phase === 'live' && self.s !== 'in' && (self.s === 'spec' || now - (this.leftT ?? -1e9) > 2500);
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
     if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}  ${stash} SALVAGE`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
@@ -767,7 +793,8 @@ class Battle extends Phaser.Scene {
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
         .map(p => [`${p.s === 'out' && p.place !== 1 ? 'OUT' : '#' + p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
       msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
+    } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  #${self.place}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'DRONES IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
+    else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
     else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
       [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
@@ -831,7 +858,7 @@ document.getElementById('go').onclick = async () => {
     ZZFX.audioContext.resume();   // sound can start now: this is a tap
     await S.initPhysics();
     const client = new Client(location.origin);
-    room = await client.joinOrCreate('battle', { name });
+    room = await client.joinOrCreate('battle', { name, build, side });   // your picks come with you, in case you drop straight in
     startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');

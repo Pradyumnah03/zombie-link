@@ -8,6 +8,7 @@
 //                          [--raiders 8] [--verbose]
 //
 // --raiders: drones in each match, bots filling in around the phones (the server's RAIDERS).
+// --build mix / --side mix: phones take turns through the builds and sides.
 // --greed: salvage the phone wants before it heads for a pad (it also goes once a pad is open and it's hurt).
 // --verbose: print each phone's state every couple of seconds (position, hp, goal, pad distance, extract progress).
 // --shots: save screenshots of the first phone at 1, 2 and 3 minutes, on a pad, and at the end.
@@ -20,7 +21,9 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const PHONES = +arg('phones', 1), MATCHES = +arg('matches', 1), PORT = +arg('port', 3100 + (process.pid % 500));
 const BUILD = arg('build', 'scavenger'), SIDE = arg('side', 'human'), RELICS = +arg('relics', 3), GREED = +arg('greed', 150);
 const VERBOSE = process.argv.includes('--verbose'), SHOTS = arg('shots', ''), SEED = arg('seed', ''), TUNE = arg('tune', process.env.TUNE || '');
-if (!S.BUILDS[BUILD]) throw new Error(`unknown build ${BUILD}: ${Object.keys(S.BUILDS).join(' ')}`);
+const SIDES = ['human', 'visitor'], BUILDS = Object.keys(S.BUILDS);
+const buildOf = n => (BUILD === 'mix' ? BUILDS[(n - 1) % BUILDS.length] : BUILD), sideOf = n => (SIDE === 'mix' ? SIDES[(n - 1) % 2] : SIDE);
+if (BUILD !== 'mix' && !S.BUILDS[BUILD]) throw new Error(`unknown build ${BUILD}: ${Object.keys(S.BUILDS).join(' ')}`);
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const SCORE = Object.fromEntries(Object.entries(S.GEAR).map(([k, g]) => [k, g.score]));
 const SLOT = Object.fromEntries(Object.entries(S.GEAR).map(([k, g]) => [k, ['weapon', 'armor', 'gadget'].indexOf(g.slot)]));
@@ -43,9 +46,10 @@ function startServer() {
 async function phone(browser, n, results) {
   const c = await browser.newContext({ ...devices['iPhone 13'] });
   await c.addInitScript(([b, s, r, name]) => { if (!sessionStorage.pt) { sessionStorage.pt = 1; Object.assign(localStorage, { rbuild: b, rside: s, rrelics: r, rname: name, rstash: 0 }); } },
-    [BUILD, SIDE, RELICS, `TEST${n}`]);
+    [buildOf(n), sideOf(n), RELICS, `TEST${n}`]);
   const p = await c.newPage(), errors = [];
   p.on('pageerror', e => errors.push(e.message));
+  p.on('console', msg => { if (msg.type() === 'error' || (msg.type() === 'warning' && !/GPU|WebGL|AudioContext/i.test(msg.text()))) errors.push(`console ${msg.type()}: ${msg.text().slice(0, 200)}`); });
   await p.goto(`http://localhost:${PORT}`); await p.tap('#go');
   await p.waitForFunction(() => window.rustfall && rustfall.room && rustfall.me && rustfall.room.state.players.get(String(rustfall.me)) && rustfall.sticks, null, { timeout: 30000 });
   const cdp = await c.newCDPSession(p);
@@ -77,7 +81,11 @@ async function phone(browser, n, results) {
   let left = false, i = 0, trail = [], detour = 0, side = 1;
   for (let m = 0; m < MATCHES; m++) {
     let r = await read(), lobby = r, start = null, shots = {};
-    while (!(r.ph === 'live' && r.s === 'in')) { lobby = r; await p.waitForTimeout(300); r = await read(); }   // the lobby, or watching the last match
+    let seenLobby = false;
+    while (!(r.ph === 'live' && r.s === 'in')) {
+      if (r.ph === 'lobby' && !seenLobby) { seenLobby = true; await shot(`p1-m${m + 1}-lobby`); }
+      lobby = r; await p.waitForTimeout(300); r = await read();
+    }   // the lobby, or watching the last match
     start = r; const t0 = Date.now();
     while (r.ph === 'live' && r.s === 'in' && Date.now() - t0 < 10 * 60e3) {
       for (const s of [60, 120, 180]) if (r.t >= s && !shots[s]) { shots[s] = 1; await shot(`p1-m${m + 1}-${s / 60}min`); }
@@ -101,6 +109,7 @@ async function phone(browser, n, results) {
     }
     if (left) { await touch('touchEnd', []); left = false; } trail = []; detour = 0;
     await p.waitForTimeout(1500); const end = await read(); await shot(`p1-m${m + 1}-end`);
+    if (end.ph === 'live') { await p.waitForTimeout(5000); await shot(`p1-m${m + 1}-watching`); }
     const how = end.s === 'out' && end.place === 1 ? 'LAST STANDING' : end.s === 'out' ? 'extracted' : end.s === 'in' ? 'alive at end' : 'downed';
     const res = { phone: n, match: m + 1, build: start.build, how, life: end.t - start.t, kills: end.kills, kit: end.kit,
       stash: end.stash - start.stash, relics: end.bank - lobby.bank, aim: Math.round(100 * (end.aimOn - start.aimOn) / Math.max(1, end.ticks - start.ticks)), shots: end.shots - start.shots };
