@@ -1,4 +1,4 @@
-// Play test: scripted phones (iPhone 13, real touch on the move stick) play real matches against the server,
+// Play test: scripted phones (iPhone 13, real touch on the Rex move stick) play real matches against the server,
 // the way a person would: pick a build in the lobby, loot what beats their kit, keep to the safe circle,
 // shoot the nearest drone in range, and walk to an open pad to extract.
 // It starts its own server (so TUNE and SEED apply), then prints one line per phone per match and a summary.
@@ -47,7 +47,7 @@ async function phone(browser, n, results) {
   const p = await c.newPage(), errors = [];
   p.on('pageerror', e => errors.push(e.message));
   await p.goto(`http://localhost:${PORT}`); await p.tap('#go');
-  await p.waitForFunction(() => window.rustfall && rustfall.room && rustfall.me && rustfall.room.state.players.get(String(rustfall.me)), null, { timeout: 30000 });
+  await p.waitForFunction(() => window.rustfall && rustfall.room && rustfall.me && rustfall.room.state.players.get(String(rustfall.me)) && rustfall.sticks, null, { timeout: 30000 });
   const cdp = await c.newCDPSession(p);
   // right thumb: every 50 ms aim at the nearest drone within 260 and hold the trigger (the message the aim stick sends)
   await p.evaluate(() => { window.pt = { shots: 0, aimOn: 0, ticks: 0 };
@@ -59,7 +59,8 @@ async function phone(browser, n, results) {
       pt.ticks++; if (best) pt.aimOn++;
       rustfall.room.send('aim', best ? { a: Math.atan2(best.y - my, best.x - mx), f: 1 } : { a: null, f: 0 });
     }, 50); });
-  const L = { x: 90, y: 494 }, shot = async name => { if (SHOTS && n === 1) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+  // the move stick's middle (Rex joysticks sit fixed in the bottom corners; a touch has to start on one)
+  const L = await p.evaluate(() => rustfall.sticks.move), shot = async name => { if (SHOTS && n === 1) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i + 1 })) });
   const read = () => p.evaluate(([SCORE, SLOT]) => {
     const st = rustfall.room.state, me = st.players.get(String(rustfall.me)), z = st.zone, goals = [];

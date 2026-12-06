@@ -4,7 +4,7 @@
 // Bundled by esbuild when the server starts (server.js); Phaser itself comes from its own script tag.
 import { Client } from '@colyseus/sdk';
 import { Predict } from '@colyseus/sdk/predict';
-import nipplejs from 'nipplejs';
+import VirtualJoyStick from 'phaser4-rex-plugins/plugins/virtualjoystick.js';
 import { zzfx, ZZFX } from 'zzfx';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
@@ -192,7 +192,7 @@ function sfx(name, vol = 1) {
 }
 
 // ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
-// On touch screens the sticks are nipplejs joysticks that appear wherever a thumb lands on each half.
+// On touch screens the sticks are Rex virtual joysticks in the bottom corners (the Sticks scene below).
 let aimA = null, aiming = false, mouseAim = false; const DEAD = 0.25;
 const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
 // aim goes out at most once per server step: a trigger press or release, or starting or stopping aiming,
@@ -207,18 +207,9 @@ function sendAim(a, f) {
 const flushAim = () => { if (aimWaiting && performance.now() - aimSentT >= 1000 / 30) { const m = aimWaiting; aimWaiting = null; sendAim(m.a, m.f); } };
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
 const facing = () => { const m = meState(); return m ? m.aim : 0; };
+const TOUCH = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;   // any touch screen gets the sticks
 function bindInput(canvas) {
-  if (navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches) {   // any touch screen gets the sticks
-    const zone = side => { const z = document.createElement('div'); z.className = 'stickzone ' + side; document.body.appendChild(z); return z; };
-    const opts = { mode: 'dynamic', size: 120, fadeTime: 120 };
-    const move = nipplejs.create({ ...opts, zone: zone('left'), color: { back: 'rgba(232, 200, 150, 0.16)', front: 'rgba(232, 184, 48, 0.75)' } });
-    move.on('move', e => { const d = e.data, f = Math.min(1, d.force); mv.dx = Math.cos(d.angle.radian) * f; mv.dy = -Math.sin(d.angle.radian) * f; });
-    move.on('end', () => { mv.dx = mv.dy = 0; });
-    const aim = nipplejs.create({ ...opts, zone: zone('right'), color: { back: 'rgba(255, 120, 80, 0.16)', front: 'rgba(255, 90, 58, 0.8)' } });
-    aim.on('start', () => { aiming = false; });
-    aim.on('move', e => { const d = e.data; if (d.force > DEAD) { aiming = true; aimA = -d.angle.radian; sendAim(aimA, 1); } });   // dragging aims and fires
-    aim.on('end', () => { if (!aiming) sendAim(facing(), 1); aiming = false; aimA = null; sendAim(null, 0); });   // a tap fires once the way you're facing
-  } else {
+  if (!TOUCH) {
     canvas.addEventListener('pointerdown', () => { mouseAim = true; sendAim(aimA, 1); });
     addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); sendAim(aimA, e.buttons & 1); });
     addEventListener('pointerup', () => sendAim(aimA, 0));
@@ -267,7 +258,8 @@ const screenW = () => document.documentElement.clientWidth, screenH = () => docu
 // no zooming the game: iPhone Safari ignores the page's no-zoom setting, so outside the join screen
 // every touch's default (pinch, double-tap zoom, the magnifier) is cancelled before anything else sees it.
 // The sticks and the Equip button run on pointer events, which still fire.
-const noDefault = e => { if (!e.target.closest || !e.target.closest('#join')) e.preventDefault(); };
+// Touches on the game's canvas are left to Phaser, which cancels them itself (and skips any touch already cancelled).
+const noDefault = e => { if (!e.target.closest || !(e.target.closest('#join') || e.target.tagName === 'CANVAS')) e.preventDefault(); };
 for (const ev of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) addEventListener(ev, noDefault, { passive: false, capture: true });
 // and if the phone zooms anyway, setting the viewport again snaps it back to 1x
 const viewport = document.querySelector('meta[name=viewport]'), VIEW = viewport.content;
@@ -780,13 +772,47 @@ class Battle extends Phaser.Scene {
       [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
-    // nipplejs draws the sticks while a thumb is down; at rest, a fire button shows where to aim from
-    if (live && !mouseAim && !aiming && aimA === null) {
-      const bx = w - 70, by = h - 110;
-      ui.lineStyle(3, 0xff7850, 0.35); ui.strokeCircle(bx, by, 40);
-      ui.fillStyle(0xff5a3a, 0.45); ui.fillCircle(bx, by, 22);
+    // a crosshair on the aim stick while it's at rest, so it reads as the fire button
+    if (live && TOUCH && !aiming && aimA === null) {
+      const bx = w - 24 - STICK_R, by = h - 40 - STICK_R;
       ui.fillStyle(0xfff3cf, 1); ui.fillRect(bx - 9, by - 1, 7, 2); ui.fillRect(bx + 3, by - 1, 7, 2); ui.fillRect(bx - 1, by - 9, 2, 7); ui.fillRect(bx - 1, by + 3, 2, 7);
     }
+  }
+}
+
+// ---------- the sticks: two Rex virtual joysticks, fixed in the bottom corners, drawn over the game ----------
+// Their own scene, whose camera shows screen (CSS) pixels, so a thumb's position needs no converting.
+// Left: move (how far you push is how fast). Right: drag to aim and fire; a tap fires the way you face.
+const STICK_R = 56;
+class Sticks extends Phaser.Scene {
+  constructor() { super({ key: 'sticks', active: true }); }
+  create() {
+    if (!TOUCH) return;
+    const stick = (fill, thumb) => new VirtualJoyStick(this, { radius: STICK_R, forceMin: 0,
+      base: this.add.circle(0, 0, STICK_R, fill, 0.16).setStrokeStyle(3, fill, 0.4), thumb: this.add.circle(0, 0, 24, thumb, 0.75) });
+    this.move = stick(0xe8c896, 0xe8b830);
+    this.move.on('update', () => {
+      const t = this.move.touchCursor, f = Math.min(1, t.force / STICK_R);
+      mv.dx = t.force ? Math.cos(t.rotation) * f : 0; mv.dy = t.force ? Math.sin(t.rotation) * f : 0;
+    });
+    this.aim = stick(0xff7850, 0xff5a3a);
+    this.aim.on('pointerdown', () => { aiming = false; });
+    this.aim.on('update', () => {
+      const t = this.aim.touchCursor;
+      if (t.pointer && t.force / STICK_R > DEAD) { aiming = true; aimA = t.rotation; sendAim(aimA, 1); }   // dragging aims and fires
+    });
+    this.aim.on('pointerup', () => { if (!aiming) sendAim(facing(), 1); aiming = false; aimA = null; sendAim(null, 0); });   // a tap fires once the way you're facing
+    this.place(); this.scale.on('resize', () => this.place());
+  }
+  place() {   // after the game's own resize: the camera shows CSS pixels, the sticks sit in the corners
+    const w = screenW(), h = screenH(), dpr = window.devicePixelRatio || 1;
+    this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setScroll(0, 0);
+    this.move.setPosition(24 + STICK_R, h - 40 - STICK_R); this.aim.setPosition(w - 24 - STICK_R, h - 40 - STICK_R);
+  }
+  update() {   // only while your drone is in the field (the build picker and results need the screen)
+    if (!this.move) return;
+    const self = meState(), on = !!(self && self.s === 'in');
+    if (this.move.visible !== on) { this.move.visible = on; this.aim.visible = on; if (!on) { mv.dx = mv.dy = 0; aimA = null; aiming = false; } }
   }
 }
 
@@ -798,8 +824,8 @@ document.getElementById('go').onclick = async () => {
   const game = phaserGame = new Phaser.Game({
     type: Phaser.AUTO, parent: 'game', backgroundColor: '#16130f', pixelArt: true, roundPixels: true, banner: false,
     scale: { mode: Phaser.Scale.NONE, width: Math.round(screenW() * dpr), height: Math.round(screenH() * dpr), zoom: 1 / dpr },
-    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-        scene: Battle,
+    input: { keyboard: false, mouse: false, touch: TOUCH, gamepad: false, activePointers: 3 },   // touch: the Rex sticks
+    scene: [Battle, Sticks],
   });
   try {
     ZZFX.audioContext.resume();   // sound can start now: this is a tap
@@ -824,4 +850,5 @@ document.getElementById('go').onclick = async () => {
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
 let phaserGame = null;
-window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; }, corrections };
+window.rustfall = { get scene() { return phaserGame && phaserGame.scene.getScene('battle'); }, get room() { return room; }, get me() { return me; }, get aim() { return aimA; }, get predict() { return predict; }, corrections,
+  get sticks() { const s = phaserGame && phaserGame.scene.getScene('sticks'); return s && s.move ? { r: STICK_R, move: { x: s.move.x, y: s.move.y }, aim: { x: s.aim.x, y: s.aim.y } } : null; } };
