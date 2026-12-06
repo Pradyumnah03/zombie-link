@@ -45,7 +45,7 @@ function startServer() {
 
 async function phone(browser, n, results) {
   const c = await browser.newContext({ ...devices['iPhone 13'] });
-  await c.addInitScript(([b, s, r, name]) => { if (!sessionStorage.pt) { sessionStorage.pt = 1; Object.assign(localStorage, { rbuild: b, rside: s, rstash: r, rname: name, rrelics: 0 }); } },
+  await c.addInitScript(([b, s, r, name]) => { if (!sessionStorage.pt) { sessionStorage.pt = 1; Object.assign(localStorage, { rbuild: b, rside: s, rstash: r, rname: name, rrelics: 0, runlocked: JSON.stringify(['assault', 'brawler', 'scout', 'mechanic']) }); } },
     [buildOf(n), sideOf(n), STASH, `TEST${n}`]);
   const p = await c.newPage(), errors = [];
   p.on('pageerror', e => errors.push(e.message));

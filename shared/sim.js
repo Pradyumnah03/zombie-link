@@ -21,18 +21,21 @@ const GEAR = {
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
 };
 // extraction: a pad's radius, and how long you stand on an open one to get out
-const PAD_R = 50, EXTRACT = 8;
+const PAD_R = 50, EXTRACT = 5;
+// a kill pays this much salvage at once, kept even if you go down later; your match score is that plus what you extract
+const KILL_BOUNTY = 25;
 // relics: things from before the war, found in the ruins. Get them out and they pay for builds.
 const RELICS = ['A MUSIC BOX', "A CHILD'S DRAWING", 'A WEDDING RING', 'A PAPER CRANE', 'A FAMILY PHOTO', 'A POCKET RADIO', 'A SEED PACKET',
   'A LIBRARY CARD', 'A SINGING SHELL', 'A GLASS FEATHER', 'A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'];
-// starter builds: picked while waiting for a match, paid for in salvage from your stash each launch (bots don't pay).
+// starter builds: unlocked once with relics (unlock), then paid for in salvage from your stash each launch (cost).
+// Bots don't pay.
 // Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
   scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
-  assault: { name: 'ASSAULT', cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
-  brawler: { name: 'BRAWLER', cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  mechanic: { name: 'MECHANIC', cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  assault: { name: 'ASSAULT', unlock: 2, cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', unlock: 2, cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', unlock: 1, cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  mechanic: { name: 'MECHANIC', unlock: 1, cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 // firing slows you for RECOIL steps after each shot, by the gun's kick (heavier guns more), so standing
@@ -129,4 +132,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { TICK, STEP, PAD_R, EXTRACT, BUILDS, RELICS, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
