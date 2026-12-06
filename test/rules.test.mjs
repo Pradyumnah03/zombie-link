@@ -146,7 +146,7 @@ const S = (await import('../shared/sim.js')).default;
   A.build = 'scout';
   g4.newMatch();
   const launched = g4.events.find(e => e[0] === 'l' && e[1] === A.id);
-  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it in relics');
+  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it from its salvage stash');
   g4.walls = []; g4.crates = []; g4.items = []; Object.assign(g4.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
@@ -158,6 +158,15 @@ const S = (await import('../shared/sim.js')).default;
   g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
   step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
   ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
+}
+{ // a kill pays a bounty at once, kept if the killer goes down; the score adds what you extract
+  const g6 = G.createMatch({ seed: 6 }), A = g6.addPlayer('A', false), B = g6.addPlayer('B', false), C = g6.addPlayer('C', false); g6.newMatch();
+  g6.damageRaider(B, 999, A);
+  ok(A.bounty === S.KILL_BOUNTY && g6.events.some(e => e[0] === 'p' && e[1] === A.id), 'a kill pays its bounty at once');
+  g6.damageRaider(A, 999, C);
+  ok(A.bounty === S.KILL_BOUNTY, 'the bounty is kept when the killer goes down');
+  ok(S.EXTRACT <= 5 && G.TUNE.PADS[0][1] <= 60, 'extraction: the first pad opens by 1:00 and takes 5 seconds');
+  g6.dispose();
 }
 { // every person out, bots still fighting: the match ends, and the bots left standing leave together, tied
   const g5 = G.createMatch({ seed: 5 }); const h = g5.addPlayer('H', false); g5.syncBots(); g5.newMatch();

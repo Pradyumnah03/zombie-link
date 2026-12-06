@@ -34,7 +34,7 @@ const T = {
   // extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
   // EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
   // The last drone standing extracts too, with a bonus.
-  PADS: [[95, 110], [130, 145], [165, 180]],   // [announced at, opens at] seconds into the match
+  PADS: [[45, 60], [95, 110], [145, 160]],   // [announced at, opens at] seconds into the match
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   CRATE_RELIC: 0.22, BOT_RELIC: 0.3,   // the chance a crate holds a relic, and that a bot drops in carrying one
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
@@ -200,7 +200,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); }
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
-    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0,
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
@@ -222,7 +222,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.salvage = p.relics = 0;
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
     say(`${by} DOWNED ${p.name}`);
-    if (src) src.kills++;
+    if (src) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); }
     Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
     dropDrone(p);
   }

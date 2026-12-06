@@ -171,11 +171,17 @@ function groundCanvas() {
   canvasText(g, 'RUSTFALL', 38, 6, 1, '#e8b830', 'center', '#2a1004');
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
-// kept on the phone: your wins, and the salvage your drones have got out of the city
-let wins = 0, stash = 0, relics = 3;   // a new operator starts with three relics, enough to try a build or two
-try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; stash = +localStorage.rstash || 0; if (localStorage.rrelics !== undefined) relics = +localStorage.rrelics || 0; } catch {}
-const saveRelics = () => { try { localStorage.rrelics = relics; } catch {} };
-document.getElementById('stash').textContent = `Stash: ${relics} ${relics === 1 ? 'relic' : 'relics'}, ${stash} salvage` + (wins ? `  ·  Wins: ${wins}` : '');
+// kept on the phone: your wins, the salvage your drones have got out of the city (each launch's build costs some),
+// the relics (they unlock builds for good) and the builds you've unlocked
+let wins = 0, stash = 300, relics = 3, unlocked = new Set(['scavenger']);   // a new operator: enough for a first unlock and a few launches
+try {
+  document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0;
+  if (localStorage.rstash !== undefined) stash = +localStorage.rstash || 0;
+  if (localStorage.rrelics !== undefined) relics = +localStorage.rrelics || 0;
+  for (const id of JSON.parse(localStorage.runlocked || '[]')) if (S.BUILDS[id]) unlocked.add(id);
+} catch {}
+const saveStash = () => { try { localStorage.rstash = stash; localStorage.rrelics = relics; localStorage.runlocked = JSON.stringify([...unlocked]); } catch {} };
+document.getElementById('stash').textContent = `Stash: ${stash} salvage, ${relics} ${relics === 1 ? 'relic' : 'relics'}` + (wins ? `  ·  Wins: ${wins}` : '');
 
 // operator logs, one shown while waiting for each launch: the world the drones fight over
 const LOGS = [
@@ -308,15 +314,26 @@ pickSide(side);
 for (const [id, b] of Object.entries(S.BUILDS)) {
   const btn = document.createElement('button'); btn.dataset.id = id; if (!b.cost) btn.className = 'scav';
   const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
-  btn.innerHTML = `<b>${b.name}<i>${b.cost ? b.cost + (b.cost === 1 ? ' RELIC' : ' RELICS') : 'FREE'}</i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}`;
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); pickBuild(id); });
+  btn.innerHTML = `<b>${b.name}<i></i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}`;
+  btn.addEventListener('pointerdown', e => {   // a locked build you have the relics for unlocks on a tap (for good), then it's picked
+    e.preventDefault();
+    if (!unlocked.has(id) && relics >= b.unlock) { relics -= b.unlock; unlocked.add(id); saveStash(); }
+    pickBuild(id);
+  });
   buildBar.appendChild(btn);
 }
-// a build you can't afford is dimmed; picking one you can't afford keeps your current pick
+const canLaunch = id => unlocked.has(id) && S.BUILDS[id].cost <= stash;
+// each card shows its price (or what unlocking it takes); one you can't use yet is dimmed, and picking it keeps your current pick
 function pickBuild(id) {
-  if (S.BUILDS[id].cost > relics) id = S.BUILDS[build].cost > relics ? 'scavenger' : build;
+  if (!canLaunch(id)) id = canLaunch(build) ? build : 'scavenger';
   build = id; try { localStorage.rbuild = id; } catch {}
-  for (const b of buildBar.children) if (b.dataset.id) { b.classList.toggle('on', b.dataset.id === id); b.classList.toggle('poor', S.BUILDS[b.dataset.id].cost > relics); }
+  for (const b of buildBar.children) if (b.dataset.id) {
+    const d = S.BUILDS[b.dataset.id], open = unlocked.has(b.dataset.id);
+    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `UNLOCK: ${d.unlock} ${d.unlock === 1 ? 'RELIC' : 'RELICS'}`;
+    b.classList.toggle('on', b.dataset.id === id);
+    b.classList.toggle('locked', !open);
+    b.classList.toggle('poor', open ? d.cost > stash : relics < d.unlock);
+  }
   if (room) room.send('build', { id });
 }
 pickBuild(build);
@@ -458,12 +475,12 @@ class Battle extends Phaser.Scene {
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(14, x / U, y / U - 4);
         if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
-        if (e[3] === me) this.floater('DRONE DOWN', '#ff5a3a');
+        if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); stash += S.KILL_BOUNTY; saveStash(); pickBuild(build); }   // the bounty is yours at once
         if (e[4] === me) this.kickFrom(e[3], 4, 320);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
-      else if (k === 'l' && e[1] === me) { relics = Math.max(0, relics - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveRelics(); pickBuild(build); }   // launched: pay for the build
+      else if (k === 'l' && e[1] === me) { stash = Math.max(0, stash - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveStash(); pickBuild(build); }   // launched: pay for the build
       else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics]
-        stash += e[2]; relics += e[3] || 0; saveRelics(); try { localStorage.rstash = stash; } catch {}
+        stash += e[2]; relics += e[3] || 0; saveStash(); pickBuild(build);
         this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
       }
     }
@@ -790,6 +807,7 @@ class Battle extends Phaser.Scene {
       kitRows.forEach((v, i) => this.text('h', GEAR[v].name, 10, 26 + i * 9, 1, GEAR[v].color));
       this.text('h', `SALVAGE ${self.salvage}`, 10, 30 + kitRows.length * 9, 1, '#e8b830');
       if (self.relics) this.text('h', `RELICS ${self.relics}`, 10, 39 + kitRows.length * 9, 1, '#bfe8ff');
+      this.text('h', `SCORE ${self.score || 0}`, 10, (self.relics ? 48 : 39) + kitRows.length * 9, 1, '#f0ece0');   // bounties banked so far
       if (self.ext > 0) this.text('h', `EXTRACTING ${Math.ceil(EXTRACT * (1 - self.ext / 100))}`, w / 2, Math.round(h * 0.3), 3, '#8ce36a', 'center', 2);
       if (now - this.hitMark < 160) {   // hit marker: your shot landed
         const cx = w / 2, cy = h / 2; ui.fillStyle(0xffffff, 0.9);
@@ -807,10 +825,11 @@ class Battle extends Phaser.Scene {
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
     const STRIP_Y = 44, STRIP_H = 30;   // the watching strip under the HUD; the feed moves below it while you watch
-    st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? STRIP_Y + STRIP_H + 8 : 28) + i * 9, 1, '#d8c8a8', 'right'));
+    if (st.phase !== 'over') st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? STRIP_Y + STRIP_H + 8 : 28) + i * 9, 1, '#d8c8a8', 'right'));
 
     // big messages on a dark band
-    const bandY = Math.max(46, h / 2 - 170);   // the band's top; each line takes 24 px, plus 24 of padding
+    // the band's top (the results start high, to fit every row above the build picker); each line takes 24 px, plus 24 of padding
+    const bandY = st.phase === 'over' ? 46 : Math.max(46, h / 2 - 170);
     const msg = lines => {
       const y0 = bandY, hh = 24 + lines.length * 24;
       ui.fillStyle(0x0e0a06, 0.82); ui.fillRect(0, y0, w, hh); ui.fillStyle(0x6a3a14, 1); ui.fillRect(0, y0, w, 2); ui.fillRect(0, y0 + hh - 2, w, 2);
@@ -825,20 +844,20 @@ class Battle extends Phaser.Scene {
     };
     const settled = st.phase === 'live' && self.s !== 'in' && (self.s === 'spec' || now - (this.leftT ?? -1e9) > 2500);
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}  ${stash} SALVAGE`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
+    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
-      const won = players.find(p => p.place === 1);
       // as many rows as fit above the build picker; you're always on it
       const lines = Math.floor(((this.barTop ?? h) - bandY - 24) / 24), fit = Math.max(2, Math.min(8, lines - 2));   // less the title and footer
-      const ranked = players.filter(p => p.place).sort((a, b) => a.place - b.place);
+      const ranked = players.filter(p => p.place).sort((a, b) => b.score - a.score || a.place - b.place);   // by score: bounties plus salvage got out
       let shownRows = ranked.slice(0, fit);
       if (!shownRows.some(p => p.id === me) && ranked.some(p => p.id === me)) shownRows = [...ranked.slice(0, fit - 1), ranked.find(p => p.id === me)];
       const rows = shownRows
-        .map(p => [`${p.s === 'out' && p.place !== 1 ? 'OUT' : '#' + p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
-      msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  #${self.place}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'DRONES IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
-    else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
-    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
+        .map(p => [`${ranked.indexOf(p) + 1}. ${clean(p.name)}  ${p.score}  ${p.kills}K`, 2, p.id === me ? '#ffffff' : p.color]);
+      const top = ranked[0] && ranked[0].score > 0 ? ranked[0] : null;
+      msg([[top && top.id === me ? 'TOP SCORE!' : top ? `${clean(top.name)} TOPS IT` : 'MATCH OVER', 3, top && top.id === me ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
+    } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  SCORE ${self.score}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'DRONES IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
+    else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
+    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
       [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
