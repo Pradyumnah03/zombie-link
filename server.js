@@ -13,17 +13,20 @@ let size = sizeFor(1);
 // Lantern light: everyone lights a small circle. Lanterns whose lights touch (with no wall between)
 // merge into one pool, chains included; every lantern in a pool shines further, and pooled light
 // burns and slows monsters inside it, heals everyone in it, and shares herbs across the whole pool.
-const LIGHT_BASE = 110, LIGHT_STEP = 35, LIGHT_MAX = 220;
+const LIGHT_BASE = 110, LIGHT_STEP = 35, LIGHT_MAX = 300;
+// sparks: monsters that burn up drop sparks; each one you pick up makes your own light a little bigger
+// (for the rest of the run). Sparks drift to anyone close and fade if nobody takes them.
+const SPARK_LIGHT = 0.6, SPARK_LIGHT_MAX = 100, SPARK_PULL = 90, SPARK_LIFE = 20;
 const TICK = 1000 / 30;
 // zombie spawns per second, per living player: SPAWN_BASE at the start, +1 every SPAWN_RAMP seconds
 const SPAWN_BASE = 0.35, SPAWN_RAMP = 160, SPAWN_PEAK = 120;   // ramps for SPAWN_PEAK seconds, then holds
 const MEDKIT_HEAL = 60;            // one bundle of herbs, shared across your light pool, most hurt first
-// Street lamps: stand near an unlit lamp to light it (faster with more lighters). A lit lamp burns
-// oil: its light shrinks as the oil runs down and it goes out when empty. Standing at a lit lamp tops
-// it up. Spectres and wraiths attack lamplighters and smother lamps: each goes for the nearest
-// flame, and the light burns them as they come.
-// Dawn comes when every lamp is lit at the same time. Each night survived brings NIGHT_RAMP more monsters.
-const LAMP_R = 150, LAMP_MIN_R = 60, LIGHT_TIME = 4, LAMP_FUEL = 60, REFUEL = 15, WRAITH_SMOTHER = 3, LAMP_BURN = 20, LANTERN_BURN = 16, POOL_BURN = 25, SPECTRE_SMOTHER = 1, WRAITH_LAMP_PULL = 0.5, NIGHT_RAMP = 0.4, lampsFor = n => Math.min(20, 5 + 2 * n);
+// Street lamps: walk through a lamp to light it, or to fill a lit one back up. A lit lamp burns
+// down: its light shrinks as the oil runs out and it goes out when empty. Spectres and wraiths
+// attack lamplighters and smother lamps: each goes for the nearest flame, and light burns them.
+// A night lasts NIGHT_LEN seconds; at dawn every lamp still burning is kept. The run is lost if
+// everyone falls, or if fewer than half the lamps are burning when the night ends. Each night brings NIGHT_RAMP more monsters.
+const LAMP_R = 150, LAMP_MIN_R = 60, LAMP_FUEL = 20, LAMP_TOUCH = 34, NIGHT_LEN = 120, WRAITH_SMOTHER = 3, LAMP_BURN = 20, LANTERN_BURN = 16, POOL_BURN = 25, SPECTRE_SMOTHER = 1, WRAITH_LAMP_PULL = 0.5, NIGHT_RAMP = 0.6, lampsFor = n => Math.min(24, 3 * Math.max(1, n));   // about 3 lamps per lamplighter
 const EXT = 2900;                  // walls and the zombie nav grid cover -EXT..EXT (max world + spawn ring)
 const CELL = 40, GN = Math.ceil((2 * EXT) / CELL);
 // distinct player colors, handed out in order (none are zombie-green)
@@ -35,8 +38,8 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server });
 
-let players = {}, zombies = [], medkits = [], lamps = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
-let nights = 0, wonTimer = 0;   // nights survived in a row; seconds since the last lamp was lit
+let players = {}, zombies = [], medkits = [], sparks = [], lamps = [], nextId = 1, time = 0, resetTimer = 0, tick = 0;
+let nights = 0, wonTimer = 0, kept = 0, lastKept = 0, lost = null;   // nights survived; seconds into dawn; lamps kept this run / at the last dawn; why the run was lost
 const rand = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -183,11 +186,14 @@ function botPlan(b, all, half, st) {
   if (fallen) return { x: fallen.x, y: fallen.y, kind: 'revive', stop: 8 };
   // hurt: go get a medkit
   if (b.hp < 70) { const k = nearest(medkits.filter(k => dist(b, k) < 800)); if (k) return { x: k.x, y: k.y, kind: 'medkit', stop: 0 }; }
+  // sparks lying close by are worth a quick detour
+  const sp = nearest(sparks.filter(s => dist(b, s) < 160 && swarm(s) <= 1));
+  if (sp) return { x: sp.x, y: sp.y, kind: 'spark', stop: 0 };
   // lamp work: guard a lamp that wraiths are closing in on, or light / top up a lamp that needs it.
   // Each option is scored by need, distance and the bot's taste; the current job gets a bonus so
   // bots don't flip-flop. Lighting jobs are one bot per lamp; any number can guard.
   const near = l => 1 / (1 + dist(b, l) / 400);
-  const taken = new Set(all.filter(p => p.bot && p !== b && p.plan && p.plan.kind === 'light').map(p => p.plan.lamp));
+  const taken = new Set(all.filter(p => p !== b && p.plan && p.plan.kind === 'light').map(p => p.plan.lamp));
   const cur = b.plan && b.plan.lamp;
   let best = null, bestScore = 0;
   // the closer the street is to dawn, the more the last dark lamps matter
@@ -198,7 +204,7 @@ function botPlan(b, all, half, st) {
       // a lamp being smothered right now is an emergency, worse the less oil it has left
       const smother = zombies.some(z => isWraith(z) && dist(z, l) < lampR(l) + z.r + 12) ? 2 + 2 * (1 - l.fuel / LAMP_FUEL) : 1;
       const sc = st.guard * Math.min(3, wraiths) * smother * near(l) * (cur === l && b.plan.kind === 'guard' ? 1.5 : 1);
-      if (sc > bestScore) { bestScore = sc; best = { x: l.x, y: l.y, kind: 'guard', lamp: l, stop: 35 }; }
+      if (sc > bestScore) { bestScore = sc; best = { x: l.x, y: l.y, kind: 'guard', lamp: l, stop: 20 }; }
     }
     const need = !l.lit ? push : 1 - l.fuel / LAMP_FUEL;          // light it, or top it up when it's running low
     const keep = cur === l && b.plan.kind === 'light' && (!l.lit || l.fuel < LAMP_FUEL * 0.95);
@@ -305,9 +311,11 @@ function newLayout() { walls = makeWalls(); buildSolid(); }
 // spread the lamps out over open ground, away from the start
 function makeLamps(half) {
   const out = [], want = lampsFor(Object.keys(players).length);
+  // the first lamp stands right by the start, so a new player lights one within a second or two
+  for (const [x, y] of [[0, -140], [140, 0], [-140, 0], [0, 140]]) if (!inWall(x, y, 45)) { out.push({ x, y, lit: false, prog: 0, fuel: 0 }); break; }
   for (let tries = 0; out.length < want && tries < 3000; tries++) {
     const x = rand(-half + 80, half - 80), y = rand(-half + 80, half - 80);
-    if (Math.hypot(x, y) < 300 || inWall(x, y, 45)) continue;
+    if (Math.hypot(x, y) < 350 || inWall(x, y, 45)) continue;
     if (out.some(l => Math.hypot(l.x - x, l.y - y) < 350)) continue;
     out.push({ x, y, lit: false, prog: 0, fuel: 0 });
   }
@@ -315,13 +323,13 @@ function makeLamps(half) {
 }
 // a new night: fresh map and lamps. After a lost night the streak and scores reset.
 function reset(won = false) {
-  zombies = []; medkits = []; time = 0; wonTimer = 0;
-  if (!won) nights = 0;
+  zombies = []; medkits = []; sparks = []; time = 0; wonTimer = 0; lost = null;
+  if (!won) { nights = 0; kept = 0; lastKept = 0; }
   size = sizeFor(Object.keys(players).length);
   newLayout();
   lamps = makeLamps(size / 2);
   broadcast({ type: 'walls', walls });
-  for (const p of Object.values(players)) { spawnPlayer(p); if (!won) p.score = 0; }
+  for (const p of Object.values(players)) { spawnPlayer(p); if (!won) { p.score = 0; p.sparks = 0; } }
 }
 const lampR = l => (l.lit ? LAMP_MIN_R + (LAMP_R - LAMP_MIN_R) * (l.fuel / LAMP_FUEL) : 0);
 const inLight = (x, y, pad = 0) => lamps.some(l => l.lit && Math.hypot(l.x - x, l.y - y) < lampR(l) + pad);
@@ -358,7 +366,17 @@ function makePools(alive) {
       if (dist(alive[i], alive[j]) < LIGHT_BASE * 2 && !blocked(alive[i], alive[j])) parent[find(i)] = find(j);
   const groups = new Map();
   alive.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
-  for (const g of groups.values()) for (const p of g) { p.pool = g; p.light = Math.min(LIGHT_MAX, LIGHT_BASE + LIGHT_STEP * (g.length - 1)); }
+  for (const g of groups.values()) for (const p of g) { p.pool = g; p.light = Math.min(LIGHT_MAX, LIGHT_BASE + Math.min(SPARK_LIGHT_MAX, SPARK_LIGHT * (p.sparks || 0)) + LIGHT_STEP * (g.length - 1)); }
+}
+
+const needAtDawn = () => Math.ceil(lamps.length / 2);
+// monsters that burn up leave sparks behind (a wraith leaves three)
+function burnUp(list) {
+  return list.filter(z => {
+    if (z.hp > 0) return true;
+    if (sparks.length < 300) for (let i = isWraith(z) ? 3 : 1; i > 0; i--) sparks.push({ x: z.x + rand(-12, 12), y: z.y + rand(-12, 12), life: SPARK_LIFE });
+    return false;
+  });
 }
 
 function update() {
@@ -369,17 +387,20 @@ function update() {
   const alive = all.filter(p => !p.dead);
   time += dt;
 
-  // everyone's lantern out -> the night is lost, start over after 4s
-  if (all.length && !alive.length && !wonTimer) {
-    resetTimer += dt;
-    if (resetTimer > 4) { reset(); resetTimer = 0; }
-  } else resetTimer = 0;
-  // every lamp lit -> dawn: monsters vanish, next night after 6s
+  // the run is lost if everyone falls, or if the whole town goes dark; start over after 4s
+  if (!lost && !wonTimer && all.length && !alive.length) lost = 'fallen';
+  if (lost) { resetTimer += dt; if (resetTimer > 4) { reset(); resetTimer = 0; } } else resetTimer = 0;
+  // the night ends on a timer: dawn keeps every lamp still burning, then the next night after 6s
+  if (!wonTimer && !lost && time >= NIGHT_LEN) {
+    lastKept = lamps.filter(l => l.lit).length;
+    if (lastKept < needAtDawn()) lost = 'dark';                 // too few lamps burning: the town falls
+    else { kept += lastKept; nights++; wonTimer = 0.001; zombies = []; }
+  }
   if (wonTimer) { wonTimer += dt; if (wonTimer > 6) reset(true); }
 
   // spawn monsters around players, faster over time (never inside a lamp's light, never at dawn)
   const rate = (SPAWN_BASE + Math.min(time, SPAWN_PEAK) / SPAWN_RAMP) * (1 + NIGHT_RAMP * nights) * Math.max(1, alive.length) * dt;
-  if (alive.length && !wonTimer && Math.random() < rate && zombies.length < 400) {
+  if (alive.length && !wonTimer && !lost && Math.random() < rate && zombies.length < 400) {
     const t = alive[(Math.random() * alive.length) | 0], a = rand(0, Math.PI * 2);
     // wraiths: a growing share of spawns, but only one per two players (plus one) at once
     const big = zombies.filter(isWraith).length < 1 + Math.ceil(all.length / 2) && Math.random() < Math.min(0.3, 0.08 + time / 600 + 0.04 * nights);
@@ -406,19 +427,17 @@ function update() {
       if (dist(p, d) < 30) { d.revive = (d.revive || 0) + dt; if (d.revive > 1.5) { d.dead = false; d.hp = 50; d.revive = 0; } }
 
 
-  // lamps: light the unlit ones, burn oil on the lit ones, top up whoever's tending them
+  // lamps: walking through one lights it, or fills it back up; lit lamps burn down
   for (const l of lamps) {
-    const tenders = alive.filter(p => Math.hypot(p.x - l.x, p.y - l.y) < 45);
-    if (!l.lit) {
-      if (tenders.length) l.prog += dt * tenders.length;
-      else l.prog = Math.max(0, l.prog - dt * 0.5);
-      if (l.prog >= LIGHT_TIME) { l.lit = true; l.fuel = LAMP_FUEL; l.prog = 0; for (const p of tenders) p.score += 5; }
-    } else {
-      l.fuel = Math.min(LAMP_FUEL, l.fuel - dt + REFUEL * tenders.length * dt);
-      if (l.fuel <= 0) { l.lit = false; l.fuel = 0; l.prog = 0; }
+    const touched = alive.filter(p => Math.hypot(p.x - l.x, p.y - l.y) < LAMP_TOUCH);
+    if (touched.length) {
+      if (!l.lit) for (const p of touched) p.score += 2;
+      l.lit = true; l.fuel = LAMP_FUEL;
+    } else if (l.lit) {
+      l.fuel -= dt;
+      if (l.fuel <= 0) { l.lit = false; l.fuel = 0; }
     }
   }
-  if (!wonTimer && lamps.length && lamps.every(l => l.lit)) { wonTimer = 0.001; nights++; zombies = []; }
   // the warm light of a lit lamp slowly heals you
   for (const p of alive) if (inLight(p.x, p.y)) p.hp = Math.min(100, p.hp + 3 * dt);
 
@@ -474,7 +493,7 @@ function update() {
       if (t && td < z.r + 14) { t.hp -= 25 * dt; if (t.hp <= 0) { t.dead = true; t.hp = 0; } }
     }
   }
-  zombies = zombies.filter(z => z.hp > 0);
+  zombies = burnUp(zombies);
   separateZombies();
   // lamp light: monsters walk in to smother the lamp, and the light burns them the whole way.
   // Any that reach the lamp itself smother it, choking its oil away until it goes out.
@@ -484,14 +503,27 @@ function update() {
     if (d < r + z.r * 0.5) z.hp -= LAMP_BURN * dt;
     if (d < 18 + z.r) l.fuel -= (isWraith(z) ? WRAITH_SMOTHER : SPECTRE_SMOTHER) * dt;
   }
-  zombies = zombies.filter(z => z.hp > 0);
+  zombies = burnUp(zombies);
   for (const z of zombies) pushOut(z, z.r);   // walls win over crowd shoves
 
+  // sparks drift toward anyone close, are picked up on touch, and fade after a while
+  sparks = sparks.filter(sp => {
+    sp.life -= dt;
+    let near = null, nd = SPARK_PULL;
+    for (const p of alive) { const d = dist(p, sp); if (d < nd) { nd = d; near = p; } }
+    if (near) {
+      if (nd < 22) { near.sparks = (near.sparks || 0) + 1; return false; }
+      sp.x += ((near.x - sp.x) / nd) * 260 * dt; sp.y += ((near.y - sp.y) / nd) * 260 * dt;
+    }
+    return sp.life > 0;
+  });
+
   const state = JSON.stringify({
-    type: 'state', t: time | 0, reset: resetTimer, size, nights, dawn: wonTimer > 0,
-    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, Math.min(1, l.prog / LIGHT_TIME).toFixed(2) * 1, (l.fuel / LAMP_FUEL).toFixed(2) * 1]),
+    type: 'state', t: time | 0, night: Math.min(1, time / NIGHT_LEN).toFixed(3) * 1, reset: resetTimer, lost, size, nights, dawn: wonTimer > 0, kept, lastKept, need: needAtDawn(),
+    lamps: lamps.map(l => [l.x | 0, l.y | 0, l.lit ? 1 : 0, 0, (l.fuel / LAMP_FUEL).toFixed(2) * 1]),
+    sparks: sparks.map(sp => [sp.x | 0, sp.y | 0]),
     players: all.map(p => ({ id: p.id, x: p.x | 0, y: p.y | 0, hp: p.hp | 0, dead: p.dead, name: p.name, color: p.color, score: p.score,
-      light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length })),
+      light: p.dead ? 0 : p.light | 0, pool: p.dead ? 0 : p.pool.length, sparks: p.sparks || 0 })),
     zombies: zombies.map(z => [z.x | 0, z.y | 0, z.r]),
     medkits: medkits.map(m => [m.x | 0, m.y | 0]),
     heals,
