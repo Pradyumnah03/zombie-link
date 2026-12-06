@@ -14,17 +14,18 @@ const REDEPLOY = 5;          // seconds after dying or extracting before you dro
 const LATE = 40;             // no new drops in the last LATE seconds of a raid
 const RAIDERS = 6;           // bots fill the raid up to this many raiders
 const EXTRACT_TIME = 5, LIFT_R = 40;
+const LEAD = 1;   // auto-aim leads moving targets
 const SPEED = 190, RAIDER_R = 10, SEARCH_TIME = 1, ACQUIRE = 0.2, BOT_ACQUIRE = 0.35;
 // ---------- gear: four slots, and every piece is a trade-off. Scavenging is how you build your raider ----------
 const SLOTS = ['weapon', 'armor', 'pack', 'gadget'];
 const GEAR = {
   pistol:  { slot: 'weapon', name: 'PIPE PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 14, rate: 2.6, spread: 0.05, speed: 700, score: 1 },
-  rifle:   { slot: 'weapon', name: 'SCRAP RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 15, rate: 5, spread: 0.08, speed: 800, score: 3 },
-  scatter: { slot: 'weapon', name: 'SCATTERGUN', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 11, rate: 1.4, spread: 0.22, speed: 650, pellets: 5, score: 2 },
-  rail:    { slot: 'weapon', name: 'RAIL CARBINE', desc: 'LONG RANGE, SLOW, HITS HARD', color: '#d08cff', range: 420, dmg: 42, rate: 1.1, spread: 0.01, speed: 1200, score: 3 },
-  vest:    { slot: 'armor', name: 'SCRAP VEST', desc: '+40 ARMOR', color: '#b8b0a0', ar: 40, score: 2 },
-  plate:   { slot: 'armor', name: 'RIOT PLATE', desc: '+90 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 90, move: -0.15, score: 3 },
-  rig:     { slot: 'armor', name: 'RUNNER RIG', desc: '+20 ARMOR, FASTER', color: '#3ddbd9', ar: 20, move: 0.15, score: 2 },
+  rifle:   { slot: 'weapon', name: 'SCRAP RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 13, rate: 5, spread: 0.05, speed: 1000, score: 3 },
+  scatter: { slot: 'weapon', name: 'SCATTERGUN', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 16, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL CARBINE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 36, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, score: 3 },
+  vest:    { slot: 'armor', name: 'SCRAP VEST', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
+  plate:   { slot: 'armor', name: 'RIOT PLATE', desc: '+75 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 75, move: -0.2, score: 3 },
+  rig:     { slot: 'armor', name: 'RUNNER RIG', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
   satchel: { slot: 'pack', name: 'SATCHEL', desc: 'CARRIES 80 SCRAP', color: '#a07a50', cap: 80, score: 1 },
   hauler:  { slot: 'pack', name: 'HAULER', desc: 'CARRIES 200, BUT SLOWER', color: '#e8b830', cap: 200, move: -0.1, score: 2 },
   lockbox: { slot: 'pack', name: 'LOCKBOX', desc: 'CARRIES 60, KEEPS 30 IF YOU DIE', color: '#9a9aa8', cap: 60, keep: 30, score: 2 },
@@ -193,7 +194,7 @@ function deploy(p) {
     const d = Math.min(9999, ...others.filter(o => o !== p).map(o => dist(o, s)));
     if (d > bestD) { bestD = d; best = s; }
   }
-  Object.assign(p, best, { hp: 100, ar: armorOf(p), pack: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', ext: 0, cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9 });
+  Object.assign(p, best, { lx: best.x, ly: best.y, hp: 100, ar: armorOf(p), pack: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', ext: 0, cool: 0, acq: 0, tgt: null, foe: null, goal: null, hurtT: -9 });
 }
 function damageRaider(p, d, src) {
   if (p.state !== 'in') return;
@@ -308,7 +309,8 @@ function botThink(b, half) {
       const away = { x: clamp(b.x - ux * 200, -half, half), y: clamp(b.y - uy * 200, -half, half) };
       navTo(b, leaving && lift ? lift : away); return;
     }
-    const want = W.range * (f.type === 'hornet' ? 0.8 : 0.7), radial = clamp((d - want) / 60, -1, 1);
+    const outgunned = !f.type && weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
+    const want = W.range * (f.type === 'hornet' ? 0.8 : outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
     const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
     const l = Math.hypot(mx, my) || 1; b.dx = mx / l; b.dy = my / l;
     if (inWall(b.x + b.dx * 24, b.y + b.dy * 24, RAIDER_R)) b.strafe = -b.strafe;
@@ -357,7 +359,8 @@ function autoFire(p) {
   }
   if (!p.tgt) { if (p.dx || p.dy) p.aim = Math.atan2(p.dy, p.dx); return; }
   p.acq += DT;
-  p.aim = Math.atan2(p.tgt.y - p.y, p.tgt.x - p.x);
+  const t = p.tgt, lead = LEAD * dist(p, t) / W.speed;   // aim where they are heading, not where they were
+  p.aim = Math.atan2(t.y + (t.y - (t.ly ?? t.y)) / DT * lead - p.y, t.x + (t.x - (t.lx ?? t.x)) / DT * lead - p.x);
   if (p.acq >= (p.bot ? BOT_ACQUIRE : ACQUIRE) && p.cool <= 0) { fire(p, W, p.aim); p.cool = 1 / W.rate; p.fired = true; noise(p); }
 }
 function equip(p, it) {
@@ -445,6 +448,7 @@ function update() {
     if (m.type === 'strider') pushOut(m, m.r);
   }
 
+  for (const t of [...rs, ...machines]) { t.lx = t.x; t.ly = t.y; }
   // bullets
   bullets = bullets.filter(b => {
     const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;

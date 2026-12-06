@@ -10,8 +10,8 @@ The only control is walking: drag anywhere on the screen. Your gun fires on its 
 
 - **Loot.** Stand at a crate for a second to search it for scrap. Crates also drop med kits and gear.
 - **Build your raider by scavenging.** Gear fills four slots, and every piece is a trade-off. Stand on gear to see how it compares with what you have, then tap EQUIP to swap; what you had drops on the ground.
-  - Weapon: pipe pistol (starter), scrap rifle (rapid, mid range), scattergun (close burst), rail carbine (long range, slow, hard hits)
-  - Armor: scrap vest (+40), riot plate (+90 but slower), runner rig (+20 and faster)
+  - Weapon: pipe pistol (starter), scrap rifle (rapid, mid range), scattergun (close burst), rail carbine (long range, hits hard, but heavy)
+  - Armor: scrap vest (+50), riot plate (+75 but slower), runner rig (+25 and much faster)
   - Pack: satchel (carries 80, starter), hauler (carries 200 but slower), lockbox (carries 60, keeps 30 scrap if you die)
   - Gadget: med injector (heals out of combat), stim (speed burst when hit), scanner (shows raiders nearby at the screen edge)
 - **Keep what you extract.** Extract and your gear stays with you for the next drop. Die and it spills on the ground for someone else, and you drop in again with a pistol and a satchel.
