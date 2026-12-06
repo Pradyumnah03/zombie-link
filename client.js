@@ -81,6 +81,7 @@ const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
 const ITEMS = {
+  r: () => sprite('relic', ['..w..', '.wbw.', 'wbBbw', '.wbw.', '..w..'], { w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),   // a relic: something from before
   s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),   // salvage
   m: () => sprite('med', ['kkkkk', 'kwrwk', 'krrrk', 'kwrwk', 'kkkkk'], { k: '#141008', w: '#f0ece0', r: '#e03a30' }),
   g: key => {   // gear: an icon for its slot, in its colour
@@ -93,6 +94,13 @@ const ITEMS = {
 
 // ---------- the ruins, each pre-rendered once per zoom level ----------
 function rng(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// ivy hanging down a ruin's face and moss along its top: the city is slowly going green
+function vines(g, r, W, H) {
+  for (let x = 1; x < W - 1; x++) {
+    if (r() < 0.25) { g.fillStyle = r() < 0.5 ? '#4e6a30' : '#5e7a38'; g.fillRect(x, 0, 1, 1); }
+    if (r() < 0.06) { const len = 2 + Math.floor(r() * Math.min(10, H - 2)); for (let y = 0; y < len; y++) { g.fillStyle = y % 3 ? '#4a6430' : '#6a8a40'; g.fillRect(x + (y % 4 === 3 ? 1 : 0), y, 1, 1); } }
+  }
+}
 function wallCanvas(w, U) {
   const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = w.k === 'b' ? 6 : w.k === 'w' ? 4 : 2;
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
@@ -110,6 +118,7 @@ function wallCanvas(w, U) {
     }
     for (let i = 0; i < 3; i++) { const cx = r() < 0.5 ? 0 : W - 3, cy = r() < 0.5 ? 0 : H - 3; g.clearRect(cx, cy, ri(2, 4), ri(1, 3)); }
     px(0, H, '#1c1916', W, F); px(1, H, '#4c4741', W - 2, F - 1);
+    vines(g, r, W, H + F);
     for (let x = 3; x < W - 4; x += 5) if (r() < 0.8) px(x, H + 1, r() < 0.15 ? '#6a4a30' : '#15120f', 2, 3);
     for (let i = 0; i < 2; i++) px(ri(1, W - 2), H, '#38342f', 1, ri(2, F));
   } else if (w.k === 'w') {   // a crumbling brick wall
@@ -117,6 +126,7 @@ function wallCanvas(w, U) {
     for (let y = 2; y < H - 1; y += 2) for (let x = 1 + ((y / 2) % 2) * 2; x < W - 1; x += 4) px(x, y, '#5e4433');
     for (let i = 0; i < Math.max(W, H) / 8; i++) g.clearRect(r() < 0.5 ? 0 : W - 2, ri(0, H), 2, ri(1, 3));
     px(0, H, '#1c1410', W, F); px(1, H, '#553e2f', W - 2, F - 1);
+    vines(g, r, W, H + F);
     for (let x = 2; x < W - 2; x += 4) px(x, H + 1, '#43301f', 2, 1);
   } else {   // a burnt-out car
     const horiz = W > H;
@@ -151,9 +161,18 @@ function groundCanvas() {
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
 // kept on the phone: your wins, and the salvage your drones have got out of the city
-let wins = 0, stash = 0;
-try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; stash = +localStorage.rstash || 0; } catch {}
-if (wins || stash) document.getElementById('stash').textContent = `Stash: ${stash} salvage` + (wins ? `  ·  Wins: ${wins}` : '');
+let wins = 0, stash = 0, relics = 3;   // a new operator starts with three relics, enough to try a build or two
+try { document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0; stash = +localStorage.rstash || 0; if (localStorage.rrelics !== undefined) relics = +localStorage.rrelics || 0; } catch {}
+const saveRelics = () => { try { localStorage.rrelics = relics; } catch {} };
+document.getElementById('stash').textContent = `Stash: ${relics} ${relics === 1 ? 'relic' : 'relics'}, ${stash} salvage` + (wins ? `  ·  Wins: ${wins}` : '');
+
+// operator logs, one shown while waiting for each launch: the world the drones fight over
+const LOGS = [
+  'LOG: THE BIRDS CAME BACK TO THE OVERPASS.', "LOG: NOBODY REMEMBERS WHO FIRED FIRST.", 'LOG: A VISITOR DRONE STOOD BY THE RIVER ALL NIGHT.',
+  'LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.', "LOG: THE STORM SOUNDS LIKE RAIN IF YOU DON'T LISTEN.", 'LOG: THEIR SHIP STILL BLINKS ABOVE US. NOBODY ANSWERS.',
+  'LOG: THE SHELTER LIGHTS FLICKERED AGAIN.', 'LOG: SOME DRONES HUM WHEN THEY THINK NO ONE IS WATCHING.', 'LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.',
+  'LOG: FLOWERS GROW BEST IN THE CRATERS.',
+];
 
 // ---------- sound: ZzFX, tiny synthesized effects, no audio files ----------
 const SFX = {   // ZzFX parameter lists: volume, randomness, frequency, attack, sustain, release, shape, curve, slide, ...
@@ -252,7 +271,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   // where to draw a drone
 
 // the starter builds: a button each, shown while you wait for a launch; your pick is kept on the phone
-let build = 'assault'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
+let build = 'scavenger'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
 const buildBar = document.getElementById('builds');
 // which side your drone flies for: people in the shelters, or the Visitors in orbit (only its look; everyone fights everyone)
 let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
@@ -270,15 +289,17 @@ function pickSide(id) {
 }
 pickSide(side);
 for (const [id, b] of Object.entries(S.BUILDS)) {
-  const btn = document.createElement('button'); btn.dataset.id = id;
+  const btn = document.createElement('button'); btn.dataset.id = id; if (!b.cost) btn.className = 'scav';
   const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
-  btn.innerHTML = `<b>${b.name}</b>${b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : ''}${extra.map(g => g.name).join(' + ')}`;
+  btn.innerHTML = `<b>${b.name}<i>${b.cost ? b.cost + (b.cost === 1 ? ' RELIC' : ' RELICS') : 'FREE'}</i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}`;
   btn.addEventListener('pointerdown', e => { e.preventDefault(); pickBuild(id); });
   buildBar.appendChild(btn);
 }
+// a build you can't afford is dimmed; picking one you can't afford keeps your current pick
 function pickBuild(id) {
+  if (S.BUILDS[id].cost > relics) id = S.BUILDS[build].cost > relics ? 'scavenger' : build;
   build = id; try { localStorage.rbuild = id; } catch {}
-  for (const b of buildBar.children) if (b.dataset.id) b.classList.toggle('on', b.dataset.id === id);
+  for (const b of buildBar.children) if (b.dataset.id) { b.classList.toggle('on', b.dataset.id === id); b.classList.toggle('poor', S.BUILDS[b.dataset.id].cost > relics); }
   if (room) room.send('build', { id });
 }
 pickBuild(build);
@@ -310,6 +331,7 @@ class Battle extends Phaser.Scene {
 
     this.ground = this.add.tileSprite(0, 0, 4, 4, 'ground').setOrigin(0, 0).setDepth(-1e7); this.world.add(this.ground);
     this.edge = this.add.graphics().setDepth(-9e6); this.world.add(this.edge);
+    this.decor = this.add.graphics().setDepth(-8e6); this.world.add(this.decor); // grass, flowers and old wrecks, drawn once per city
     this.low = this.add.graphics().setDepth(-5e6); this.world.add(this.low);     // shadows on the ground
     this.top = this.add.graphics().setDepth(1e6); this.world.add(this.top);      // tracers, bars, storm edge
     this.storm = this.add.graphics().setDepth(1e6 + 0.5); this.world.add(this.storm);
@@ -398,7 +420,8 @@ class Battle extends Phaser.Scene {
       const [k, x, y] = e;
       if (k === 'b') {   // a shot: [b, x, y, angle, speed, range, shooter]
         const [, , , a, speed, range, who] = e;
-        this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed });
+        const sh = room.state.players.get(String(who));
+        this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, beam: sh && sh.side === 'visitor' });
         if (this.lastShot[who] !== this.time.now) {
           this.lastShot[who] = this.time.now;
           const p = room.state.players.get(String(who));
@@ -417,8 +440,9 @@ class Battle extends Phaser.Scene {
         if (e[3] === me) { this.floater('DRONE DOWN', '#ff5a3a'); this.cameras.main.shake(180, 0.006); }
         if (e[4] === me) this.cameras.main.shake(300, 0.01);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
-      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage]
-        stash += e[2]; try { localStorage.rstash = stash; } catch {}
+      else if (k === 'l' && e[1] === me) { relics = Math.max(0, relics - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveRelics(); pickBuild(build); }   // launched: pay for the build
+      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics]
+        stash += e[2]; relics += e[3] || 0; saveRelics(); try { localStorage.rstash = stash; } catch {}
         this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
       }
     }
@@ -461,6 +485,34 @@ class Battle extends Phaser.Scene {
       this.world.add(o); return o;
     });
     this.wallU = U;
+    this.buildDecor(U);
+  }
+  // what the war left and what grew back: grass, pale flowers, and the wrecks of human and Visitor drones.
+  // Seeded from the city's walls, so every phone draws the same ruins.
+  buildDecor(U) {
+    const g = this.decor.clear(), size = room ? room.state.size : 3000, half = size / 2;
+    const r = rng(walls.reduce((h, w) => (h * 31 + w.x * 7 + w.y) | 0, 17)), P = v => Math.round(v / U);
+    const open = (x, y, m) => !walls.some(w => x > w.x - m && x < w.x + w.w + m && y > w.y - m && y < w.y + w.h + m);
+    const dots = (rows, pal, X, Y) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch] !== undefined) { g.fillStyle(pal[ch], 1); g.fillRect(X + i, Y + j, 1, 1); } }));
+    for (let i = 0; i < (size * size) / 9000; i++) {   // tufts of grass, some by the walls where it's sheltered
+      const x = (r() - 0.5) * size, y = (r() - 0.5) * size; if (!open(x, y, 4)) continue;
+      g.fillStyle(r() < 0.5 ? 0x5a6e34 : 0x6e8040, 1); const X = P(x), Y = P(y);
+      g.fillRect(X, Y, 1, 2); g.fillRect(X + 1, Y - 1, 1, 3); if (r() < 0.5) g.fillRect(X + 2, Y, 1, 2);
+    }
+    for (let i = 0; i < (size * size) / 60000; i++) {   // small clusters of pale flowers
+      const x = (r() - 0.5) * size, y = (r() - 0.5) * size; if (!open(x, y, 10)) continue;
+      const col = [0xe8e0f0, 0xb8c8ff, 0xf0d8a0][Math.floor(r() * 3)];
+      for (let k = 0; k < 4; k++) { const X = P(x) + Math.round((r() - 0.5) * 6), Y = P(y) + Math.round((r() - 0.5) * 4); g.fillStyle(0x4e6a30, 1); g.fillRect(X, Y + 1, 1, 1); g.fillStyle(col, 1); g.fillRect(X, Y, 1, 1); }
+    }
+    const HUSK = ['..kkk.......', '.kaaakkk....', 'kaeAakaak.kk', '.kaaakAAkkak', '..kkk.kkk.kk'];   // a fallen walker, on its side
+    const SHELL = ['..kkkkk..', '.kAaaaAk.', 'kAaedeaAk', '.kAaaaAk.', 'k.kk.kk.k'];   // a Visitor shell, eye gone dark
+    for (let i = 0; i < Math.round(size / 300); i++) {
+      const x = (r() - 0.6) * size * 0.9, y = (r() - 0.5) * size * 0.9; if (!open(x, y, 24) || Math.abs(x) > half - 40 || Math.abs(y) > half - 40) continue;
+      const X = P(x), Y = P(y), vis = r() < 0.5;
+      g.fillStyle(0x000000, 0.25); g.fillRect(X - 1, Y + 4, vis ? 11 : 14, 2);
+      dots(vis ? SHELL : HUSK, vis ? { k: 0x161c1e, a: 0x34444a, A: 0x24303a, e: 0x3a5a5e, d: 0x0b0f10 } : { k: 0x1a1816, a: 0x7c7a76, A: 0x5a5854, e: 0x4a3028 }, X, Y);
+      g.fillStyle(0x5a6e34, 1); g.fillRect(X + 2, Y + 4, 2, 1); g.fillRect(X + 6, Y + 3, 1, 2);   // grass grows through it
+    }
   }
 
   update(now, delta) {
@@ -593,7 +645,8 @@ class Battle extends Phaser.Scene {
     });
     for (const b of this.shots) {
       const X = P(b.x), Y = P(b.y) - 3, l = Math.hypot(b.vx, b.vy) || 1;
-      for (let i = 3; i > 0; i--) { top.fillStyle(i === 3 ? 0xa05a1a : i === 2 ? 0xe8a040 : 0xffe27a, 1); top.fillRect(Math.round(X - (b.vx / l) * (i - 1) * 1.5), Math.round(Y - (b.vy / l) * (i - 1) * 1.5), 1, 1); }
+      const tc = b.beam ? [0x1a6a70, 0x3ddbd9, 0xd8ffff] : [0xa05a1a, 0xe8a040, 0xffe27a];   // Visitor guns fire teal beams
+      for (let i = 3; i > 0; i--) { top.fillStyle(tc[3 - i], 1); top.fillRect(Math.round(X - (b.vx / l) * (i - 1) * 1.5), Math.round(Y - (b.vy / l) * (i - 1) * 1.5), 1, 1); }
     }
     // names and health above raiders
     for (const p of players) if (p.s === 'in') {
@@ -683,6 +736,7 @@ class Battle extends Phaser.Scene {
       const kitRows = kitOf(self).filter(v => GEAR[v]);
       kitRows.forEach((v, i) => this.text('h', GEAR[v].name, 10, 26 + i * 9, 1, GEAR[v].color));
       this.text('h', `SALVAGE ${self.salvage}`, 10, 30 + kitRows.length * 9, 1, '#e8b830');
+      if (self.relics) this.text('h', `RELICS ${self.relics}`, 10, 39 + kitRows.length * 9, 1, '#bfe8ff');
       if (self.ext > 0) this.text('h', `EXTRACTING ${Math.ceil(EXTRACT * (1 - self.ext / 100))}`, w / 2, Math.round(h * 0.3), 3, '#8ce36a', 'center', 2);
       if (now - this.hitMark < 160) {   // hit marker: your shot landed
         const cx = w / 2, cy = h / 2; ui.fillStyle(0xffffff, 0.9);
@@ -708,14 +762,15 @@ class Battle extends Phaser.Scene {
       lines.forEach(([s, size, c], i) => this.text('h', s, w / 2, y0 + 12 + i * 24 + (i ? 6 : 0), size, c, 'center', 2));
     };
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING DRONE FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], ['PICK YOUR SIDE AND BUILD', 1, '#a89f8e']]);
+    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}  ${stash} SALVAGE`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
       const won = players.find(p => p.place === 1);
       const rows = players.filter(p => p.place).sort((a, b) => a.place - b.place).slice(0, 8)
         .map(p => [`${p.s === 'out' && p.place !== 1 ? 'OUT' : '#' + p.place} ${clean(p.name)}  ${p.kills} K`, 2, p.id === me ? '#ffffff' : p.color]);
       msg([[self.place === 1 ? 'LAST DRONE STANDING!' : won ? `${clean(won.name)} WINS` : 'MATCH OVER', 3, self.place === 1 ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
-    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['SALVAGE LOST', 1, '#a89f8e'], ...soon]);
-    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.salvage} SALVAGE TO YOUR STASH`, 2, '#e8b830'], [`STASH ${stash}`, 1, '#a89f8e'], ...soon]);
+    } else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`PLACED #${self.place}  ${self.kills} KILLS`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
+    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`+${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
+      [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['DRONES IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // nipplejs draws the sticks while a thumb is down; at rest, a fire button shows where to aim from

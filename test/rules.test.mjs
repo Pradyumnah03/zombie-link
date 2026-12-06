@@ -107,3 +107,23 @@ const S = (await import('../shared/sim.js')).default;
     const r = JSON.stringify([m.walls.length, m.walls[3], m.items.map(i => i.v), Object.values(m.players).map(p => [p.x | 0, p.y | 0, p.hp | 0])]); m.dispose(); return r; };
   ok(play() === play(), 'the same seed replays the same match');
 }
+
+// relics: found in the ruins, dropped by downed drones, banked on extraction; launching with a build is announced so the phone pays
+{
+  const g4 = G.createMatch({ seed: 3 }), A = g4.addPlayer('A', false), B = g4.addPlayer('B', false), C = g4.addPlayer('C', false);
+  A.build = 'scout';
+  g4.newMatch();
+  const launched = g4.events.find(e => e[0] === 'l' && e[1] === A.id);
+  ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it in relics');
+  g4.walls = []; g4.crates = []; g4.items = []; Object.assign(g4.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
+  g4.items.push({ id: 9100, x: 0, y: 0, k: 'r', v: 'A PAPER CRANE' }); step(0.2, () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); });
+  ok(A.relics === 1 && !g4.items.length, 'walking over a relic picks it up');
+  g4.damageRaider(A, 999, B); g4.update();
+  ok(A.relics === 0 && g4.items.filter(i => i.k === 'r').length === 1, 'a downed drone drops its relics');
+  const r = g4.items.find(i => i.k === 'r'); step(0.2, () => { at(B, r.x, r.y); at(C, -600, 0); });
+  g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
+  step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
+  ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
+}

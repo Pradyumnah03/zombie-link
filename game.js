@@ -15,7 +15,7 @@ const BETWEEN = 6;           // seconds of results after a match
 const LOBBY = 12;            // then this many seconds of matchmaking (pick a build) before everyone drops in together
 const DONE_GRACE = 4;        // once every human is out of the match, it ends this many seconds later
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
-const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS } = S, SEARCH_TIME = 1;
+const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS } = S, SEARCH_TIME = 1;
 const BOT_LEAD = 0.5, BOT_ACQUIRE = 0.4, BOT_SPREAD = 0.06;   // bots aim like a decent human, not a machine
 // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
 // and back off once hurt. After that they hunt.
@@ -32,10 +32,12 @@ const STAGES = [   // [hold s, shrink s, radius as a fraction of the half-map, d
 // The last drone standing extracts too, with a bonus.
 const PADS = [[95, 110], [130, 145], [165, 180]];   // [announced at, opens at] seconds into the match
 const { EXTRACT, PAD_R } = S, LAST_BONUS = 100, CRATE_SALVAGE = [15, 35];
+const CRATE_RELIC = 0.22, BOT_RELIC = 0.3;   // the chance a crate holds a relic, and that a bot drops in carrying one
 const BOT_GREED = [150, 300];   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
+const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
@@ -146,7 +148,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function addPlayer(name, bot) {
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
-      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(Object.keys(BUILDS)) : 'assault', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
+      x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9 };
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     // everyone waits for the next launch; a match only bots are left in isn't worth waiting for
@@ -172,8 +174,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (d > bestD) { bestD = d; best = s; }
     }
     if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); }
+    if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
-    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, ext: 0, banked: 0,
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, aimA: null, trig: false, pull: false, killer: '' });
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
@@ -191,7 +194,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
-    p.salvage = 0;
+    for (let i = 0; i < p.relics; i++) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', pick(RELICS));   // and its relics
+    p.salvage = p.relics = 0;
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
     say(`${by} DOWNED ${p.name}`);
     if (src) src.kills++;
@@ -242,13 +246,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // matchmaking: nobody's in the field; everyone drops in when the countdown ends
   function startLobby() {
     phase = 'lobby'; lobbyT = 0; doneT = null;
-    for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(Object.keys(BUILDS)); }
+    for (const p of Object.values(players)) { if (p.state === 'in') dropDrone(p); p.state = 'spec'; if (p.bot) p.build = pick(PAID); }
   }
   // a drone leaves the city with what it carries
   function extract(p, bonus = 0) {
-    p.salvage += bonus; p.banked = p.salvage;
+    p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics;
     if (!p.place) p.place = raiders().length;
-    events.push(['e', p.id, p.banked]);
+    events.push(['e', p.id, p.banked, p.relics]);
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
     Object.assign(p, { state: 'out', ext: 0, trig: false, pull: false });
     dropDrone(p);
@@ -374,7 +378,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       let best = null, bs = 1100;
       for (const it of items) {
         if (!ok(it) || (it.k === 'g' && !better(b, it.v)) || (it.k === 'm' && b.hp > 85)) continue;
-        const s = dist(b, it) - (it.k === 'g' ? 220 : it.k === 's' ? 260 : it.k === 'm' && b.hp < 50 ? 300 : 40);
+        const s = dist(b, it) - (it.k === 'g' ? 220 : it.k === 's' || it.k === 'r' ? 260 : it.k === 'm' && b.hp < 50 ? 300 : 40);
         if (s < bs) { bs = s; best = it; }
       }
       for (const c of crates) {
@@ -511,6 +515,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         const sv = Math.round(rand(...CRATE_SALVAGE)); by.salvage += sv; events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
         drop('g', lootBag.next());
+        if (random() < CRATE_RELIC) drop('r', pick(RELICS));
         if (random() < 0.35) drop('g', lootBag.next());
         if (random() < 0.4) drop('m', 50);
       }
@@ -521,7 +526,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const it of [...items]) {
       for (const p of rs) {
         if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? 30 : 22)) continue;
-        if (it.k === 's') { p.salvage += it.v; events.push(['p', p.id, `+${it.v} SALVAGE`, '#e8b830']); items.splice(items.indexOf(it), 1); }
+        if (it.k === 'r') { p.relics++; events.push(['p', p.id, `RELIC: ${it.v}`, '#bfe8ff']); items.splice(items.indexOf(it), 1); }
+        else if (it.k === 's') { p.salvage += it.v; events.push(['p', p.id, `+${it.v} SALVAGE`, '#e8b830']); items.splice(items.indexOf(it), 1); }
         else if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
         else if (it.k === 'g' && it.v !== p.kit[GEAR[it.v].slot]) {
           if (!p.bot) { if (it !== p.ignore) p.offer = p.offer || it; }

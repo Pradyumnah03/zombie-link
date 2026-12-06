@@ -24,7 +24,7 @@ const Player = schema({
   hp: t.uint8().default(100), ar: t.uint8().default(0), arMax: t.uint8().default(0),
   weapon: t.string().default(''), armor: t.string().default(''), gadget: t.string().default(''), offer: t.uint32().default(0),
   kills: t.uint8().default(0), place: t.uint8().default(0), killer: t.string().default(''), build: t.string().default(''), side: t.string().default('human'), bot: t.boolean().default(false),
-  salvage: t.uint16().default(0), ext: t.uint8().default(0),   // what it carries; how far through extracting (0-100)
+  salvage: t.uint16().default(0), relics: t.uint8().default(0), ext: t.uint8().default(0),   // what it carries; how far through extracting (0-100)
 }, 'Player');
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
 const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0) }, 'Pad');   // in: seconds until it opens
@@ -70,7 +70,7 @@ function mirror(m, st) {
     set(s, 'hp', Math.max(0, Math.ceil(p.hp))); set(s, 'ar', Math.ceil(p.ar)); set(s, 'arMax', armorOf(p));
     for (const sl of SLOTS) set(s, sl, p.kit[sl]);
     set(s, 'offer', p.offer ? p.offer.id : 0); set(s, 'kills', p.kills); set(s, 'place', p.place); set(s, 'killer', p.killer || ''); set(s, 'build', p.build); set(s, 'side', p.side); set(s, 'bot', !!p.bot);
-    set(s, 'salvage', Math.min(65535, p.salvage || 0)); set(s, 'ext', Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)));
+    set(s, 'salvage', Math.min(65535, p.salvage || 0)); set(s, 'relics', Math.min(255, p.relics || 0)); set(s, 'ext', Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)));
   }
 
   const ids = new Set(m.items.map(it => String(it.id)));

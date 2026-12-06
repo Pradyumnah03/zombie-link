@@ -22,12 +22,17 @@ const GEAR = {
 };
 // extraction: a pad's radius, and how long you stand on an open one to get out
 const PAD_R = 50, EXTRACT = 8;
-// starter builds: picked while waiting for a match; each adds one piece to the arm pistol, or swaps it
+// relics: things from before the war, found in the ruins. Get them out and they pay for builds.
+const RELICS = ['A MUSIC BOX', "A CHILD'S DRAWING", 'A WEDDING RING', 'A PAPER CRANE', 'A FAMILY PHOTO', 'A POCKET RADIO', 'A SEED PACKET',
+  'A LIBRARY CARD', 'A SINGING SHELL', 'A GLASS FEATHER', 'A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'];
+// starter builds: picked while waiting for a match, paid for in relics each launch (bots don't pay).
+// Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
-  assault: { name: 'ASSAULT', kit: { weapon: 'rifle', armor: '', gadget: '' } },
-  brawler: { name: 'BRAWLER', kit: { weapon: 'scatter', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  mechanic: { name: 'MECHANIC', kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
+  assault: { name: 'ASSAULT', cost: 2, kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', cost: 2, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', cost: 1, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  mechanic: { name: 'MECHANIC', cost: 1, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
@@ -102,4 +107,4 @@ function assistTarget(me, a, cone, range, others, blocked) {
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { PAD_R, EXTRACT, BUILDS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
+module.exports = { PAD_R, EXTRACT, BUILDS, RELICS, ASSIST, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, lineBlocked, castShot, syncQueries };
