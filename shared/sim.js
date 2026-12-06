@@ -25,7 +25,7 @@ const BUILDS = {
   assault: { name: 'ASSAULT', kit: { weapon: 'rifle', armor: '', gadget: '' } },
   brawler: { name: 'BRAWLER', kit: { weapon: 'scatter', armor: '', gadget: '' } },
   scout:   { name: 'SCOUT', kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  medic:   { name: 'MEDIC', kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },
+  mechanic: { name: 'MECHANIC', kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
 };
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 const speedOf = (kit, stim) => SPEED * (1 + SLOTS.reduce((m, k) => m + ((GEAR[kit[k]] || {}).move || 0), 0)) * (stim ? 1.5 : 1);
