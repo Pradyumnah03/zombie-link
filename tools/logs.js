@@ -37,6 +37,7 @@ function fromRender() {
 const raw = FILE ? fs.readFileSync(FILE, 'utf8').split('\n') : fromRender();
 let ev = [];
 for (const l of raw) { const i = l.indexOf('stat {'); if (i < 0) continue; try { ev.push(JSON.parse(l.slice(i + 5))); } catch {} }
+ev = ev.filter(e => typeof e.at === 'string');   // (lift lines from before callT overwrote the time with theirs)
 ev.sort((a, b) => a.at.localeCompare(b.at));
 const SINCE = arg('since', '');
 if (SINCE) { const i = ev.findIndex(e => (e.v || '').startsWith(SINCE)); ev = i < 0 ? [] : ev.slice(i); }
