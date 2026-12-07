@@ -1,14 +1,14 @@
 # Rustfall: Lore
 
-It's the year 2209. Twenty-three years ago a ship came to Earth, and Earth destroyed itself in one night. Nobody on Earth fired at anything that wasn't human, except once, and that once was the ship.
+It's 2209. Twenty-three years ago a ship came to Earth, and Earth destroyed itself in one night. Every weapon that fell on a city that night was human. The first one was fired at the ship.
 
-Now two small, dying groups of people share what's left. The humans live in small settlements patched together out of ruins, and need parts for their water purifiers. The Visitors live in the wreck of their ship in orbit and need parts for their air. The cities are dead zones nobody can walk into. Both sides send remote-controlled rigs into them, and the rigs fight over what's left.
+What's left is two small groups of people who need the same things. The humans live in settlements patched together out of ruins, and need parts to keep their water clean. The Visitors live in the wreck of their ship in a failing orbit, and need parts to stay alive and, one day, to come down. The cities are dead zones nobody can walk into. Both sides send remote-controlled rigs into them, and the rigs fight over what's left.
 
 Each side believes a story about how this happened. Both stories are honest, and both are wrong about something.
 
-The player is the keeper of the last working relay station on the city wall: the one person who flies rigs for both sides, and the only one who can put the two stories together.
+The player is the keeper of a relay mast on the city wall: a pilot for hire who flies rigs for both sides, and the only person who hears both stories.
 
-This file is the source for everything the game says about its world. The relic readings, operator logs and voice lines below are copied word for word into `shared/lore.js`: change them here first, then there.
+This file is the source for everything the game says about its world. The relic readings, voice lines and operator logs below are copied word for word into `shared/lore.js`: change them here first, then there.
 
 ---
 
@@ -16,15 +16,15 @@ This file is the source for everything the game says about its world. The relic 
 
 **Two sides, no villain.** Every cruel thing one side did has a mirror on the other side. Every document is true from where its writer stands. Nobody in the game ever has the whole story.
 
-**The player learns the truth backwards.** You start believing your side's story. Each relic you bring home adds a piece. A relic read as a human and the same relic read as a Visitor often mean opposite things, and the gap between the two readings is where the truth is.
+**The player learns the truth backwards.** You start believing your side's story. Each relic you bring home adds a piece. A relic read by the humans and the same relic read by the Visitors often mean opposite things, and the gap between the two readings is where the truth is.
 
-**The same three minutes, over and over.** The gates open, the rigs go in, the gates shut. Every launch is the same window: a different sector of the same dead city, the same rules, the same sweep at the end. What changes is what you know. By the time a player has the whole archive, they're watching the same fights with different eyes: the other rigs aren't monsters, they're people as cold and scared as you are.
+**Nothing happens because the plot needs it.** Everything in the world happens because people were afraid, or poor, or tired, or because a machine kept doing what it was built to do. Nobody is stupid, and nothing is magic.
+
+**Small lives in a big ruin.** The world that ended was huge: cities that ran themselves, machines for everything, a sky full of weapons. What's left is people living under an overpass, growing beans in tubs, and keeping one purifier running. The machines outlived the people who built them, and most of them are still doing their jobs.
 
 **Ordinary things carry the weight.** Nobody gives speeches. The end of the world is told through a coffee ring on a road atlas, a music box that catches after eleven notes, a sheet tied to a pipe.
 
-**Small lives in a big ruin.** The future that ended was huge: cities that ran themselves, machines for everything, a sky full of satellites. What's left is people living under an overpass, growing beans in tubs, and keeping one purifier running. The machines outlived the people who built them, and most of them are still doing their jobs.
-
-**Something is growing back.** The land is poisoned, but grass and pale flowers are coming up through the rubble, and nobody knows why. It's the one hopeful thing in the world, and it belongs to both sides without either of them knowing.
+**Something is growing back.** Pale flowers are coming up in the craters, and the ground they grow in is coming clean. It's the one hopeful thing in the world, and it's what both sides will end up needing.
 
 ---
 
@@ -34,24 +34,28 @@ What anyone on either side could tell you:
 
 - It's twenty-three years since the Night of Two Suns: the night the ship arrived and the cities burned.
 - The rain that fell for the first year after the Night was red-brown with ash and fallout. People still call it the rustfall.
-- The countryside is livable, barely. The ground water is poisoned and almost nothing planted in the soil comes up. People live on rainwater, beans grown in tubs of clean soil, and purifiers built from old machines.
-- The cities are dead zones. Their dust will kill a person in a week. The machines that guard them will kill a person sooner.
-- The humans live in small settlements, a few hundred to a thousand people each, built into whatever was left standing: an old factory, a hill town, a dam. Most are named after the highway exit they grew up around. The game's humans are from Exit Nine, a town built in and under a highway interchange half a day's drive from the city: overpasses for roofs, dead trucks for houses, a market in the old service station. There are other settlements along the highway. Some have gone quiet.
-- The Visitors live on their ship, the Ember, in orbit. A warhead crippled it on the Night. Most of the people aboard died. The survivors live in the decks that still hold air, and every year there are fewer of those. They haven't come down since the one time they tried.
-- There is only one place left to get parts: a city that was sealed off on the Night by an automatic quarantine system. Everyone calls it the Seal. It split the city into hundreds of walled sectors. Each one opens its gates for three minutes at a time, on its own schedule. Anything still inside when they shut is burned out.
-- So both sides fly rigs in by remote, strip what they can, and get out by lift before the gates shut. There isn't enough for everyone, so everyone fights everyone.
+- The countryside is livable, barely. The ground water is poisoned, and almost nothing planted in the soil comes up. People live on rainwater, purifiers built out of old machines, and beans grown in tubs of clean soil.
+- The cities are dead zones. Their dust is full of fallout and whatever burned in them: a few days inside and you're sick for years, a few weeks and you're dead. They're sealed behind walls, and the machines that guard them still shoot anyone who goes in.
+- The humans live in small settlements of a few hundred to a thousand people each, built into whatever was left standing: a factory, a hill town, a dam. Most are named after the highway exit they grew up around. The game's humans are from Exit Nine. There are other settlements along the highway. Some have gone quiet.
+- The Visitors live on their ship, the Ember, in a low orbit that decays a little every year. You can watch it cross the sky every ninety minutes. A warhead crippled it on the Night, and most of the people aboard died. The survivors live in the decks that still hold air.
+- The only place left to get the parts both sides need, in any amount, is a sealed city. Its wall guns stand down a few minutes at a time, one stretch of wall at a time, for maintenance. That's the only time anything gets in or out alive.
+- So both sides fly rigs in by remote, strip what they can, and get out before the wall guns come back on. There isn't enough for everyone, so everyone fights everyone.
 
 ---
 
 ## Who you are
 
-You're the keeper of the last working relay station on the city wall.
+You're the keeper of the relay mast on the north wall.
 
-The station was built into the wall for the quarantine, to carry the Seal's signals. It has its own sealed air, a small workshop and a bunk. Every rig link into the city passes through it: Nine's, from up the highway, and the Ember's, from orbit. That's why anyone can fly rigs at all, and why the keeper can hear every channel.
+Rigs are flown by radio, and radio needs a line of sight. Inside the city, the ruins block everything, so every rig link has to come in from high ground. The only high ground that looks into the sealed sectors is the wall itself, and the only thing on the wall the wall guns don't shoot is their own equipment. The mast is part of the city's old civil-defense network, so it's safe. Anything else anyone has tried to put up on the wall has been shot off it.
 
-You took the station over from the keeper before you, who is gone. Nobody on either side has ever met you. To Nine you're a voice on the wall that takes jobs. To the Ember, too.
+So every rig link into the city goes through your mast: Nine's, from up the highway, and the Ember's, through a relay somewhere in the hills. That's why the keeper can hear every channel.
 
-**Why you fly.** Both sides are short of operators. Nine has more rigs than people who can fly them well, and the Ember has more rigs than people left alive to fly them. So both hire you, and pay you in parts. You need the parts. The station's air filters are wearing out like everything else.
+The mast came with a room under it, a workshop, solar panels, and its own filtered air. You took it over from the keeper before you, who is gone. Nobody on either side has met you. To Nine you're a voice on the wall that takes jobs. To the Ember, too.
+
+**Why they hire you.** Your link is the best in the city. You're sitting at the mast, so you have no lag and no dropouts. Nine's operators fly from half a day's drive away, and the Ember's fly through a relay with a delay you can feel. And both sides are short of good pilots: Nine has more rigs than people who can fly them well, and the Ember has more rigs than people left alive.
+
+**Why you take the work.** They pay in parts, and you need them. Your panels, filters and batteries are wearing out like everyone else's.
 
 **Why you fly for both.** Because both pay. Neither knows you work for the other. Nine would cut you off if it found out. The Ember might not, but you haven't asked.
 
@@ -67,189 +71,188 @@ The keeper never speaks on screen, and has no face, name or past in the game. Bo
 
 **Their home.** The Visitors' home world died slowly. The forests failed, then the seas, then the air. They know it was their own doing, and they don't argue about whose fault it was.
 
-**The Ember.** They built one ship, with the best they could build at the time, and put everyone they could aboard it: about twelve thousand people. The voyage took about nine hundred years. Generations were born, lived and died on the ship. The last generations trained for the landing: Earth's weight, Earth's air, the shuttles that would take them down. No Visitor alive has ever stood on ground.
+**The Ember.** They built one ship, the best they could build, and put everyone they could aboard it: about twelve thousand people. The voyage took about nine hundred years. Generations were born, lived and died on the ship. They carried what a colony needs: seed, tools, machines to build with, and robots to go down first and get ground ready before anyone landed. They carried no weapons. A colony ship that has to cross nine hundred years of space can't spare the mass for a war it couldn't win anyway.
 
-**Earth, before.** By the 2180s, Earth was crowded, rich and run by machines. Cities managed themselves. Machines built, cleaned, guarded and fought. People had walked on the Moon two hundred years earlier and then mostly stopped going, because over the next century the rival powers filled orbit with armed satellites: the grid. Thousands of them, every power's watching every other power's, each set to answer an attack faster than a person could decide to.
+**Earth, before.** By the 2180s, Earth was crowded, rich and run by machines. Cities managed themselves. Machines built, cleaned, guarded and fought. Three rival powers had spent a century filling orbit with weapons and early-warning satellites, each set to answer an attack faster than a person could decide to. Nobody trusted anybody, and every system was built on that.
 
-**The approach.** The Ember's long-range transmitter failed centuries into the voyage. It could still listen. For the last decades of the trip, the Visitors listened to Earth's radio and learned human languages from it: news, songs, weather reports, arguments. They heard everything Earth said about them once Earth saw them coming. They had no way to answer.
+**The approach.** The Visitors picked up Earth's radio decades out, and learned human languages from it: news, songs, weather reports, arguments. Earth saw the Ember about a year out, by its drive.
 
-For its last few months the Ember was visible from the ground. Its braking burn was a new star that grew brighter every night. Governments argued about it in public. The grid went to alert, each power sure that if the arrival went wrong, one of the others would use it as cover. Earth sent messages at the ship for months. The ship never answered, because it couldn't.
+That was the problem. To stop at Earth, a ship has to brake, and to brake it has to point its drive where it's going. For months the Ember's drive, the brightest thing in the night sky, pointed at Earth. A drive that can stop a ship that size is a weapon whether anyone means it to be or not. Every military on Earth knew it.
 
-**Why the Visitors were never a threat.** The Ember was a colony ship. It carried seed, tools and people, and no weapons. Even if it had wanted a war, it would have lost one. It left home nine hundred years before, with what home could build then, and it arrived at a world with a sky full of guns. The Visitors knew that from the radio. They came anyway, because there was nowhere else to go.
+The Visitors knew it too, from Earth's own news. So they answered: in English, and in every other language they'd learned. We are twelve thousand people. We have no weapons. We have to slow down, and our fire will point at you while we do. We are sorry. Their messages arrived. The powers that decoded them argued about them in secret. Some of the analysts thought they were sincere. Some thought they were exactly what an attacker would say. None of the three powers would be the first to stand down, because each was sure the others would use the arrival as cover.
 
-**The Night of Two Suns.** On the night the Ember reached orbit, its braking burn lit the sky like a second sun, and the alert broke. One power's grid read the burn as cover for an attack and fired on another. The rest of the grid answered on its own, the way it was built to. It took a few hours. Every weapon that fell on a city that night was human.
+**The Night of Two Suns.** On the night the Ember made its last burn into orbit, its drive swung across the night side of the Earth: a second sun, for eleven minutes. One power's defense system saw the drive turn toward its territory and launched at the ship, as it was built to. Its rivals' early-warning systems saw dozens of launches from that power, and answered, as they were built to. After the first launch, very few people made any decisions at all. It took a few hours. Every weapon that fell on a city that night was human.
 
-Some of the grid fired on the ship. One warhead got through. It didn't destroy the Ember. It killed the drive, destroyed the crewed shuttles in their bays, opened decks to space, and started fires in a ship with nowhere to vent them. Most of the twelve thousand died that night, an hour from the end of a nine-hundred-year voyage. The Ember never fired back. It had nothing to fire.
+One of the warheads fired at the ship got through. It didn't destroy the Ember. It killed the drive before the ship could reach a high orbit, destroyed the crewed shuttles in their bays, opened decks to space, and started fires in a ship with nowhere to vent them. Most of the twelve thousand died that night, an hour from the end of a nine-hundred-year voyage. The Ember never fired back. It had nothing to fire.
 
-**The seed drop.** The ship's cargo pods were full of seed stock from home: everything they'd hoped to plant. When the Ember was hit, pods broke loose and fell with the debris, across the city and the land around it. Most burned. Some broke open on the ground. Those seeds are the pale flowers, and the ground they grow in is coming clean.
+**The seed drop.** The ship's cargo pods held its pioneer stock: plants bred over the last centuries of the voyage, from what the Visitors could see of Earth, to break hard ground and pull poison out of it, so that farms could follow. When the Ember was hit, pods broke loose and fell with the debris across the city and the hills around it. Most burned. Some broke open on the ground. Those are the pale flowers, and they're doing the job they were bred for.
 
-**After.** There was no war afterward. Nobody had anything left to fight it with. The humans who lived through the Night sheltered underground for the first year, while the rustfall came down. Then they came up, moved away from the dead cities, and built small settlements in whatever was left standing. The Visitors sealed the decks that still held air.
+**After.** There was no war afterward. Nobody had anything left to fight it with. The humans who lived through the Night sheltered underground for the first year, while the rustfall came down. Then they came up, moved away from the dead cities, and built small settlements in whatever was left standing.
 
-Most of the grid destroyed itself that night, and what's left has been silent since.
+The city closest to the Night's worst strikes was evacuated and sealed by its own civil-defense machines. In the first weeks, construction robots built a wall around it, and the wall's guns were set to stop anyone from going in or carrying contamination out. The people who were meant to come back and run it never came. The machines are still running it.
 
-**The landing.** With the shuttles gone, all the Ember had left were small cargo landers, built to drop supplies ahead of the colony: no seats, no air. In the second year the Visitors fitted one with both, and six of them went down. They came down at dawn near Exit Four, sounding the greeting horn, the horn their ancestors had built to say hello on the day they landed. To the people of Four, a year after the cities burned, it was the ship that had burned them, coming down with a siren. They fired. All six died.
+The Ember was left in a low orbit, with no drive to raise it. Fewer than four hundred people survived. In the first year they broadcast their letter to Earth every day, explaining. Nobody was listening. Everyone on the ground was underground, without power.
 
-Four told the other settlements it had driven off a landing. Nine still teaches it that way. The Visitors hung six lamps in the corridor and haven't tried again. It isn't that they can't build a way down; with enough parts, they could. It's that they have no way to tell the humans they aren't coming to fight, and no reason to think the next six would live.
+**The landing.** In the second year, the Visitors fitted one of their cargo landers with seats and air, and six of them went down. They came down at dawn near Exit Four, sounding the greeting horn their ancestors had built to say hello on the day they landed. To the people of Four, a year after the cities burned, it was the ship that had burned them, coming down with a siren. They fired. All six died. Four told the other settlements it had driven off a landing. Nine still teaches it that way.
 
-The city's quarantine had closed on the Night, sector by sector, and never opened again, except on its old schedule. Both sides found out, separately, that the city was the last place with parts, and both started sending rigs in. Sometimes two rigs wanted the same part. That's the whole conflict. It isn't a war. It's two dying crews in the same salvage yard.
+The Visitors stopped broadcasting after that. They hung six lamps in the corridor and argued about what to do next. They're still arguing. Some of them want to land anyway, and take their chances. Some want to stay up and keep the ship alive as long as it lasts. Most of them want what the colony was always meant to do: send the machines down first and get ground ready, and then come down to it, somewhere the humans aren't.
+
+**Now.** For twenty years the Visitors' rigs have been building that place: a camp in the hills east of the city, near where the flowers grow thickest, with shelter, water, power and a landing field. Almost everything they build it with comes out of the human city, because the Ember can't make parts in that kind of quantity. A little of what they salvage goes up to the ship, on the one lander they still have that can make the trip: filters, chips, medicine, the things that keep the decks alive. The rest stays on the ground, for the day they come down.
+
+The humans need the same city for the same reasons, a smaller way: parts to keep purifiers, panels and batteries running. Sometimes two rigs want the same part. That's the whole conflict. It isn't a war. It's two crews in the same salvage yard, both running out of time.
 
 ---
 
 ## Every rule, and why
 
-Every rule in the game has a reason in the world. This is the full list. When adding a mechanic, give it a line here.
+Every rule in the game should either have a real reason in the world or be honestly listed as a game rule. Never invent a device just to make a rule work. When adding a mechanic, give it a line here.
 
 ### The window
 
-- **A match is three minutes.** Each sector's convoy gates open on the Seal's schedule, for three minutes. (The window used to be longer. See the amendment, under Documents.) While they're open, the Seal runs its lifts and holds off the sweep.
-- **The countdown, and the warnings at 1:00, 0:30 and 0:10.** The Seal posts its schedule on the relay and sounds its sirens.
-- **The feed breaks up in the last ten seconds.** The sweep is powering up, and it drowns out the relay.
-- **When the gates shut, every rig still inside goes down with everything it carries.** The sweep. By the Seal's rules, anything inside the wall is contamination, so it burns out every machine in the sector.
+- **A match is three minutes.** The wall's guns don't stand down all at once. Each stretch of wall stands down for a few minutes at a time for scheduled maintenance, in rotation, so the maintenance crews could get in and out. The crews never came, but the schedule still runs, and three minutes is how long each stand-down lasts now. (It used to be longer. See the open question.) Everyone calls the window "the gates": the gates are open while the guns are down, and they shut when the guns come back on.
+- **The countdown, and the warnings at 1:00, 0:30 and 0:10.** Sirens, meant to get the crews clear before the guns come back on.
+- **The feed breaks up in the last ten seconds.** The guns' targeting radar is powering up, and it swamps the rig links.
+- **When the window ends, every rig still inside goes down with everything it carries.** The guns come back on and shoot every moving machine in the sector. Getting a rig out in time is the whole job.
 
 ### Getting in
 
-- **A different city every match.** The Seal didn't seal the city in one piece. On the Night it split it into hundreds of sectors, each with its own wall, gates, lifts and sentries, each on its own schedule. Every launch goes into whichever sector opens next. Sectors come in different sizes and different mixes of downtown, ruins, yard and plaza. Hundreds of sectors, each opening rarely, is why there's still anything left to find after twenty-three years.
-- **Picking a side.** You choose whose job to take this launch: Nine's or the Ember's. You fly a rig in that side's make, and they pay you for what it brings out.
-- **The countdown before a match, and picking a build.** Rigs wait at the lift heads on top of the wall until the gates open.
-- **Everyone drops in together, spread out.** When the gates open, the lifts lower every waiting rig at drop points all over the sector. Both sides' rigs ride the same lifts.
-- **How rigs reach the wall.** The humans truck theirs down the highway to the foot of the wall. The Visitors have a few uncrewed cargo landers left on the Ember. The landers drop rigs on the wall and carry loads back up to orbit. No Visitor has ever ridden one down. Yours are built in the station's workshop and walk along the wall to the lift heads.
-- **Up to eight rigs, and bots fill the rest.** The relay station can only carry a few links into a sector at once. Free links go to rigs already waiting at the lift heads, whether anyone is flying them or not.
-- **Joining late.** A live operator bumps a rig on autopilot off its link, so early on, a bot makes room. For a while after that the lifts still lower late rigs. Near the end every lift is needed for loads going out, so a late rig waits for the next sector.
+- **A different city every match.** You go in wherever the wall is standing down this time. The wall is long and the city is big, so it's a different sector every launch: a different size, and a different mix of downtown, ruins, yard and plaza. A sector opens rarely, which is why there's still anything left to find.
+- **Picking a side.** You choose whose job to take this launch: Nine's or the Ember's. You fly that side's rig, and they pay you for what it brings out.
+- **Everyone drops in together, spread out.** When the guns stand down, the maintenance lifts on that stretch of wall run: up the outside, over, and down into the city. Every rig waiting at the lift doors goes in at once. Both sides have learned the schedule.
+- **How rigs reach the wall.** Nine trucks its rigs down the highway to the foot of the wall. The Ember lands them by cargo lander in the hills, and they walk in. Yours walk down from the mast to the nearest lift doors.
+- **Up to eight rigs, and bots fill the rest.** The mast can carry eight links into a sector at once. That's its bandwidth.
+- **Joining late.** For a while after the window opens, the lifts still lower late rigs. Near the end every lift is needed for loads going out, so a late rig waits for the next window.
 
 ### Your rig
 
-- **The screen is a camera feed, with static, and you only see what's near your rig.** It's your rig's camera, through a relay that's twenty-three years past its service date.
-- **One rig a launch.** Rigs are expensive. Nobody has a spare in the sector.
+- **The screen is a camera feed, with static, and you only see what's near your rig.** It's your rig's camera, over an old radio link.
+- **One rig a launch.** Rigs are expensive. Nobody has a spare inside the wall.
 - **Firing slows you, more with heavier guns.** The rig braces against the kick.
-- **Gunshots out of view flash at the edge of the screen.** Every rig has microphones.
-- **The starting sidearm.** Every rig is built with a gun on its arm: the arm pistol on a human rig, the thorn spitter on a Visitor one.
-- **Repair kits.** Patches from stores and wrecks. A rig slaps them on.
+- **Gunshots out of view show at the edge of the screen.** The rig's microphones.
+- **The starting sidearm.** Every rig carries a light gun on its arm.
+- **Repair kits.** Patch kits from stores and wrecks.
 
 ### Gear
 
-- **Two makes, and anyone can use either.** Early on, the Visitors ran out of their own parts and rebuilt their rigs around human mounts, so parts fit both. Most rigs in the city are a mix by now.
-- **Human gear** is military and building-site salvage. The rivet SMG and the nail driver are construction tools. The pulse rifle, scatter cannon, rail lance and frag tube came out of the depots in the yards. The ricochet gun was for riot control. Repair nanites fix a rig while it's still. Overclock pushes the drive past its limits for a moment. The sensor suite is motion radar.
-- **Visitor gear** was never meant for fighting. The Visitors had no weapons. They had tools for planting, tending and signaling, and they turned them into guns after years of being shot at in the city.
-  - **They sing instead of bang, fire teal beams, and drop no shells.** They work with sound and light, not powder.
-  - **The thorn spitter, echo horn and greeting horn heal you when they hit.** They're harvesting tools: they pull in what they break and use it to patch the rig.
-  - **The chorus rifle and light spear tear armor.** They were built to strip husks and bark.
-  - **The seed bloom, seed pod and needle swarm fire seeds, pods and needles.** They were built to drive seed into hard ground.
-  - **The greeting horn** was built to greet the humans when the Ember landed, loud enough to be heard across a city. The landing party sounded one coming down at Exit Four. It hits hard.
-  - **Armor is grown, not made.** The seed husk grows back between fights. The reef carapace is grown like coral and spreads out a blast. The drift veil is light hover cloth.
-  - **Gadgets.** Choir seeds grow into patches while the rig is still. The surge sac is a bladder of stored charge that dumps into the drive when the rig is hit. The listening ear was built to pick up human radio from orbit, and it hears gunfire from a long way off.
+- **Two makes, and anyone can use either.** The Visitors have been building with human parts for twenty years, and they use human mounts. Most rigs in the city are a mix of both makes by now.
+- **Human gear** is military, security and building-site salvage. The pulse rifle, scatter cannon, rail lance and frag tube came out of the city's armories. The rivet SMG and nail driver are construction tools. The ricochet gun was for riot control. Repair nanites, the overclock and the sensor suite came off security robots.
+- **Visitor gear** is colony equipment, refitted for fighting after the Visitors' rigs had been shot at for long enough. The thorn spitter and seed bloom plant seed by firing it into hard ground. The chorus rifle is a sonic drill and the light spear is a cutting laser, which is why their shots are beams and sound, not bullets. The greeting horn is a signal horn: the same kind the landing party sounded at Four. Visitor armor is grown and woven, not forged.
+- **The special effects of each piece of gear** (healing on a hit, tearing armor, bouncing) are game rules. Don't explain them with made-up tech.
 
 ### Loot
 
-- **Crates.** Stores, shops, lockers and wrecks that nobody has emptied yet. A rig takes a second to search one, and lays what it finds out on the ground.
-- **Salvage.** Copper, wire, filters, cells: whatever keeps the purifiers, panels and heaters running. It's what both sides really need.
+- **Crates.** Stores, lockers and wrecks nobody has emptied yet.
+- **Salvage.** Copper, wire, filters, cells, panels, motors: whatever keeps purifiers running at Nine and builds the Ember's camp in the hills.
 - **Swapping gear drops what you had.** A rig has room for one of each.
-- **Vaults.** Each sector has a few sealed strongrooms where the quarantine locked away what the evacuees left behind. The Seal lists every vault on the relay's sector map, so everyone can see them.
-- **Cracking a vault takes four seconds, and everyone is told.** Forcing a vault trips its alarm, and the alarm goes out on the relay.
-- **A relic is usually one you're still missing.** Vault inventories are in the Seal's records, so operators go for the vaults that hold what they still want.
-- **The bag: eight slots, each 50 salvage or one relic. A full bag takes nothing more.** The rig's cargo racks. Relics are fragile, so each one gets a rack of its own.
-- **The safe pocket.** Every rig has one hardened cell. When the rig goes down, the cell fires itself over the wall, so one thing always comes home.
+- **Vaults are bank vaults.** People kept what mattered to them in safe-deposit boxes: rings, letters, photos, keys. The vaults are on the city's security map, which the relay shows everyone.
+- **Cracking a vault takes four seconds, and everyone is told.** Forcing a vault trips its alarm, and the alarm goes out on the city's security network.
+- **Relics.** Nobody needs them to survive, and both sides want them anyway. In the settlements, people pay well for a piece of the world before: something to hold, something to trade, something to pin to the wall. On the Ember, the Visitors study every human thing they can get, to understand what humans care about, because one day they have to come down among them and not get shot.
+- **The bag: eight slots, each 50 salvage or one relic.** The rig's cargo racks.
+- **The safe pocket.** Rigs go down a lot, so operators fit each one with a small armored capsule that it fires over the wall when it's about to be destroyed. One thing always comes home.
 
-### The Seal
+### The security machines
 
-- **Sentries guard vaults and crates.** The Seal was ordered to guard the city's stores until the convoys come. They aren't coming, so it's still guarding.
-- **They shoot any rig, human or Visitor.** It can't tell them apart, and by its rules anything inside the wall is contamination.
-- **They come to gunshots and vaults being cracked nearby, but never far from their posts.** They investigate disturbances, but their orders are to guard.
-- **When a post is looted, the sentry moves to the nearest crate still shut.** There are still stores to guard.
-- **A called lift brings them from anywhere.** By the Seal's rules every load leaving the sector has to be inspected.
-- **Sentries are tough, and a downed one drops some salvage.** They're military machines, and their parts are worth something.
-- **The Seal sends another later, far from every rig.** Its depots replace what it loses, and send replacements where nobody is.
+- **Sentries guard vaults and crates.** They're the city's anti-looting robots, still on duty. Their job is to protect the stores.
+- **They shoot any rig, human or Visitor.** Every rig is a looter, as far as they're concerned.
+- **They come to gunshots and vaults being cracked nearby, but stay near their posts.** They answer alarms, and then go back to guarding.
+- **When a post is looted, the sentry moves to the nearest crate still shut.** There's still something to guard.
+- **A called lift brings them.** Loads going out are what looting looks like, so lift calls go out on the security network.
+- **Sentries are tough, and a downed one drops some salvage.** They're security robots with good parts.
+- **More come later, far from every rig.** The security depots send replacements, and a replacement goes where nobody is fighting.
 
 ### Getting out
 
-- **Extraction pads open from 1:00, one at a time, each announced ahead.** The pads are the Seal's convoy docks. Its lifts have to cycle back up after lowering rigs in, so the docks light up one by one, and each one's lights come on before it opens.
-- **Standing on a pad for a second calls the lift. Walking across doesn't.** The dock weighs the load before it sends for a lift.
-- **The whole sector is told, and the countdown shows on everyone's screen.** The lift is loud, and the dock posts its countdown on the relay.
-- **Everyone on the pad when the lift comes leaves with it, and being hit doesn't stop it.** The lift takes whatever is on the dock when it arrives.
-- **Anyone can ride out with you.** The Seal doesn't care whose load it is.
-- **A pad shuts when the gates are too close.** No lift could get there and back before the sweep.
-- **What you get out goes to your stash.** Human loads go back up the highway to Nine by truck. Visitor loads go up to the Ember on a lander.
+- **Extraction pads open from 1:00, one at a time, each announced ahead.** The pads are the lifts' platforms on the city side. The lifts are busy lowering rigs at the start of the window, and come free one by one.
+- **Standing on a pad for a second calls the lift. Walking across doesn't.** The platform is a freight lift. It waits for a load.
+- **The whole sector is told, and the countdown shows on everyone's screen.** Lift calls go out on the network every rig listens to, and the lift is loud.
+- **Everyone on the pad when the lift comes leaves with it, and being hit doesn't stop it.** It's a freight lift. It takes whatever is on it.
+- **Anyone can ride out with you.** Nothing stops them.
+- **A pad shuts when the window is nearly over.** The lift wouldn't make it before the guns come back.
+- **What you get out goes to your clients.** Nine trucks its loads home. The Ember's go to the camp in the hills, or, rarely, up to the ship.
 
 ### Going down, and the other rigs
 
-- **Everyone fights everyone, even their own side.** Nobody can tell who's who. The relay strips every link down to a bare camera feed, every rig is a mix of both makes, there's more than one settlement, and some rigs have no one flying them. There's never enough for everyone, so nobody can afford to guess.
-- **Nothing tells a bot from a person.** Some rigs are on autopilot (see Secrets). In the story, every bot could be either.
-- **Bots mostly loot at first, then hunt, and head for a pad when they're full.** That's what an autopilot's orders say to do, and what most operators do anyway.
-- **A downed rig spills its parts and cargo.** It breaks open where it falls. Whoever downed it can take what it carried.
-- **SIGNAL LOST, then you watch other rigs.** Your link is gone. The relay carries every rig's feed in the open, so you tune in to someone else's.
-- **The kill bounty is paid at once, and kept even if you go down later.** Both sides pay operators for every rival rig they take down, because fewer rigs in the city means more parts next time. The kill is logged on the relay the moment it happens.
-- **The last rig standing gets a bonus, but still has to get out.** With nobody left to fight, it has the whole field to strip. The sweep still comes.
+- **Everyone fights everyone, even their own side.** Rigs fly with their transponders off, because a transponder makes you a target. So all anyone sees is another rig. Every rig is a mix of both makes, there's more than one settlement, and some rigs have no one flying them. There's never enough for everyone, so nobody can afford to guess.
+- **Nothing tells a bot from a person.** Some rigs are on autopilot (see Secrets).
+- **Bots loot first, then hunt, and head for a pad when they're full.** That's what an autopilot does, and what most operators do anyway.
+- **A downed rig spills its parts and cargo.** Whoever downed it can take them.
+- **SIGNAL LOST, then you watch other rigs.** Your link is gone. The mast carries every rig's feed, and you can tune in to any of them.
+- **The kill bounty.** Clients pay for every rival rig you take down. Fewer rigs in the city means more parts next time.
 
-### At the station
+### At the mast
 
-- **The stash.** Your pay, in parts, kept in the station. Clients pay you for every load you bring out, and the station's air filters run on the same parts.
-- **A new keeper starts with 300 salvage.** It's what the keeper before you left in the stores.
-- **The gear you get out with is your next kit. Go down, and you start from your build again.** A rig that comes home comes back to the station with its gear fitted. Both makes fit both frames, so it goes on your next rig whichever side you fly for.
-- **Builds cost salvage each launch.** You build every rig in the station's workshop, from your own stash. The scavenger is free because the client sends you the bare frame.
-- **Builds are unlocked by a set of relics, for both sides at once.** A client teaches you a better pattern once you've earned their trust, and a full set of relics earns it. You're the only one who knows both makes, so a pattern you learn from one side you can build in the other's make too.
-- **SCROUNGER: more salvage from crates.** The scavenger pattern is built around its sorting arms.
-- **QUICK HANDS and DEEP POCKETS.** Trust again: a client teaches you better tools, or pays you a better rate.
-- **Plating.** Armor you fit to every rig you build, for good.
+- **The stash.** Your pay, in parts, kept in the room under the mast.
+- **The gear you get out with is your next kit.** A rig that comes home comes back with its gear fitted, and it goes on your next rig whichever side you fly for.
+- **Builds cost salvage each launch.** You build every rig in your workshop, from your own stash. The scavenger is a bare frame the client sends you.
+- **Plating.** Armor you fit to every rig you build.
 - **The archive shows the reading of the side you flew for.** When a relic comes home, the client tells you what it means to them. To hear the other side's reading, bring the same relic home for them.
-- **A relic you already have pays salvage.** The client pays you for it anyway, and trades it.
 - **The day's wanted relic.** One of your clients is asking for it today.
-- **Your first extraction each day pays double, and the streak.** A client's first load of the day goes straight to the purifiers or the heaters, and they pay double for it. They notice who comes back day after day.
+- **You can take either side's job at any launch, and your stash, plating and archive carry across both.** They're yours, not theirs.
 
-### Who you fly for
+### Game rules, not world rules
 
-You can take either side's job at any launch. The stash, plating, archive and record are yours, not theirs, so they carry across both. See Who you are.
+These are how the game is played. Don't write a reason for them into the world:
 
-### No reason needed
-
-The controls, aim assist, the loot card, the score and results screen, the LEAVE button, how long the countdowns between matches last, and how bots are tuned against people. These are how the game is played, not things that happen in the world.
+- the controls, aim assist, the loot card, the score and results screen, and the LEAVE button;
+- how long the countdowns between matches last, and how bots are tuned against people;
+- the stats of each piece of gear, and the special effects of Visitor gear;
+- which relic sets unlock which builds and perks, and what things cost;
+- a relic you already have paying salvage, the first extraction of the day paying double, and the streak;
+- the bonus for the last rig standing;
+- 300 salvage to start with.
 
 ---
 
 ## The humans
 
-About eleven hundred people live in Exit Nine. It grew up around a highway interchange after the first year: the overpasses keep the rain off, the dead trucks and buses are houses, and the service station is the market. Nine has a council, a cookhouse, a school in a bus depot, a workshop, gardens in tubs of clean soil, and a room of chairs in the old truck stop where operators fly rigs. Its life depends on four water purifiers built from city machines.
+About eleven hundred people live in Exit Nine. It grew up around a highway interchange after the first year: the overpasses keep the rain off, the dead trucks and buses are houses, and the service station is the market. Nine has a council, a cookhouse, a school in a bus depot, a workshop, gardens in tubs of clean soil, and a room of chairs in the old truck stop where operators fly rigs. Its life depends on four water purifiers built out of city machines.
 
-Nine trades with the other settlements along the highway, when they're still answering.
+Nine trades with the other settlements along the highway when they're still answering, and competes with them for the city when they are.
 
-**What they believe.** The ship came, and the cities burned. Every child in Nine is taught that the Visitors attacked first, and that when they tried to land in the second year, Exit Four drove them off. The adults who were alive on the Night remember launches on the news, and many of them aren't sure anymore who launched first. The council knows. It has kept that sealed for twenty years, because Nine holds together around an enemy in the sky.
+**What they want.** Clean water, power, medicine, and for their children to have more than they do.
 
-**What they're wrong about.** Almost everything about the Visitors. They imagine a fleet up there: patient, armed, watching, choosing not to come down. They think the pale flowers are something the poison did.
+**What they believe.** The ship came, and the cities burned. Every child in Nine is taught that the Visitors attacked first, and that when the Visitors tried to land in the second year, Exit Four drove them off. The adults who were alive on the Night remember launches on the news, and many of them aren't sure anymore who launched first. The council knows. It recovered launch records years ago and sealed them, because Nine holds together around an enemy in the sky, and it's afraid of what happens to Nine without one.
+
+**What they're wrong about.** Almost everything about the Visitors. They imagine a fleet up there: patient, armed, watching. They don't know the Visitors answered Earth before the Night. They think the pale flowers are something the poison did.
 
 **How they talk.** Short and practical. Logs, memos, cards, transcripts. They say "the Visitors", "the ship", "the Night".
 
 ## The Visitors
 
-Fewer than four hundred people survived the Night aboard the Ember. There are a lot fewer now. They live in the decks that still hold heat and air, and they seal another one every year or two. Anyone old enough flies rigs. Each cabin has a lamp; when someone dies, their lamp is hung in the corridor with the others. The corridor is long.
+Fewer than four hundred people survived the Night aboard the Ember. There are fewer now. They live in the decks that still hold heat and air, and they seal another one every year or two. Anyone old enough flies rigs. Each cabin has a lamp; when someone dies, their lamp is hung in the corridor with the others. The corridor is long.
 
-**Why they don't come down.** They tried once. In the second year, six of them landed near Exit Four sounding the greeting horn, and the humans there shot them all. The cargo landers carry loads, not people, and building one that carries people takes parts they don't have. Even with one, they'd need a way to tell the humans they aren't coming to fight. Every load they bring up goes to keeping them alive, and whatever is left goes to a new lander. They can see the ground turning green from orbit.
+**What they want.** To come down before the orbit gives out, somewhere they can live, without being shot.
 
-**What they believe.** The humans' fire reached them before they reached the ground. They don't call it an attack. They saw the humans' cities burn the same night, from orbit, and understood that the humans did it to themselves, too. They don't hate the humans. They're afraid of them: they knew from the radio, long before they arrived, that the humans' sky was full of guns, and that the Ember had nothing to answer them with. They want what's in the city.
+**Why they haven't come down.** They tried once, and the six who went were killed. Their crewed shuttles burned on the Night, and a cargo lander fitted with seats is a hard way to arrive. Most of what keeps them alive is built into the ship, and they can't bring it with them. So they're doing what the colony was always meant to do: build a place on the ground with machines first, and come down to it when it's ready, somewhere the humans aren't.
 
-**What they're wrong about.** They think the humans are like them: that every human on Earth knows the truth about the Night, the way every Visitor does. They don't know that most humans think the Ember fired first.
+**What they believe.** The humans' fire reached them before they reached the ground. They don't call it an attack. They saw the humans' cities burn the same night, from orbit, and understood that the humans did it to themselves, too. They don't hate the humans. They're afraid of them.
+
+**What they're wrong about.** They think the humans heard them. They think every human knows the Ember answered, and that the humans fired anyway. They don't know their messages were kept secret, or that most humans think the Ember fired first.
 
 **How they talk.** Plainly, and almost always "we". Their own writing is knotted thread, and what's here is translated. They learned human words from the radio, so they call people "humans" and the planet "the shore". Their own dead world is "home", though none of them has ever seen it.
 
 ## The Seal
 
-The quarantine system that closed the city on the Night, and split it into sealed sectors. It belongs to a government that doesn't exist anymore, and it's still following its last orders: keep every sector sealed, guard its stores until the supply convoys come, open for the convoys on schedule, inspect every load that leaves, and burn out anything left inside when the gates shut, because by its rules anything inside is contamination.
+What people call the sealed city's machines: the wall, the wall guns, the lifts and the security robots, all still running on their own power and their last orders. The name comes from the hazard seals stenciled on everything. It belongs to a government that doesn't exist anymore.
 
-Its sentries are hazard-yellow drones marked SEAL. One stands over every vault, and others over the crates. They shoot at anything that comes near what they guard. They don't know there are no convoys. They can't tell a human rig from a Visitor one. The Seal isn't hunting anyone. It's doing its job.
+It isn't hunting anyone, and it isn't smart. The wall keeps everything in. The guns stand down on schedule for crews who never come. The security robots, hazard-yellow drones marked SEAL, protect the stores from looters, and every rig is a looter. They can't tell a human rig from a Visitor one, and they don't try.
 
 The humans call it the Seal. The Visitors call the drones the yellow watchers.
 
 ## The city
 
-A city of about a million people, emptied on the Night and sealed since. It was never hit directly, which is why there's anything left in it. It was hit nearby, which is why it's ruined.
+A city of about a million people, emptied on the Night and sealed since. It wasn't hit directly, which is why there's anything left in it. It was hit nearby, which is why it's ruined and why its dust will kill you.
 
-The Seal cut it into hundreds of sectors, each walled off with its own gates, lifts and sentries. No two are the same: each one is a different mix of these districts.
+Inside the wall, the city is divided into sectors along the stretches of wall that stand down together. Each one is a different mix of these districts:
 
 - **Downtown:** big blocks, cars still in the streets where they stopped, long open lanes.
 - **The ruins:** gutted buildings you can walk through. Most of the fires on the Night started here.
 - **The yard:** a military depot. Sandbag bunkers, chain-link fences, and the hulks of tanks that rolled out on the Night and never got anywhere.
 - **The plaza:** a big open square. Nobody crosses it if they can help it.
 
-The wrecks are from two places. The olive tanks and trucks are human, from the Night. The dark walkers are Visitor rigs and landers, brought down over twenty-three years of salvage runs. Human rig wrecks lie among them. A Visitor walker isn't a war machine. Most of them were built to plant things.
+The wrecks are from two places. The olive tanks and trucks are human, from the Night. The dark walkers are Visitor rigs, brought down over twenty years of salvage runs, and human rig wrecks lie among them. A Visitor walker isn't a war machine. Most of them were built to plant things.
 
-The flowers grow best in the craters, along the line where the Ember's debris came down.
+The flowers grow best in the craters, and thickest in the hills east of the city, along the line where the Ember's debris came down.
 
 ---
 
@@ -260,23 +263,23 @@ The flowers grow best in the craters, along the line where the Ember's debris ca
 **The voices on the link.** One person on each side gives the keeper jobs. Players hear them on every launch (see The voices).
 
 - **Hale** (human). Nine's dispatcher. On the Night, Hale was the late-night host at WKRL 88.1, and the last broadcast is Hale's voice. Hale has run Nine's radio room ever since, and hasn't broadcast a word. Warm, tired, and loyal to the council, without knowing what the council knows.
-- **Ixil** (Visitor). The oldest operator on the Ember. Ixil was on watch the night the warhead hit, and has never met a human, only their fire. Ixil's hands are too slow to fly well now, so Ixil keeps the Ember's flight schedule and hires the keeper. Ixil has heard ten thousand human songs, and asks about them.
+- **Ixil** (Visitor). The oldest operator on the Ember. Ixil was on watch the night the warhead hit, and has never met a human, only their fire. Ixil's hands are too slow to fly well now, so Ixil keeps the Ember's flight schedule and hires the keeper. Ixil has heard ten thousand human songs, and asks about them. Ixil voted against the landing at Four, and has never said so since.
 
 **Operators.** The other named people the archive mentions. All of them also turn up in matches as rigs on the relay. Whether anyone is flying them is never said.
 
 - **Kade** (human). Nine's most experienced operator, in his forties. He found the Visitor seed pod in the yard. He's sure the Visitors are the enemy, and he can't explain anything he's found.
 - **Juno** (human). A young operator who was born after the Night. She keeps a private log about a Visitor rig she keeps seeing at the river. She has found her own name woven into a Visitor wreck.
-- **Thessa** (Visitor). Tends the cabins on Deck Seven, where it's getting colder. She flies rigs for heater copper. She weaves the name of every human operator she shoots down into the cloth of her own rig, the way the Visitors mark their own dead.
+- **Thessa** (Visitor). Tends the cabins on Deck Seven, where it's getting colder. She flies rigs for heater copper, and she wants to land now, whatever the risk. She weaves the name of every human operator she shoots down into the cloth of her own rig, the way the Visitors mark their own dead.
 
 The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable, Ash, Oro, Quill, Ume) are call signs, and could be anyone on either side. A call sign on the relay tells you nothing about who's behind it.
 
 **Arcs.** Each character's story moves one step at a time, one step a season at most, through relics, logs and voice lines. These are the planned steps. Don't skip ahead.
 
-- **Hale:** asks the keeper to look for Exit Four's rigs. Finds out Nine's council kept the launch records sealed. Has to decide whether to tell Nine. Broadcasts again.
-- **Ixil:** asks the keeper what a song means. Asks whether the humans know the Ember never fired. Asks the keeper to carry a letter.
-- **Kade:** burns a Visitor letter and keeps one thread. Finds the launch records. His rig keeps flying after his link goes quiet, and nobody on Nine says why.
+- **Hale:** asks the keeper to look for Exit Four's rigs. Finds out the council sealed the launch records. Has to decide whether to tell Nine. Broadcasts again.
+- **Ixil:** asks the keeper what a song means. Asks whether the humans know the Ember answered them. Asks the keeper to carry a letter.
+- **Kade:** burns a Visitor letter and keeps one thread. Finds the launch records. His rig keeps flying after his link goes quiet, and nobody at Nine says why.
 - **Juno:** keeps seeing the river rig. Finds her name. Learns to tie a name in thread, and leaves Thessa's in a wreck.
-- **Thessa:** Deck Seven is sealed, and she moves to Deck Four. She stops firing at the rig by the river. She finds her own name tied into a wreck, in a hand that isn't one of theirs.
+- **Thessa:** Deck Seven is sealed, and she moves to Deck Four. She argues for landing, and loses. She stops firing at the rig by the river. She finds her own name tied into a wreck, in a hand that isn't one of theirs.
 
 ---
 
@@ -284,22 +287,23 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 
 *What nobody in the game knows in full. Each one only comes clear when pieces from both sides are put together.*
 
-1. **Every weapon that fell on the cities was human.** The council knows, from launch records recovered after the Night, and keeps it sealed. *Humans:* the council memo, the dog tag. *Visitors:* Ixil's testimony, the bent medal.
+1. **Every weapon that fell on the cities was human, and the first was fired at the ship.** One power's defenses fired at the Ember; its rivals' defenses saw the launches and answered. Nine's council knows, from launch records it recovered, and keeps it sealed. *Humans:* the council memo, the dog tag. *Visitors:* Ixil's testimony, the bent medal.
 2. **The Ember never fired a shot.** It had nothing to fire. *Humans:* Kade's report, the council memo. *Visitors:* Ixil's testimony.
-3. **The Ember heard everything and couldn't answer.** Its transmitter had been dead for centuries. Earth thought the silence was a threat. *Humans:* the star chart, the last broadcast. *Visitors:* the pocket radio, the cassette tape, the visitor letter.
-4. **The flowers are from the Visitors' home.** Seed stock fell with the Ember's debris and took root, and the soil where they grow is coming clean. The land is healing because of the ship the humans think poisoned it. Neither side knows. *Humans:* Kade's report, the weather vane, the log about the beans. *Visitors:* the seed packet, the weather vane, the glass feather.
-5. **The Seal belongs to no one.** It's an old quarantine still waiting for convoys, opening one sector after another for trucks that will never come. Both sides use its gates and lifts, and it can't tell them apart. *Both:* the convoy order, the logs about lifts and the yellow drones.
+3. **The Ember answered.** It told Earth who it was and why its drive was pointed at them. The powers that decoded it kept it secret, and couldn't agree whether to believe it. *Humans:* the decoded transmission, the star chart. *Visitors:* the pocket radio, the visitor letter.
+4. **The flowers are the Visitors' pioneer plants, and they're cleaning the ground.** The Visitors know. The humans don't. *Humans:* Kade's report, the weather vane, the log about the beans. *Visitors:* the seed packet, the weather vane.
+5. **The Seal belongs to no one.** It's a dead government's machines, still doing their jobs: keeping the city sealed, standing down for crews who never come, and guarding stores from looters. Both sides use it, and it can't tell them apart. *Both:* the maintenance notice, the logs about the lifts and the yellow drones.
 6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, flying rigs in double shifts. *Visitors:* the star-lamp, Thessa's log. *Humans:* nothing. The humans have no way to know.
-7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been flying themselves for years: looting, fighting, heading for the lifts, with no one in the chair. *Both:* the logs about rigs that kept going, the cold star-lamp.
-8. **The two clocks.** The Ember's orbit is decaying, and it will come down in about forty years. Before then, the Visitors have to build a lander that carries people, and find a way down that won't get them killed. Nine's purifiers will fail in about the same time. Both sides will need the same clean ground, the ground where the flowers grow, at around the same time, and neither knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the orbit logs.
+7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been flying themselves for years. *Both:* the logs about rigs that kept going, the cold star-lamp.
+8. **The two clocks.** The Ember's orbit will give out in about forty years. Nine's purifiers will fail in about the same time. When they do, Nine will need clean ground, and the only clean ground is where the flowers grow, in the hills, where the Visitors are building their camp. Neither side knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the orbit logs.
 9. **Neither side knows the keeper works for the other.** Nine thinks you're a human from another settlement, working for parts. The Ember knows you're human and hires you anyway. Ixil suspects you fly for Nine, and hasn't asked. The player knows from the first launch; the characters may never know.
-10. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. The humans think the Visitors stay up there by choice, watching. They stay up because the last time they came down, they were killed. *Humans:* the Exit Four field note, the log about Grandpa. *Visitors:* the landing party, Ixil's line about the six, the greeting horn.
+10. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. *Humans:* the Exit Four field note, the log about Grandpa. *Visitors:* the landing party, Ixil's line about the six, the greeting horn.
+11. **The Visitors are building a place to land.** For twenty years their rigs have been building a camp in the hills east of the city, out of parts from the city. Nine has no idea. *Humans:* the log about lights in the hills. *Visitors:* the log about the camp, the voice line about the hills.
 
 ### The open question
 
-**Who amended the Seal's orders?** Eleven years after the Night, someone changed the Seal's standing order: the gate window cut to three minutes, and the sentries sent to guard the vaults first. The amendment was authorized from the keeper's own station. It might have been the keeper before you. It might not.
+**Who changed the wall's schedule?** Eleven years after the Night, someone changed the maintenance schedule: every stand-down cut to three minutes, and the security robots told to guard the bank vaults first. The change was made from the keeper's own mast. It might have been the keeper before you. It might not.
 
-Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks run out. Whoever it was, it wasn't a villain, and it wasn't the Visitors: they've never been inside the wall.
+Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks run out. Whoever it was, they had a reason a real person would have, and it wasn't the Visitors: they've never been inside the wall.
 
 ---
 
@@ -313,9 +317,9 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 > WELCOME TO EXIT NINE
 >
-> On the Night of Two Suns, the alien ship arrived, and the cities burned. We call them the Visitors because we never learned what they call themselves. Their ship was crippled that night. What is left of them is still up there. You can see it every night. It never sets.
+> On the Night of Two Suns, the alien ship arrived, and the cities burned. We call them the Visitors because we never learned what they call themselves. Their ship was crippled that night. What's left of them is still up there. You can watch it cross the sky.
 >
-> Do not go into the cities. The dust will kill you in a week. The Seal will kill you sooner. Do not drink from the ground. Drink from the purifiers. The purifiers work because operators bring back parts.
+> Do not go into the cities. The dust will kill you. The Seal will kill you sooner. Do not drink from the ground. Drink from the purifiers. The purifiers work because operators bring back parts.
 >
 > You will hear a lot of stories. Remember this one: we did not start it.
 
@@ -327,11 +331,17 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 > —on every channel now. They're saying launches. They're saying it's not a drill. They're saying — they don't know whose. If you can hear this, get below ground. Get below ground now. We're getting reports from the— [static]
 
+**Decoded transmission, classified** (a printout from a bank vault, stamped and initialed)
+
+> WE ARE TWELVE THOUSAND PEOPLE. WE HAVE NO WEAPONS. WE HAVE TO SLOW DOWN, AND WHILE WE DO, OUR FIRE WILL POINT AT YOU. WE ARE SORRY. WE WILL TURN IT AWAY FROM YOUR CITIES AS SOON AS WE CAN.
+>
+> Assessment: consistent with a genuine message. Also consistent with deception. Do not release.
+
 **Council memo, sealed**
 
 > To the Council of Exit Nine. Not for posting.
 >
-> The launch records from the Ridgeline site are decrypted. The first launches on the Night were ours. So were the second. They were aimed at other countries. Of the weapons that hit our own cities, we have found no evidence that any were the Visitors'.
+> The launch records from the Ridgeline site are decrypted. The first launch on the Night was ours, at the ship. Everything after that was the powers answering each other. Of the weapons that hit our own cities, we have found no evidence that any were the Visitors'.
 >
 > One of ours hit their ship and killed most of the people on it. They never fired back.
 >
@@ -351,21 +361,21 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 >
 > Next launch, a Visitor rig shot me down by the overpass. Maybe it wasn't the same one. I can't tell them apart.
 >
-> Later: found a Visitor wreck in the ruins with a strip of their thread-writing on it. Kade read it with the old cipher sheet. It's my call sign. It's next to theirs.
+> Later: found a Visitor wreck in the ruins with a strip of their thread-writing on it. Kade read it with the sheet we worked out from the wrecks. It's my call sign. It's next to theirs.
 
 ### The Visitors
 
 **What every child on the Ember is told**
 
-> You were born on the Ember. You will die on the Ember. You will never stand on ground.
+> You were born on the Ember. You may die on the Ember. If you are lucky, you will stand on ground.
 > We made our home dark, and we left it. We came nine hundred years to the shore.
-> The humans' fire reached us an hour before we did.
+> We told them who we were. Their fire reached us an hour before we did.
 > There are fewer of us every year. The air is thinner and the decks are colder.
 > We go down to the humans' city for what we need. They go down for the same. That is all there is between us.
 
 **Ixil's testimony**
 
-> I was on watch when it came. We had been listening to them for thirty years. That night every voice on their radio was frightened, and then they stopped, one city at a time.
+> I was on watch when it came. We had been listening to them for thirty years, and talking to them for one. That night every voice on their radio was frightened, and then they stopped, one city at a time.
 >
 > Then a light, and the ship was open in a hundred places.
 >
@@ -387,21 +397,19 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 ### The Seal
 
-**Standing order, City Quarantine Authority** (printed on a card inside every sentry's housing)
+**Maintenance notice** (stenciled inside every lift on the wall)
 
-> QUARANTINE IN EFFECT. ALL PERSONS AND MATERIAL WITHIN THIS SECTOR ARE CONTAMINATED.
-> GATES OPEN ON SCHEDULE FOR AUTHORIZED SUPPLY CONVOYS ONLY.
-> DOCKS RECEIVE AND DISPATCH CONVOY LOADS. ALL OUTGOING LOADS ARE INSPECTED.
-> STORES WITHIN THE WALL ARE TO BE GUARDED UNTIL RELIEVED.
-> AT GATE CLOSE, THE SECTOR IS CLEARED.
-> THIS ORDER STANDS UNTIL RESCINDED.
+> CITY CONTAINMENT. CIVIL DEFENSE.
+> WALL DEFENSES STAND DOWN FOR SCHEDULED MAINTENANCE, ONE SECTION AT A TIME.
+> MAINTENANCE LIFTS RUN DURING STAND-DOWN ONLY.
+> CLEAR THE SECTOR BEFORE DEFENSES RESUME.
+> LOOTING IS A CRIME UNDER THE EMERGENCY ACT. SECURITY UNITS WILL RESPOND.
 
-**Amendment** (found on a second card behind the first, in one sentry out of many, dated eleven years after the Night)
+**Schedule change** (on a newer card, under the notice, in one lift out of many, dated eleven years after the Night)
 
-> AMENDMENT 1 TO STANDING ORDER.
-> GATE WINDOW REDUCED TO THREE MINUTES.
-> SENTRIES TO GUARD VAULTS FIRST.
-> AUTHORIZED: RELAY STATION, NORTH WALL.
+> STAND-DOWN REDUCED TO THREE MINUTES.
+> SECURITY UNITS TO PROTECT DEPOSIT VAULTS FIRST.
+> AUTHORIZED: RELAY MAST, NORTH WALL.
 
 ---
 
@@ -431,7 +439,7 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 
 **A POCKET RADIO**
 - *Humans:* Tuned to the emergency band. Out in the city there's only static. Nobody broadcasts anymore.
-- *Visitors:* We learned their words from radios like this, for thirty years, and could never answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too.
+- *Visitors:* We learned their words from radios like this, for thirty years, and then we used them to answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too.
 
 **A LIBRARY CARD**
 - *Humans:* The library was eleven blocks from the first impact. One book is still checked out, due the day after the Night.
@@ -443,7 +451,7 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 
 **A SEED PACKET**
 - *Humans:* Sunflowers. They expired before the Night, and the seeds are still inside. Nothing planted in Nine's ground comes up, so nobody has tried.
-- *Visitors:* Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. We never got to plant them.
+- *Visitors:* Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. Some of them fell with our ship, and they are growing in their ground now.
 
 ### THE SEA
 
@@ -521,7 +529,7 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 
 **A VISITOR LETTER**
 - *Humans:* Thread knotted in patterns across a flat frame. Kade says it's targeting data.
-- *Visitors:* A letter to the humans, written in the first week after the Night, to explain. We had no way to send it, and they have no way to read it. We are still writing them.
+- *Visitors:* A letter to the humans, written in the first week after the Night, to explain. We broadcast it every day for a year, and nobody answered. After Four, we stopped sending them, but we are still writing them.
 
 **A COLD STAR-LAMP**
 - *Humans:* A dead Visitor light. Crews pried these off downed rigs, and they kept glowing for a long time afterward.
@@ -538,7 +546,7 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 ### THE SKY
 
 **A STAR CHART**
-- *Humans:* Someone's hand-drawn backyard astronomy. After the Night, they circled one point in red: the ship, which never sets now.
+- *Humans:* Someone's hand-drawn backyard astronomy. After the Night, they drew one line across it in red: the path of the ship, which crosses the sky every ninety minutes now.
 - *Visitors:* A year before we arrived, one of them marked a new star on this with a question mark. It was us. Someone down there saw us coming and wondered who we were.
 
 **A MOON ROCK**
@@ -551,7 +559,7 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 
 **A WEATHER VANE**
 - *Humans:* An iron rooster that points where the wind comes from. Lately the wind carries a pollen nobody can name.
-- *Visitors:* From orbit, the green over their city spreads a little every year. It follows the line where our ship came down. We don't know what is growing there.
+- *Visitors:* From orbit, the green over their city spreads a little every year, along the line where our ship came down. It is our seed, doing what it was bred to do. The ground under it is coming clean, and they don't know.
 
 ---
 
@@ -602,12 +610,12 @@ These lines are copied word for word into `shared/lore.js`, like the logs.
     IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.
     IXIL: SIX OF US WENT DOWN ONCE. WE STILL TIE THEIR NAMES.
     IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.
-    IXIL: BRING BACK WHAT THEY LEFT. WE WILL KEEP IT WELL.
+    IXIL: THE HILLS NEED WIRE. THE SHIP NEEDS FILTERS. BRING EITHER.
     IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE.
 
 *Home*
 
-    IXIL: THE LANDER IS UP. THANK YOU, KEEPER.
+    IXIL: THE LOAD IS SAFE. THANK YOU, KEEPER.
     IXIL: WE WILL BE WARM THIS CYCLE.
     IXIL: THESSA SAYS THANK YOU. SHE DOES NOT SAY IT OFTEN.
     IXIL: IT IS ALL HERE. WE WILL USE ALL OF IT.
@@ -616,7 +624,7 @@ These lines are copied word for word into `shared/lore.js`, like the logs.
 
     IXIL: THE RIG IS GONE. WE WILL TIE ITS NAME.
     IXIL: DO NOT BE SORRY. WE ARE USED TO LOSING THINGS.
-    IXIL: THE CELL CAME UP. ONE THING ALWAYS COMES HOME.
+    IXIL: THE CELL CAME OVER THE WALL. ONE THING ALWAYS COMES HOME.
     IXIL: REST, KEEPER. THE GATES WILL OPEN AGAIN.
 
 ---
@@ -635,13 +643,14 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
     LOG: KADE BURNED THE LETTER. HE KEPT ONE THREAD.
     LOG: EXIT FOUR CALLED TODAY. THEN NOTHING.
     LOG: FLOWERS IN THE CRATER BY THE RIVER. NOBODY KNOWS WHAT KIND.
-    LOG: THE GATES STILL OPEN FOR CONVOYS. THERE ARE NO CONVOYS.
+    LOG: THE WALL STILL STANDS DOWN FOR ITS CREWS. THERE ARE NO CREWS.
     LOG: SOMEONE WOVE MY NAME INTO A WRECK.
     LOG: THE LIFT CAME. SO DID THE YELLOW ONES.
     LOG: THE CELL CAME BACK OVER THE WALL. THE RIG DIDN'T.
     LOG: PURIFIERS AT 61 PERCENT. LAST YEAR, 64.
     LOG: BEANS CAME UP IN THE BED BY THE FLOWERS. NOWHERE ELSE.
     LOG: GRANDPA WAS AT FOUR WHEN THEY LANDED. HE WON'T TALK ABOUT IT.
+    LOG: TRUCK DRIVER SAYS SHE SAW LIGHTS IN THE HILLS EAST OF THE CITY.
     LOG: A FLASH OVER THE HILLS LAST NIGHT. SOMETHING CAME DOWN IN PIECES.
     LOG: RIG 6 CAME BACK FULL. NOBODY WAS FLYING IT.
 
@@ -649,15 +658,15 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
 
     LOG: WE TAKE WHAT WE NEED. THEY TAKE WHAT THEY NEED.
     LOG: THE AIR IS THINNER. WE GO DOWN AGAIN.
-    LOG: WE NEVER LANDED.
+    LOG: THE CAMP IN THE HILLS HAS WATER NOW.
     LOG: THREE MORE CABINS SEALED THIS CYCLE.
     LOG: ANOTHER LAMP IN THE CORRIDOR TONIGHT.
     LOG: A HUMAN RIG CARRIED A MUSIC BOX PAST ME. I LET IT.
     LOG: THE ORBIT IS LOWER THAN LAST YEAR.
     LOG: THEIR TIDE STILL COMES IN TWICE A DAY.
     LOG: NO ONE ON THE EMBER HAS EVER STOOD ON GROUND.
-    LOG: WE STILL WRITE THEM LETTERS. WE STILL CAN'T SEND THEM.
-    LOG: THE PALE FLOWERS LOOK LIKE THE ONES IN THE OLD PICTURES.
+    LOG: WE STILL WRITE THEM LETTERS. WE DON'T SEND THEM ANYMORE.
+    LOG: OUR GREEN REACHED THE RIVER THIS YEAR.
     LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.
     LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.
     LOG: THE NEW LANDER NEEDS SEATS AND AIR. WE HAVE THE SEATS.
@@ -666,7 +675,7 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
 
     LOG: FLOWERS GROW BEST IN THE CRATERS.
     LOG: SOME RIGS KEEP LOOTING AFTER THE SIGNAL DROPS.
-    LOG: THE GATES SOUND LIKE THUNDER WHEN THEY SHUT.
+    LOG: THE WALL GUNS SOUND LIKE THUNDER WHEN THEY COME BACK.
     LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.
     LOG: THE BIRDS CAME BACK TO THE OVERPASS.
     LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.
@@ -677,31 +686,31 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
 
 The story moves in seasons. A season is a few months in the world. Each one brings:
 
-- one new relic set of four, with both readings, unlocking something new;
+- one new relic set of four, with both readings;
 - a few new logs and voice lines;
-- one step on each clock (Nine's purifiers lose a percent, the Ember's orbit drops a kilometer, the station's air filters lose a little);
+- one step on each clock: Nine's purifiers lose a percent, the Ember's orbit drops a kilometer, the keeper's panels lose a little;
 - one step in one or two characters' arcs;
 - at most one open thread moved forward, and none of them closed until the end.
 
-The two clocks are the whole run. When they run out, both sides have to come up onto the same ground, and the keeper is the only one who knows both are coming. That's the ending. Don't write it until it's close.
+The two clocks are the whole run. When they run out, the Visitors will be coming down to their camp in the hills, and Nine will be looking for clean ground in the same hills. The keeper is the only one who knows both are coming. That's the ending. Don't write it until it's close.
 
 **The first seasons**
 
 1. **Exit Four.** Rigs marked with Exit Four's number come back onto the relay. Nobody answers on Four's channel. Hale asks the keeper to look. The question: is anyone flying them? *Relic set: things from Four.*
-2. **The amendment.** A sentry is downed and its second card turns up. Ixil asks what "north wall" means. The keeper's own station is the answer, and that's all the season says. *Relic set: things from the quarantine.*
+2. **The schedule.** A sentry is downed, and the schedule-change card turns up in a lift. Ixil asks what "north wall" means. The keeper's own mast is the answer, and that's all the season says. *Relic set: things from the wall.*
 3. **The river.** Deck Seven is sealed and Thessa moves to Deck Four. Juno ties Thessa's name into a wreck. Neither knows the other has seen it. *Relic set: things from the river.*
-4. **The lost lander.** One of the Ember's last landers doesn't come back. Ixil's loads come home slower, the orbit is lower, and the new lander is no closer. Hale hears a song on the relay that no one at Nine is playing. *Relic set: things that fell from the sky.*
+4. **Lights in the hills.** A Nine truck driver sees lights east of the city. Hale asks the keeper what's out there. Ixil asks the keeper not to say. *Relic set: things from the hills.*
 
 ## Open threads
 
 Threads that are set up and not paid off. Seasons move them, one at a time, and never resolve one in a single line of text.
 
-- **The two clocks.** Both deadlines are about forty years out. Logs can count them down, a percent or a kilometer at a time, without either side ever learning about the other's.
+- **The two clocks.** Both deadlines are about forty years out. Logs can count them down, a percent or a kilometer at a time, without either side learning about the other's.
 - **Exit Four.** It called once and went quiet. Its rigs might still be on the relay.
 - **The river rig.** The Visitor rig Juno keeps seeing at the river. It could be Thessa. It could be nobody.
-- **A first message.** Someday one side will say something the other can read. The Visitors have been trying for twenty-three years: letters, thread, lights, a rule for white cloth. The keeper is the only one who could carry it.
-- **Who amended the Seal's orders.** See The open question.
-- **The flowers.** They're spreading. Someday someone in Nine will plant beans in the flowers' ground on purpose, or someone on the Ember will grow one from pollen on a rig.
+- **A first message.** The Visitors talked once, before the Night, and nobody who needed to hear it did. They broadcast for a year after, and nobody was listening. After Four, they stopped. The keeper is the only one who could carry a message now.
+- **The camp in the hills.** Someday Nine will find it.
+- **Who changed the wall's schedule.** See The open question.
 - **Rigs with no one behind them.** How many are there? Is Kade still alive?
 
 ---
@@ -710,10 +719,12 @@ Threads that are set up and not paid off. Seasons move them, one at a time, and 
 
 - **Everyone is honest, and everyone is wrong about something.** Write each document so it's true from its writer's point of view and misses something only the other side knows.
 - **No villains.** If something makes one side look cruel, write its mirror: the same kind of act, seen from the other side.
+- **Real reasons only.** People act out of fear, need, loyalty, grief and habit. Machines do what they were built to do. If an event needs someone to be stupid or a device to exist just so the plot works, rewrite the event.
+- **No devices to explain rules.** If a game rule has no honest reason in the world, list it under game rules instead of inventing tech for it.
 - **Never confirm a secret in one piece of text.** Each one should only come clear when pieces from both sides are put together.
 - **Objects, not speeches.** A relic reading is about the thing in your hand. Three sentences at most.
 - **Small, specific and ordinary.** A coffee ring on page 40 does more than a paragraph about the end of the world.
 - **Plain words.** No made-up words where a real one works. The Visitors aren't mystical: they're tired, practical people who learned English off the radio. If a sentence needs reading twice, rewrite it.
 - **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest readings do it.
 - **The keeper never speaks, and is never described.** Write what the keeper hears, not what the keeper thinks.
-- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the Seal", "the grid", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the landing". Nobody says "aliens".
+- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the Seal", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the camp". Nobody says "aliens".

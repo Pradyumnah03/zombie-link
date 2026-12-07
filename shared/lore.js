@@ -19,7 +19,7 @@ const RELIC_NOTES = {
  },
  "A POCKET RADIO": {
   "human": "Tuned to the emergency band. Out in the city there's only static. Nobody broadcasts anymore.",
-  "visitor": "We learned their words from radios like this, for thirty years, and could never answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too."
+  "visitor": "We learned their words from radios like this, for thirty years, and then we used them to answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too."
  },
  "A LIBRARY CARD": {
   "human": "The library was eleven blocks from the first impact. One book is still checked out, due the day after the Night.",
@@ -31,7 +31,7 @@ const RELIC_NOTES = {
  },
  "A SEED PACKET": {
   "human": "Sunflowers. They expired before the Night, and the seeds are still inside. Nothing planted in Nine's ground comes up, so nobody has tried.",
-  "visitor": "Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. We never got to plant them."
+  "visitor": "Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. Some of them fell with our ship, and they are growing in their ground now."
  },
  "A SINGING SHELL": {
   "human": "Hold it to your ear and you hear the sea. The old ones say it's only your own blood.",
@@ -99,7 +99,7 @@ const RELIC_NOTES = {
  },
  "A VISITOR LETTER": {
   "human": "Thread knotted in patterns across a flat frame. Kade says it's targeting data.",
-  "visitor": "A letter to the humans, written in the first week after the Night, to explain. We had no way to send it, and they have no way to read it. We are still writing them."
+  "visitor": "A letter to the humans, written in the first week after the Night, to explain. We broadcast it every day for a year, and nobody answered. After Four, we stopped sending them, but we are still writing them."
  },
  "A COLD STAR-LAMP": {
   "human": "A dead Visitor light. Crews pried these off downed rigs, and they kept glowing for a long time afterward.",
@@ -114,7 +114,7 @@ const RELIC_NOTES = {
   "visitor": "Ours are worse. The last clean ones are in a warehouse by the river, still in their wrappers. This is why we go down."
  },
  "A STAR CHART": {
-  "human": "Someone's hand-drawn backyard astronomy. After the Night, they circled one point in red: the ship, which never sets now.",
+  "human": "Someone's hand-drawn backyard astronomy. After the Night, they drew one line across it in red: the path of the ship, which crosses the sky every ninety minutes now.",
   "visitor": "A year before we arrived, one of them marked a new star on this with a question mark. It was us. Someone down there saw us coming and wondered who we were."
  },
  "A MOON ROCK": {
@@ -127,7 +127,7 @@ const RELIC_NOTES = {
  },
  "A WEATHER VANE": {
   "human": "An iron rooster that points where the wind comes from. Lately the wind carries a pollen nobody can name.",
-  "visitor": "From orbit, the green over their city spreads a little every year. It follows the line where our ship came down. We don't know what is growing there."
+  "visitor": "From orbit, the green over their city spreads a little every year, along the line where our ship came down. It is our seed, doing what it was bred to do. The ground under it is coming clean, and they don't know."
  }
 };
 // operator logs on the launch screen: your own side's, and now and then a line that reads either way
@@ -141,28 +141,29 @@ const LOGS = {
     "LOG: KADE BURNED THE LETTER. HE KEPT ONE THREAD.",
     "LOG: EXIT FOUR CALLED TODAY. THEN NOTHING.",
     "LOG: FLOWERS IN THE CRATER BY THE RIVER. NOBODY KNOWS WHAT KIND.",
-    "LOG: THE GATES STILL OPEN FOR CONVOYS. THERE ARE NO CONVOYS.",
+    "LOG: THE WALL STILL STANDS DOWN FOR ITS CREWS. THERE ARE NO CREWS.",
     "LOG: SOMEONE WOVE MY NAME INTO A WRECK.",
     "LOG: THE LIFT CAME. SO DID THE YELLOW ONES.",
     "LOG: THE CELL CAME BACK OVER THE WALL. THE RIG DIDN'T.",
     "LOG: PURIFIERS AT 61 PERCENT. LAST YEAR, 64.",
     "LOG: BEANS CAME UP IN THE BED BY THE FLOWERS. NOWHERE ELSE.",
     "LOG: GRANDPA WAS AT FOUR WHEN THEY LANDED. HE WON'T TALK ABOUT IT.",
+    "LOG: TRUCK DRIVER SAYS SHE SAW LIGHTS IN THE HILLS EAST OF THE CITY.",
     "LOG: A FLASH OVER THE HILLS LAST NIGHT. SOMETHING CAME DOWN IN PIECES.",
     "LOG: RIG 6 CAME BACK FULL. NOBODY WAS FLYING IT."
   ],
   "visitor": [
     "LOG: WE TAKE WHAT WE NEED. THEY TAKE WHAT THEY NEED.",
     "LOG: THE AIR IS THINNER. WE GO DOWN AGAIN.",
-    "LOG: WE NEVER LANDED.",
+    "LOG: THE CAMP IN THE HILLS HAS WATER NOW.",
     "LOG: THREE MORE CABINS SEALED THIS CYCLE.",
     "LOG: ANOTHER LAMP IN THE CORRIDOR TONIGHT.",
     "LOG: A HUMAN RIG CARRIED A MUSIC BOX PAST ME. I LET IT.",
     "LOG: THE ORBIT IS LOWER THAN LAST YEAR.",
     "LOG: THEIR TIDE STILL COMES IN TWICE A DAY.",
     "LOG: NO ONE ON THE EMBER HAS EVER STOOD ON GROUND.",
-    "LOG: WE STILL WRITE THEM LETTERS. WE STILL CAN'T SEND THEM.",
-    "LOG: THE PALE FLOWERS LOOK LIKE THE ONES IN THE OLD PICTURES.",
+    "LOG: WE STILL WRITE THEM LETTERS. WE DON'T SEND THEM ANYMORE.",
+    "LOG: OUR GREEN REACHED THE RIVER THIS YEAR.",
     "LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.",
     "LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.",
     "LOG: THE NEW LANDER NEEDS SEATS AND AIR. WE HAVE THE SEATS."
@@ -170,7 +171,7 @@ const LOGS = {
   "either": [
     "LOG: FLOWERS GROW BEST IN THE CRATERS.",
     "LOG: SOME RIGS KEEP LOOTING AFTER THE SIGNAL DROPS.",
-    "LOG: THE GATES SOUND LIKE THUNDER WHEN THEY SHUT.",
+    "LOG: THE WALL GUNS SOUND LIKE THUNDER WHEN THEY COME BACK.",
     "LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.",
     "LOG: THE BIRDS CAME BACK TO THE OVERPASS.",
     "LOG: WE TRADE WHAT THE DEAD LEFT BEHIND."
@@ -209,11 +210,11 @@ const VOICES = {
       "IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.",
       "IXIL: SIX OF US WENT DOWN ONCE. WE STILL TIE THEIR NAMES.",
       "IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.",
-      "IXIL: BRING BACK WHAT THEY LEFT. WE WILL KEEP IT WELL.",
+      "IXIL: THE HILLS NEED WIRE. THE SHIP NEEDS FILTERS. BRING EITHER.",
       "IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE."
     ],
     "home": [
-      "IXIL: THE LANDER IS UP. THANK YOU, KEEPER.",
+      "IXIL: THE LOAD IS SAFE. THANK YOU, KEEPER.",
       "IXIL: WE WILL BE WARM THIS CYCLE.",
       "IXIL: THESSA SAYS THANK YOU. SHE DOES NOT SAY IT OFTEN.",
       "IXIL: IT IS ALL HERE. WE WILL USE ALL OF IT."
@@ -221,7 +222,7 @@ const VOICES = {
     "down": [
       "IXIL: THE RIG IS GONE. WE WILL TIE ITS NAME.",
       "IXIL: DO NOT BE SORRY. WE ARE USED TO LOSING THINGS.",
-      "IXIL: THE CELL CAME UP. ONE THING ALWAYS COMES HOME.",
+      "IXIL: THE CELL CAME OVER THE WALL. ONE THING ALWAYS COMES HOME.",
       "IXIL: REST, KEEPER. THE GATES WILL OPEN AGAIN."
     ]
   }
