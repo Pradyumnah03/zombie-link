@@ -954,7 +954,7 @@ class Battle extends Phaser.Scene {
     }
     else {
       const live = players.filter(p => p.s === 'in');
-      const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.bot) || live[0];
+      const f = live.find(p => self.killerId && p.id === self.killerId) || live.find(p => p.id === watchId) || live.find(p => !p.bot) || live[0];
       if (f && f.id !== watchId) {   // cut to another drone's feed
         if (watchId && this.time.now - this.cutT > this.cutLen) this.cut(0.35, 'SWITCHING FEED', 0.8);
         watchId = f.id; this.camX = pos(f).rx; this.camY = pos(f).ry;

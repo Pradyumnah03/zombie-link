@@ -349,7 +349,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.carry = null;
     if (!p.bot) events.push(['l', p.id, p.build, carried ? 1 : 0]);   // launched with this build: the phone pays for it (nothing when carrying in)
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0, alone: false,
-      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
+      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '', killerId: 0 });
     p.ar = armorOf(p);
     p.log = { t0: time, carried: carried ? SLOTS.map(sl => carried[sl]).filter(Boolean).join('+') : '', shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length,
       vaults: 0, full: null, spilled: 0, looted: 0, sealTaken: 0, sentries: 0, called: 0, held: 0 };
@@ -404,7 +404,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
     say(`${by} DOWNED ${p.name}`);
     if (src && !src.sentry) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); }
-    Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
+    Object.assign(p, { state: 'dead', killer: by, killerId: src && !src.sentry ? src.id : 0, ar: 0, hp: 0, trig: false, pull: false });
     dropDrone(p);
   }
 
@@ -1077,7 +1077,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (type === 'have') { p.have = d.relics.filter(r => RELICS.includes(r)); p.perks = S.rewardsOf(p.have); }   // the phone's archive: which relics it has
     if (type === 'carry') p.carry = keepable(d.kit);   // the phone's kept gear (from extracting, maybe in another room)
     if (type === 'plate') p.plate = d.lvl;   // plating bought with salvage: armor from the next launch
-    if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
+    if (type === 'name') { const name = String(d.name).trim().slice(0, 12); const reserved = ['THE STORM', 'THE GATES', 'A SEAL SENTRY', ...BOT_NAMES].some(n => n.slice(0, 12).toUpperCase() === name.toUpperCase()); p.name = name && !reserved ? name : 'Raider'; }
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
   function dispose() { building = null; if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
