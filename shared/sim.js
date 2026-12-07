@@ -6,6 +6,8 @@
 const RAPIER = require('@dimforge/rapier2d-compat');
 
 const SPEED = 190, RAIDER_R = 10;
+// what every screen shows of the world, in world units: the short side always spans 800, the long side at most 1280 (the rest is cropped)
+const VIEW = { short: 800, long: 1280 };
 const SLOTS = ['weapon', 'armor', 'gadget'];
 // gear: three slots, and every piece is a trade-off
 const GEAR = {
@@ -15,10 +17,10 @@ const GEAR = {
   // guns with a trick of their own: bounce (off walls, this many times), blast (a radius that hurts everyone in it
   // who isn't behind a wall, the shooter spared), pierce (on through the first rig it hits)
   smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 240, dmg: 3.8, rate: 10, spread: 0.11, speed: 850, kick: 0.9, hold: 0.55, score: 3 },
-  bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 380, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 2, kick: 0.85, hold: 0.6, score: 3 },
+  bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 360, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 2, kick: 0.85, hold: 0.6, score: 3 },
   frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'SLOW SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 17, rate: 0.9, spread: 0.03, speed: 380, blast: 60, kick: 0.65, move: -0.05, hold: 0.75, score: 3 },
   nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 10, rate: 1.8, spread: 0.02, speed: 1100, pierce: true, kick: 0.75, hold: 0.7, score: 3 },
-  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
+  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 360, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
   vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+60 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 60, move: -0.25, score: 3 },
   rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
@@ -161,4 +163,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };

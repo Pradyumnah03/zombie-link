@@ -133,8 +133,8 @@ function mirror(m, st) {
   if (feed.join('\n') !== st.feed.join('\n')) { st.feed.clear(); for (const f of feed) st.feed.push(f); }
 }
 
-// how far from its drone a phone can see: a phone's screen shows about 650 world units from its middle, a
-// desktop's up to about 960, and the scanner gadget reaches 700. A little farther before things drop out of
+// how far from its drone a screen can see: every screen shows the same 800 x 1280 world units (shared/sim.js
+// VIEW), about 760 from its middle to a corner, plus up to 140 of camera lead; the scanner gadget reaches 700. A little farther before things drop out of
 // view again, so a drone on the edge doesn't flicker in and out.
 const VIEW = 1100, VIEW_OUT = 1250;
 // the events that happen somewhere (shots, hits, sparks, wrecks) carry x, y at [1], [2]; the rest are

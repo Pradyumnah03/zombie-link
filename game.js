@@ -35,7 +35,7 @@ const T = {
   // extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
   // EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
   // The last drone standing extracts too, with a bonus.
-  PADS: [[45, 60], [95, 110], [145, 160]],   // [announced at, opens at] seconds into the match
+  PADS: [[38, 60], [88, 110], [138, 160]],   // [announced at, opens at] seconds into the match
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
@@ -60,7 +60,7 @@ const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick fro
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => ((GEAR[p.kit.armor] || {}).ar || 0) + S.platingAr(p.plate || 0);   // armor gear plus the rig's own plating
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
-const sizeFor = n => Math.min(3300, 1500 + 200 * Math.max(RAIDERS, n));
+const sizeFor = n => Math.min(4100, 1900 + 250 * Math.max(RAIDERS, n));   // 3900 across for 8 rigs
 const COLORS = ['#4da6ff', '#ff5c5c', '#ffd23f', '#c77dff', '#3ddbd9', '#ff9f1c', '#ff6fb5', '#8ce36a', '#e8e0c8'];
 
 // ---------- loading the WebAssembly libraries ----------
@@ -255,7 +255,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   // a few of the crates are vaults, spread out: each as far as it can be from the others
   function pickVaults(half) {
-    const n = Math.min(crates.length, half > 1600 ? VAULTS[1] : VAULTS[0]);
+    const n = Math.min(crates.length, half > 2000 ? VAULTS[1] : VAULTS[0]);
     if (!n) return;
     const vs = [pick(crates)];
     while (vs.length < n) vs.push(crates.filter(c => !vs.includes(c)).sort((a, b) => Math.min(...vs.map(v => dist(v, b))) - Math.min(...vs.map(v => dist(v, a))))[0]);

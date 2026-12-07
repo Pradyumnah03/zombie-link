@@ -491,7 +491,9 @@ class Battle extends Phaser.Scene {
     this.scale.resize(Math.round(w * dpr), Math.round(h * dpr)); this.scale.setZoom(1 / dpr);
     this.cameras.main.setSize(this.scale.width, this.scale.height);
     this.hudCam.setSize(this.scale.width, this.scale.height).setZoom(dpr);
-    const zoom = Math.min(1, Math.min(w, h) / 600);
+    // every screen sees the same: the short side spans S.VIEW.short world units, the long side at most S.VIEW.long
+    // (anything past that is covered by dark bands), so a bigger screen never sees a rig a phone can't
+    const zoom = Math.min(w, h) / S.VIEW.short;            // css px per world unit
     this.U = PX / zoom;                                    // world units per art pixel
     this.cameras.main.setZoom(PX * dpr);
     // the vignette, baked for this screen size
@@ -872,6 +874,10 @@ class Battle extends Phaser.Scene {
 
     // ---------- screen space, in art pixels (drawn PX times bigger on the HUD camera) ----------
     const sc = this.screen, rect = (x, y, ww, hh, col, a = 1) => { sc.fillStyle(col, a); sc.fillRect(x * PX, y * PX, ww * PX, hh * PX); };
+    // the crop: past S.VIEW.long world units the long side is dark, the same for everyone (art px)
+    const bx = Math.max(0, Math.floor((LW - S.VIEW.long / U) / 2)), by = Math.max(0, Math.floor((LH - S.VIEW.long / U) / 2));
+    if (bx) { rect(0, 0, bx, LH, 0x0b0a08); rect(LW - bx, 0, bx, LH, 0x0b0a08); rect(bx, 0, 1, LH, 0x3a342a); rect(LW - bx - 1, 0, 1, LH, 0x3a342a); }
+    if (by) { rect(0, 0, LW, by, 0x0b0a08); rect(0, LH - by, LW, by, 0x0b0a08); rect(0, by, LW, 1, 0x3a342a); rect(0, LH - by - 1, LW, 1, 0x3a342a); }
     rect(0, 0, LW, LH, 0xff8c3c, 0.07);   // dusk haze and drifting dust
     for (let i = 0; i < 24; i++) { const sx = ((i * 97 + now / (40 + i)) % (LW + 20)) - 10, sy = (i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH; rect(Math.round(sx), Math.round(sy), 1, 1, 0xe8c896, 0.35); }
     const inStorm = self.s === 'in' && Math.hypot(self.x - z.x, self.y - z.y) > z.r;
@@ -888,18 +894,20 @@ class Battle extends Phaser.Scene {
       for (let i = 0; i < amt * 380; i++) { const v = 60 + ((Math.random() * 170) | 0); rect((Math.random() * LW) | 0, (Math.random() * LH) | 0, 1 + ((Math.random() * 5) | 0), 1, (v << 16) | (v << 8) | v, 0.3 + 0.5 * amt); }
       for (let i = 0; i < 3; i++) rect(0, (Math.random() * LH) | 0, LW, 1 + ((Math.random() * 2) | 0), 0xd8d0c0, 0.2 * amt);
     }
+    const X0 = bx, X1 = LW - bx, Y1 = LH - by;   // what's in view
     const ox = LW / 2 - this.camX / U, oy = LH / 2 - this.camY / U;   // world (art px) to screen (art px)
-    const BOT = TOUCH ? Math.floor((stickAt(w, h).top - 12) / PX) : LH;   // edge markers stay above the thumb sticks
+    const BOT = Math.min(Y1, TOUCH ? Math.floor((stickAt(w, h).top - 12) / PX) : LH);   // edge markers stay above the thumb sticks
     // a point off screen gets a marker at the edge: where (or null when it's in view); lo/hi keep the marker's size inside
-    const edge = (X, Y, lo, hi) => (X > 3 && X < LW - 3 && Y > 20 && Y < LH - 3 ? null
-      : [Math.round(Math.max(lo, Math.min(LW - hi, X))), Math.round(Math.max(30 + lo, Math.min(BOT - hi, Y)))]);
+    const edge = (X, Y, lo, hi) => (X > X0 + 3 && X < X1 - 3 && Y > Math.max(20, by + 3) && Y < Y1 - 3 ? null
+      : [Math.round(Math.max(X0 + lo, Math.min(X1 - hi, X))), Math.round(Math.max(Math.max(30, by) + lo, Math.min(BOT - hi, Y)))]);
+    const lab = (mx, m) => Math.max(X0 + m, Math.min(X1 - m, mx)) * PX;   // a marker's label, kept in view
     { // when the safe circle is out of view, a marker at the screen edge points to it
       const X = P(z.tx) + ox, Y = P(z.ty) + oy, d = Math.hypot(self.x - z.tx, self.y - z.ty);
       const at = self.s === 'in' && d > z.tr * 0.9 && edge(X, Y, 6, 7);
       if (at) {
         const [mx, my] = at;
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, inStorm && blink ? 0xff7a3a : 0xf0ece0); rect(mx - 1, my - 1, 3, 3, 0x0b0a08);
-        this.text('h', 'SAFE', Math.max(10, Math.min(LW - 10, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
+        this.text('h', 'SAFE', lab(mx, 10), (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
       }
     }
     { // the nearest extraction pad (announced or open), when it's out of view
@@ -909,7 +917,7 @@ class Battle extends Phaser.Scene {
       if (at) {
         const [mx, my] = at;
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, d.open ? 0x8ce36a : 0x8a8070); rect(mx - 1, my - 3, 1, 7, 0x0b0a08); rect(mx - 3, my - 1, 7, 1, 0x0b0a08);
-        this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, Math.max(14, Math.min(LW - 14, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
+        this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, lab(mx, 14), (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
       }
     }
     if (self.s === 'in') st.vaults.forEach(v => {   // vaults not yet cracked, at the screen edge; one being cracked blinks
@@ -917,7 +925,7 @@ class Battle extends Phaser.Scene {
       const at = edge(P(v.x) + ox, P(v.y) + oy, 5, 6); if (!at) return;
       const [mx, my] = at, hot = v.t > 0;
       rect(mx - 3, my - 3, 7, 7, 0x0b0a08); rect(mx - 2, my - 2, 5, 5, hot && blink ? 0xff5a3a : 0x6a86a8); rect(mx, my - 1, 1, 3, 0xbfe8ff);
-      if (hot) this.text('h', 'VAULT!', Math.max(12, Math.min(LW - 12, mx)) * PX, (my < LH / 2 ? my + 6 : my - 11) * PX, PX, '#ff7a5a', 'center');   // the label only while someone's at it
+      if (hot) this.text('h', 'VAULT!', lab(mx, 12), (my < LH / 2 ? my + 6 : my - 11) * PX, PX, '#ff7a5a', 'center');   // the label only while someone's at it
     });
     if (self.s === 'in' && self.gadget === 'scanner') for (const p of players) {   // scanner: raiders nearby but out of view show at the edge
       if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
