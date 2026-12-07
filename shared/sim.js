@@ -77,16 +77,18 @@ const speedOf = (kit, stim, recoil) => SPEED * (1 + SLOTS.reduce((m, k) => m + (
   * (recoil ? (GEAR[kit.weapon] || {}).kick || 1 : 1);
 
 // collision groups: what a query or a collider is, and what it touches
-const WALL = 1, DRONE = 2;
+// a fence (k 'f', chain-link) stops a drone but not a shot or a look: it's in its own group, which only movement checks
+const WALL = 1, DRONE = 2, FENCE = 4;
 const groups = (member, filter) => (member << 16) | filter;
-const WALLS_ONLY = groups(0xffff, WALL), WALLS_AND_DRONES = groups(0xffff, WALL | DRONE);
+const WALLS_ONLY = groups(0xffff, WALL), WALLS_AND_DRONES = groups(0xffff, WALL | DRONE), SOLID = groups(0xffff, WALL | FENCE);
+const seeThrough = w => w.k === 'f';   // shots and sight pass it
 
 const initPhysics = () => RAPIER.init();
 
 // a world holding the walls (and, on the server, every drone)
 function makeWorld(walls) {
   const world = new RAPIER.World({ x: 0, y: 0 });
-  for (const w of walls) world.createCollider(RAPIER.ColliderDesc.cuboid(w.w / 2, w.h / 2).setTranslation(w.x + w.w / 2, w.y + w.h / 2).setCollisionGroups(groups(WALL, 0xffff)));
+  for (const w of walls) world.createCollider(RAPIER.ColliderDesc.cuboid(w.w / 2, w.h / 2).setTranslation(w.x + w.w / 2, w.y + w.h / 2).setCollisionGroups(groups(seeThrough(w) ? FENCE : WALL, 0xffff)));
   const cc = world.createCharacterController(0.5);   // keep half a unit off walls
   cc.setSlideEnabled(true);
   cc.setUp({ x: 0, y: 0 });   // top-down: no direction is "up" (by default it's +y, as in a side-view game, and drones wouldn't slide when heading -y)
@@ -106,7 +108,7 @@ function moveDrone(phys, col, x, y, dx, dy, speed, dt, half) {
   const l = Math.hypot(dx, dy);
   if (l > 1) { dx /= l; dy /= l; }
   col.setTranslation({ x, y });
-  phys.cc.computeColliderMovement(col, { x: dx * speed * dt, y: dy * speed * dt }, undefined, WALLS_ONLY);
+  phys.cc.computeColliderMovement(col, { x: dx * speed * dt, y: dy * speed * dt }, undefined, SOLID);
   const m = phys.cc.computedMovement(), lim = half - RAIDER_R;
   x = Math.max(-lim, Math.min(lim, x + m.x)); y = Math.max(-lim, Math.min(lim, y + m.y));
   col.setTranslation({ x, y });
@@ -163,4 +165,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };

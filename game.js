@@ -39,7 +39,8 @@ const T = {
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
-  COVER: [240, 12],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
+  FILL: 0.16,   // how much of the city its pieces cover (a piece's footprint, a gutted shell's floor included)
+  COVER: [240, 5],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
   VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
   DMG: 3,   // every gun's damage times this: fights are short and a couple of good hits decide them
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
@@ -49,7 +50,7 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
-  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER } = T;
+  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
@@ -101,39 +102,104 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const lerp = (a, b, t) => a + (b - a) * t;
   const say = text => feed.push({ text, t: time, match: matchNo });
 
-  // ---------- the ruins: buildings (b), crumbling walls (w) and wrecked cars (c) ----------
+  // ---------- the city: districts, each built from its own pieces ----------
+  // pieces (k): gutted blocks (b), brick walls (w), burnt-out cars (c), sandbags (s), tank hulks (t) and chain-link
+  // fences (f: they stop a drone but not a shot or a look). The city is split into districts, each with its own mix,
+  // so different parts of the map fight differently:
+  //   downtown  big blocks with cars in the streets: long lanes, corners to peek round
+  //   ruins     gutted shells you can walk into and L-shaped corners: close quarters
+  //   yard      an old checkpoint: sandbag bunkers, tank hulks, fences you can see and shoot through but not cross
+  //   plaza     wide open with scattered wrecks: dangerous to cross
+  const DISTRICTS = {
+    downtown: { b: 5, c: 2, w: 1, corner: 1, shell: 0.5 },
+    ruins:    { shell: 4, corner: 3, w: 2, b: 1, c: 1 },
+    yard:     { bunker: 3, fence: 2.5, t: 2, c: 1.5, w: 1 },
+    plaza:    { c: 2, bunker: 2, w: 1.5, t: 1.5, corner: 1 },
+  };
+  const COVER_BY = { downtown: ['w', 'c'], ruins: ['w', 'c'], yard: ['s', 't'], plaza: ['s', 'c'] };   // what fills an open line in each
   function makeWalls(half) {
-    const out = [], lim = half - 60, n = Math.round((half * half) / 26000);
+    const out = [], lim = half - 60;
     const fits = (x, y, w, h, gap) => !out.some(o => x < o.x + o.w + gap && x + w + gap > o.x && y < o.y + o.h + gap && y + h + gap > o.y);
-    for (let tries = 0; out.length < n && tries < 6000; tries++) {
-      const r = random(); let w, h, k;
-      if (r < 0.45) { k = 'b'; w = Math.round(rand(110, 240)); h = Math.round(rand(90, 200)); }
-      else if (r < 0.72) { k = 'w'; const L = Math.round(rand(140, 320)); [w, h] = random() < 0.5 ? [L, 26] : [26, L]; }
-      else { k = 'c'; [w, h] = random() < 0.6 ? [54, 30] : [30, 54]; }
-      const x = Math.round(rand(-lim, lim - w)), y = Math.round(rand(-lim, lim - h));
-      if (!fits(x, y, w, h, k === 'c' ? 60 : 90)) continue;
-      out.push({ x, y, w, h, k });
+    const inside = r => r.x > -lim && r.y > -lim && r.x + r.w < lim && r.y + r.h < lim;
+    // districts: a few centres; every point belongs to the nearest. Every kind shows up at least once
+    // a big city gets a second downtown and a second ruins; centres are spread on a jittered grid so districts come out much the same size
+    const kinds = half > 1700 ? ['downtown', 'downtown', 'ruins', 'ruins', 'yard', 'plaza'] : ['downtown', 'ruins', 'yard', 'plaza'];
+    for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+    const cols = kinds.length > 4 ? 3 : 2, cell = (2 * lim) / cols, rows = Math.ceil(kinds.length / cols), cellY = (2 * lim) / rows;
+    const centres = kinds.map((k, i) => ({ x: -lim + cell * ((i % cols) + rand(0.25, 0.75)), y: -lim + cellY * (Math.floor(i / cols) + rand(0.25, 0.75)), k }));
+    const districtAt = (x, y) => centres.reduce((m, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(m.x - x, m.y - y) ? c : m)).k;
+    const weighted = o => { let r = random() * Object.values(o).reduce((s, v) => s + v, 0); for (const [k, v] of Object.entries(o)) if ((r -= v) < 0) return k; return Object.keys(o)[0]; };
+    const flip = (vert, L, T) => (vert ? [T, L] : [L, T]);
+    // a piece at (x, y): one or more rects, laid out from there
+    const piece = (kind, x, y) => {
+      const v = random() < 0.5;
+      switch (kind) {
+        case 'b': return [{ x, y, w: rand(110, 240), h: rand(90, 200), k: 'b' }];
+        case 'w': { const [w, h] = flip(v, rand(140, 320), 26); return [{ x, y, w, h, k: 'w' }]; }
+        case 'c': { const [w, h] = flip(random() < 0.4, 54, 30); return [{ x, y, w, h, k: 'c' }]; }
+        case 't': { const [w, h] = flip(v, 96, 56); return [{ x, y, w, h, k: 't' }]; }
+        case 'corner': {   // two brick walls meeting at a corner, open toward a random side
+          const L1 = rand(90, 150), L2 = rand(90, 150), T = 24, sx = random() < 0.5, sy = random() < 0.5;
+          return [{ x, y: sy ? y : y + L2 - T, w: L1, h: T, k: 'w' }, { x: sx ? x : x + L1 - T, y, w: T, h: L2, k: 'w' }];
+        }
+        case 'shell': {   // a gutted building: four brick walls round an empty floor, with doorways
+          const W = rand(150, 230), H = rand(140, 210), T = 22, door = 48, out = [];
+          const side = (horiz, x0, y0, len) => {   // a wall with a doorway somewhere along it (or a whole gap knocked out)
+            if (random() < 0.25) { const g = rand(0.3, 0.7) * len; out.push(horiz ? { x: x0, y: y0, w: g - door / 2, h: T } : { x: x0, y: y0, w: T, h: g - door / 2 }); return; }
+            const d = rand(T + 10, len - T - 10 - door);
+            out.push(horiz ? { x: x0, y: y0, w: d, h: T } : { x: x0, y: y0, w: T, h: d });
+            out.push(horiz ? { x: x0 + d + door, y: y0, w: len - d - door, h: T } : { x: x0, y: y0 + d + door, w: T, h: len - d - door });
+          };
+          side(true, x, y, W); side(true, x, y + H - T, W); side(false, x, y + T, H - 2 * T); side(false, x + W - T, y + T, H - 2 * T);
+          return out.filter(r => r.w > 8 && r.h > 8).map(r => ({ ...r, k: 'w' }));
+        }
+        case 'bunker': {   // sandbags in a U, open one way: cover from three sides
+          const S = rand(70, 100), T = 18, open = Math.floor(random() * 4), sides = [
+            { x, y, w: S, h: T }, { x, y: y + S - T, w: S, h: T }, { x, y: y + T, w: T, h: S - 2 * T }, { x: x + S - T, y: y + T, w: T, h: S - 2 * T }];
+          sides.splice(open, 1); return sides.map(r => ({ ...r, k: 's' }));
+        }
+        case 'fence': {   // a long chain-link run, with a gap somewhere to get through
+          const L = rand(180, 320), gap = 50, at = rand(30, L - 30 - gap), T = 10;
+          return [[0, at], [at + gap, L - at - gap]].filter(([, l]) => l > 20).map(([o, l]) => (v ? { x, y: y + o, w: T, h: l } : { x: x + o, y, w: l, h: T })).map(r => ({ ...r, k: 'f' }));
+        }
+      }
+    };
+    const GAP = { b: 90, w: 80, c: 60, t: 70, s: 60, f: 60 };
+    const place = rs => {
+      rs = rs.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), k: r.k }));
+      if (!rs.every(inside) || !rs.every(r => fits(r.x, r.y, r.w, r.h, GAP[r.k]))) return false;
+      out.push(...rs); return true;
+    };
+    // fill to about FILL of the map (by each piece's footprint, a shell's floor included), a plaza far less
+    const want = FILL * (2 * lim) * (2 * lim);
+    for (let tries = 0, area = 0; area < want && tries < 12000; tries++) {
+      const x = rand(-lim, lim - 120), y = rand(-lim, lim - 120), d = districtAt(x, y);
+      if (d === 'plaza' && random() < 0.6) continue;   // a plaza stays open
+      const rs = piece(weighted(DISTRICTS[d]), x, y);
+      if (!place(rs)) continue;
+      const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y));
+      area += Math.max(7000, (Math.max(...rs.map(r => r.x + r.w)) - x0) * (Math.max(...rs.map(r => r.y + r.h)) - y0));   // a small piece counts as a medium one: no carpet of wrecks
     }
-    // cover: from open ground, a line of sight that runs past COVER[0] gets a wreck or a stub of wall across it,
-    // somewhere along the way, so most fights have something to duck behind; COVER[1] caps the pieces per 1000x1000
-    const solid = (x, y) => out.some(o => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
+    // cover: from open ground, a line of sight that runs past COVER[0] gets something across it, somewhere along
+    // the way (what fits the district), so most fights have something to duck behind; COVER[1] caps the pieces per 1000x1000
+    const solid = (x, y) => out.some(o => o.k !== 'f' && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
     const [run, per] = COVER, cap = out.length + Math.round(per * (2 * half) * (2 * half) / 1e6);
     for (let tries = 0; out.length < cap && tries < 4000; tries++) {
       const x0 = rand(-lim, lim), y0 = rand(-lim, lim), a = rand(0, Math.PI * 2), dx = Math.cos(a), dy = Math.sin(a);
       if (solid(x0, y0)) continue;
       let d = 0; while (d < run && !solid(x0 + dx * d, y0 + dy * d) && Math.abs(x0 + dx * d) < lim && Math.abs(y0 + dy * d) < lim) d += 10;
       if (d < run) continue;   // this line is already broken (or runs off the map)
-      const at = rand(run * 0.35, run * 0.75), cx = x0 + dx * at, cy = y0 + dy * at;
-      let w, h, k;
-      if (random() < 0.35) { k = 'c'; [w, h] = Math.abs(dx) > Math.abs(dy) ? [30, 54] : [54, 30]; }   // a wreck, broadside to the line
-      else { k = 'w'; const L = Math.round(rand(90, 160)); [w, h] = Math.abs(dx) > Math.abs(dy) ? [26, L] : [L, 26]; }   // a stub of wall across it
-      const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-      if (Math.abs(x) > lim || Math.abs(x + w) > lim || Math.abs(y) > lim || Math.abs(y + h) > lim || !fits(x, y, w, h, 55)) continue;
-      out.push({ x, y, w, h, k });
+      const at = rand(run * 0.35, run * 0.75), cx = x0 + dx * at, cy = y0 + dy * at, across = Math.abs(dx) > Math.abs(dy);   // across: the piece stands up and down
+      const k = random() < 0.65 ? COVER_BY[districtAt(cx, cy)][0] : COVER_BY[districtAt(cx, cy)][1];
+      const [w, h] = k === 'c' ? (across ? [30, 54] : [54, 30]) : k === 't' ? (across ? [56, 96] : [96, 56]) : k === 's' ? (across ? [18, rand(60, 100)] : [rand(60, 100), 18])
+        : (across ? [26, rand(90, 160)] : [rand(90, 160), 26]);
+      const r = { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w: Math.round(w), h: Math.round(h), k };
+      if (inside(r) && fits(r.x, r.y, r.w, r.h, 55)) out.push(r);
     }
     return out;
   }
   const inWall = (x, y, pad = 0) => walls.some(w => x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);
+  const inSolid = (x, y, pad = 0) => walls.some(w => !S.seeThrough(w) && x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);   // what stops a shot
   // ---------- collision (Rapier) and navigation (Recast), rebuilt for each new city ----------
   let phys = null, nav = null, navMesh = null;
   const blocked = (a, b) => S.lineBlocked(phys, a, b);   // can a see b, or is a wall in the way?
@@ -325,7 +391,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const half = size / 2;
     walls = makeWalls(half); buildWorld();
     crates = [];
-    const nC = Math.round((half * half) / 30000), bs = walls.filter(w => w.k === 'b');
+    const nC = Math.round((half * half) / 30000), solid = walls.filter(w => !S.seeThrough(w)), bs = [...solid, ...walls.filter(w => w.k === 'b')];   // crates stand against anything solid, most often a block
     for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
       const b = pick(bs), side = Math.floor(rand(0, 4));
       const c = b ? [{ x: b.x + rand(0, b.w), y: b.y - 20 }, { x: b.x + rand(0, b.w), y: b.y + b.h + 20 }, { x: b.x - 20, y: b.y + rand(0, b.h) }, { x: b.x + b.w + 20, y: b.y + rand(0, b.h) }][side]
@@ -613,7 +679,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         if (b.blast) { blast(b, ix - b.vx * 0.01, iy - b.vy * 0.01, src); return false; }
         if (b.bounce > 0) {   // a ricochet: flip whichever way runs into the wall, and carry on from where it hit
           b.bounce--; b.x = ix - b.vx * 0.005; b.y = iy - b.vy * 0.005;
-          const fx = inWall(b.x + b.vx * DT, b.y, 2), fy = inWall(b.x, b.y + b.vy * DT, 2);
+          const fx = inSolid(b.x + b.vx * DT, b.y, 2), fy = inSolid(b.x, b.y + b.vy * DT, 2);
           if (fx || !fy) b.vx = -b.vx; if (fy || !fx) b.vy = -b.vy;
           events.push(['w', ix | 0, iy | 0]);
           return true;

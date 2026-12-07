@@ -117,7 +117,7 @@ function vines(g, r, W, H) {
   }
 }
 function wallCanvas(w, U) {
-  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = w.k === 'b' ? 6 : w.k === 'w' ? 4 : 2;
+  const W = Math.max(3, Math.round(w.w / U)), H = Math.max(3, Math.round(w.h / U)), F = { b: 6, w: 4, t: 3, s: 2, f: 3 }[w.k] || 2;
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
   const g = c.getContext('2d'), r = rng(w.x * 7919 + w.y * 31), ri = (a, b) => Math.floor(a + r() * (b - a));
   const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
@@ -143,6 +143,30 @@ function wallCanvas(w, U) {
     px(0, H, '#1c1410', W, F); px(1, H, '#553e2f', W - 2, F - 1);
     vines(g, r, W, H + F);
     for (let x = 2; x < W - 2; x += 4) px(x, H + 1, '#43301f', 2, 1);
+  } else if (w.k === 's') {   // sandbags, stacked and sagging
+    px(0, 0, '#1c160e', W, H); px(1, 1, '#a89060', W - 2, H - 2);
+    const horiz = W >= H, L = horiz ? W : H, T = horiz ? H : W;
+    for (let i = 1; i < L - 1; i += 4) for (let j = 1; j < T - 1; j += 3) { const o = (j / 3) % 2 ? 2 : 0;
+      horiz ? px(i + o, j, '#7a6440', 1, 2) : px(j, i + o, '#7a6440', 2, 1); horiz ? px(i + o + 1, j, '#c4ac78') : px(j, i + o + 1, '#c4ac78'); }
+    px(0, H, '#1c160e', W, F); px(1, H, '#6a5434', W - 2, F - 1);
+  } else if (w.k === 't') {   // a dead tank: hull, tracks, the turret slewed off to one side
+    const horiz = W > H;
+    px(0, 0, '#10140c', W, H); px(1, 1, '#4a5a34', W - 2, H - 2);
+    if (horiz) { px(1, 1, '#2a2e22', W - 2, 3); px(1, H - 4, '#2a2e22', W - 2, 3); for (let x = 2; x < W - 2; x += 3) { px(x, 2, '#5a5e50'); px(x, H - 3, '#5a5e50'); } }
+    else { px(1, 1, '#2a2e22', 3, H - 2); px(W - 4, 1, '#2a2e22', 3, H - 2); for (let y = 2; y < H - 2; y += 3) { px(2, y, '#5a5e50'); px(W - 3, y, '#5a5e50'); } }
+    const cx = Math.floor(W / 2), cy = Math.floor(H / 2), tr = Math.max(3, Math.floor(Math.min(W, H) / 4));
+    px(cx - tr, cy - tr, '#1a2012', tr * 2, tr * 2); px(cx - tr + 1, cy - tr + 1, '#5e6e44', tr * 2 - 2, tr * 2 - 2);
+    const len = Math.floor(Math.max(W, H) * 0.45), ang = r() * Math.PI * 2;
+    for (let i = tr - 1; i < len; i++) { const x = Math.round(cx + Math.cos(ang) * i), y = Math.round(cy + Math.sin(ang) * i); if (x > 0 && y > 0 && x < W - 1 && y < H - 1) px(x, y, '#2e3826'); }
+    for (let i = 0; i < (W * H) / 30; i++) px(ri(1, W - 2), ri(1, H - 2), r() < 0.5 ? '#8a4a24' : '#3a4628', ri(1, 3), 1);   // rust and scorch
+    px(0, H, '#10140c', W, F); px(1, H, '#2e3826', W - 2, F - 1);
+    vines(g, r, W, H + F);
+  } else if (w.k === 'f') {   // chain-link: posts and a see-through mesh (you can see, and shoot, through it)
+    const horiz = W >= H, L = horiz ? W : H;
+    for (let i = 0; i < L; i++) for (let j = 0; j < (horiz ? H : W); j++) if ((i + j) % 3 === 0 || (i - j + 99) % 3 === 0) { if (r() < 0.75) horiz ? px(i, j, '#8a96a0') : px(j, i, '#8a96a0'); }
+    for (let i = 0; i < L; i += 7) horiz ? px(i, 0, '#3a4048', 1, H + F) : px(0, i, '#3a4048', W, 1);
+    horiz ? px(0, 0, '#a8b4bc', W, 1) : px(0, 0, '#a8b4bc', 1, H);
+    c.see = true;
   } else {   // a burnt-out car
     const horiz = W > H;
     px(0, 0, '#1a1210', W, H); px(1, 1, '#8f4c28', W - 2, H - 2); px(2, 1, '#a8603a', W - 4, 1);
