@@ -31,6 +31,7 @@ const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.b
   call: t.uint8().default(0), shut: t.boolean().default(false) }, 'Pad');   // in: seconds until it opens; call: seconds until a called lift comes (0: none); shut: too late for a lift
 // one of the Seal's sentries (the city's old quarantine drones): a = aim, on = it has a rig in its sights
 const Sentry = schema({ x: t.float32().default(0), y: t.float32().default(0), a: t.float32().default(0), on: t.boolean().default(false), hurt: t.boolean().default(false), hp: t.uint8().default(0) }, 'Sentry');
+const District = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('') }, 'District');   // a district's centre: the ground looks its kind
 const Wall = schema({ x: t.int16().default(0), y: t.int16().default(0), w: t.int16().default(0), h: t.int16().default(0), k: t.string().default('w') }, 'Wall');
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0), v: t.boolean().default(false) }, 'Crate');   // t: how far through opening (0-1); v: a vault
 const Vault = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.uint8().default(0) }, 'Vault');   // every vault, for the map (t: 0-100 cracked)
@@ -39,7 +40,7 @@ const State = schema({
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
   gates: t.uint16().default(0),   // seconds until the gates close (every pad shuts; anyone still in the city goes down)
   pads: t.array(Pad), vaults: t.array(Vault), feed: t.array('string'),
-  walls: t.array(Wall),   // the city: set once a match (state.match changes with it)
+  walls: t.array(Wall), districts: t.array(District),   // the city: set once a match (state.match changes with it)
   // each phone is sent only the drones, loot and crates near it (Colyseus state views, see views() below):
   // no seeing through the fog of the screen edge, and fewer bytes when the map is busy
   players: t.map(Player).view(), items: t.map(Item).view(), crates: t.map(Crate).view(), sentries: t.map(Sentry).view(),
@@ -90,7 +91,7 @@ const STATE = {   // the room's own fields (walls and the collections are filled
   next: m => Math.max(0, m.info().next), over: m => m.info().over, gates: m => Math.ceil(m.gates),
 };
 for (const [S, table, own] of [[Sentry, SENTRY], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
-  [State, STATE, ['players', 'items', 'crates', 'sentries', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
+  [State, STATE, ['players', 'items', 'crates', 'sentries', 'pads', 'vaults', 'feed', 'walls', 'districts', 'match']]]) {
   const missing = Object.keys(new S().toJSON()).filter(k => !(k in table) && !(own || []).includes(k));
   if (missing.length) throw new Error(`server.js: no sync rule for ${S.name || 'a schema'} field(s) ${missing.join(', ')}`);
 }
@@ -174,9 +175,11 @@ class BattleRoom extends Room {
   onCreate() {
     this.state = new State();
     // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
-    this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: walls => {
+    this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: (walls, districts = []) => {
       const sw = this.state.walls; sw.clear();
       for (const w of walls) { const s = new Wall(); copy(s, WALL, w); sw.push(s); }
+      const sd = this.state.districts; sd.clear();
+      for (const d of districts) { const s = new District(); s.x = Math.round(d.x); s.y = Math.round(d.y); s.k = d.k; sd.push(s); }
       this.state.match++;
       console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
     } });

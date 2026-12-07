@@ -460,7 +460,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const nS = withSeal ? Math.round(size * size / 1e6 * SEAL.per) : 0;
     for (let i = 0; i < nS; i++) sentries.push(makeSentry(i, half));   // (each takes a post: vaults first, then crates spread out)
     bullets = []; items = []; pads = []; noise = []; time = 0; phase = 'live'; overT = 0; doneT = null;
-    onWalls(walls);
+    onWalls(walls, districtsOf);   // (the districts: each phone paints its ground to match)
     for (const p of Object.values(players)) deploy(p);
   }
   // matchmaking: nobody's in the field; everyone drops in when the countdown ends

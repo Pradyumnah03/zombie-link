@@ -11,6 +11,8 @@ import * as L from './shared/lore.js';   // the world's words, from LORE.md
 const PX = 3;                                    // screen px per art pixel
 const { GEAR, SLOTS, PAD_R, EXTRACT } = S;   // the gear table and extraction sizes are shared with the server
 let room = null, me = 0, walls = [], watchId = 0, wonMatch = -1;
+let districts = [];   // the city's district centres ({x, y, k}): the ground and the ruins look their kind (a point belongs to the nearest)
+const districtOf = (x, y) => (districts.length ? districts.reduce((m, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(m.x - x, m.y - y) ? c : m)).k : '');
 // the canvas's resolution: screen pixels per CSS pixel, at most RES. The art is PX CSS pixels a pixel, so a lower
 // resolution still lands every art pixel on whole screen pixels (the browser scales the canvas up, pixelated), and the
 // phone fills far fewer pixels a frame: a 3x phone at 3 fills 9 times as many as at 1, for the same picture.
@@ -137,10 +139,16 @@ function wallCanvas(w, U) {
   const c = document.createElement('canvas'); c.width = W; c.height = H + F; c.F = F;
   const g = c.getContext('2d'), r = rng(w.x * 7919 + w.y * 31), ri = (a, b) => Math.floor(a + r() * (b - a));
   const px = (x, y, col, ww = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); };
-  if (w.k === 'b') {   // a gutted concrete block
-    px(0, 0, '#1c1916', W, H); px(1, 1, '#77716a', W - 2, H - 2);
-    for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, '#68625b', 1, H - 2);
-    for (let i = 0; i < (W * H) / 60; i++) px(ri(1, W - 4), ri(1, H - 4), r() < 0.5 ? '#6a645d' : '#837d74', ri(1, 4), ri(1, 3));
+  const d = districtOf(w.x + w.w / 2, w.y + w.h / 2);
+  if (w.k === 'b') {   // a gutted block: concrete, sandstone or slate (downtown is mostly concrete and slate, the ruins sandstone)
+    const pals = [['#77716a', '#68625b', '#6a645d', '#837d74', '#4c4741'], ['#8a7a62', '#7a6b55', '#7c6d58', '#9a8a70', '#5a4e3e'], ['#62646a', '#55575d', '#585a60', '#6e7076', '#3e4046']];
+    const pick = r(), [base, seam, dk, lt, face] = pals[d === 'ruins' ? (pick < 0.6 ? 1 : 0) : d === 'downtown' ? (pick < 0.55 ? 0 : 2) : pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2];
+    px(0, 0, '#1c1916', W, H); px(1, 1, base, W - 2, H - 2);
+    for (let x = ri(4, 9); x < W - 2; x += ri(8, 14)) px(x, 1, seam, 1, H - 2);
+    for (let i = 0; i < (W * H) / 60; i++) px(ri(1, W - 4), ri(1, H - 4), r() < 0.5 ? dk : lt, ri(1, 4), ri(1, 3));
+    // the roof: vents and boxes, a puddle, a patch of moss
+    for (let i = 0; i < (W * H) / 260; i++) { const x = ri(2, W - 6), y = ri(2, H - 6); if (r() < 0.6) { px(x, y, '#1c1916', 4, 3); px(x, y, lt, 3, 2); px(x + 1, y, '#9a948a', 1, 1); } else { px(x, y, '#2a3440', ri(3, 6), 2); px(x + 1, y, '#5a6a78'); } }
+    for (let i = 0; i < 2; i++) if (r() < 0.6) { const x = ri(2, W - 6), y = ri(2, H - 5); for (let k = 0; k < 8; k++) px(x + ri(0, 5), y + ri(0, 3), r() < 0.5 ? '#4e6a30' : '#5e7a38'); }
     const holes = 1 + (W * H > 700 ? ri(1, 3) : 0);
     for (let i = 0; i < holes; i++) {
       const hw = ri(4, Math.max(5, W / 3)), hh = ri(3, Math.max(4, H / 3)), hx = ri(2, Math.max(3, W - hw - 2)), hy = ri(2, Math.max(3, H - hh - 2));
@@ -148,23 +156,36 @@ function wallCanvas(w, U) {
       for (let k = 0; k < 2; k++) px(hx - 1, hy + ri(0, hh), '#8a5434', hw + 2, 1);
     }
     for (let i = 0; i < 3; i++) { const cx = r() < 0.5 ? 0 : W - 3, cy = r() < 0.5 ? 0 : H - 3; g.clearRect(cx, cy, ri(2, 4), ri(1, 3)); }
-    px(0, H, '#1c1916', W, F); px(1, H, '#4c4741', W - 2, F - 1);
+    px(0, H, '#1c1916', W, F); px(1, H, face, W - 2, F - 1);
     vines(g, r, W, H + F);
     for (let x = 3; x < W - 4; x += 5) if (r() < 0.8) px(x, H + 1, r() < 0.15 ? '#6a4a30' : '#15120f', 2, 3);
     for (let i = 0; i < 2; i++) px(ri(1, W - 2), H, '#38342f', 1, ri(2, F));
-  } else if (w.k === 'w') {   // a crumbling brick wall
-    px(0, 0, '#1c1410', W, H); px(1, 1, '#7d5c46', W - 2, H - 2);
-    for (let y = 2; y < H - 1; y += 2) for (let x = 1 + ((y / 2) % 2) * 2; x < W - 1; x += 4) px(x, y, '#5e4433');
+  } else if (w.k === 'w') {   // a crumbling wall: red brick, or downtown's grey cinder block
+    const cinder = d === 'downtown' ? r() < 0.5 : r() < 0.15, [base, mortar, face, line] = cinder ? ['#6e6a62', '#58544d', '#4a4640', '#3a3631'] : ['#7d5c46', '#5e4433', '#553e2f', '#43301f'];
+    px(0, 0, '#1c1410', W, H); px(1, 1, base, W - 2, H - 2);
+    if (cinder) { for (let y = 3; y < H - 1; y += 3) px(1, y, mortar, W - 2, 1); for (let y = 1; y < H - 1; y += 3) for (let x = 1 + ((y / 3) % 2) * 3; x < W - 1; x += 6) px(x, y, mortar, 1, 2); }
+    else for (let y = 2; y < H - 1; y += 2) for (let x = 1 + ((y / 2) % 2) * 2; x < W - 1; x += 4) px(x, y, mortar);
+    for (let i = 0; i < Math.max(W, H) / 24; i++) px(ri(1, W - 3), ri(1, H - 2), r() < 0.5 ? '#2e2420' : '#8a6a50', ri(1, 3), 1);   // scorch and chipped bricks
     for (let i = 0; i < Math.max(W, H) / 8; i++) g.clearRect(r() < 0.5 ? 0 : W - 2, ri(0, H), 2, ri(1, 3));
-    px(0, H, '#1c1410', W, F); px(1, H, '#553e2f', W - 2, F - 1);
+    px(0, H, '#1c1410', W, F); px(1, H, face, W - 2, F - 1);
     vines(g, r, W, H + F);
-    for (let x = 2; x < W - 2; x += 4) px(x, H + 1, '#43301f', 2, 1);
+    for (let x = 2; x < W - 2; x += 4) px(x, H + 1, line, 2, 1);
   } else if (w.k === 's') {   // sandbags, stacked and sagging
     px(0, 0, '#1c160e', W, H); px(1, 1, '#a89060', W - 2, H - 2);
     const horiz = W >= H, L = horiz ? W : H, T = horiz ? H : W;
     for (let i = 1; i < L - 1; i += 4) for (let j = 1; j < T - 1; j += 3) { const o = (j / 3) % 2 ? 2 : 0;
       horiz ? px(i + o, j, '#7a6440', 1, 2) : px(j, i + o, '#7a6440', 2, 1); horiz ? px(i + o + 1, j, '#c4ac78') : px(j, i + o + 1, '#c4ac78'); }
     px(0, H, '#1c160e', W, F); px(1, H, '#6a5434', W - 2, F - 1);
+  } else if (w.k === 't' && r() < 0.45) {   // a dead Visitor walker: a dark shell plated like a beetle, its eye gone dark, legs folded under
+    const horiz = W > H, L = horiz ? W : H, T = horiz ? H : W, at = (i, j, col, a = 1, b = 1) => (horiz ? px(i, j, col, a, b) : px(j, i, col, b, a));
+    px(0, 0, '#0b0f10', W, H); px(1, 1, '#34444a', W - 2, H - 2);
+    for (let i = 3; i < L - 3; i += 6) at(i, 1, '#24303a', 1, T - 2);   // the plates
+    for (let i = 2; i < L - 2; i += 5) { at(i, 0, '#161c1e', 2, 2); at(i + 1, T - 2, '#161c1e', 2, 2); }   // folded legs
+    const ex = Math.floor(L * 0.7), ey = Math.floor(T / 2) - 2;
+    at(ex - 1, ey - 1, '#161c1e', 6, 6); at(ex, ey, '#3a5a5e', 4, 4); at(ex + 1, ey + 1, '#0b0f10', 2, 2);   // the eye
+    for (let i = 0; i < (W * H) / 40; i++) px(ri(1, W - 2), ri(1, H - 2), r() < 0.5 ? '#4a5a60' : '#1a2224', ri(1, 3), 1);
+    px(0, H, '#0b0f10', W, F); px(1, H, '#24303a', W - 2, F - 1);
+    vines(g, r, W, H + F);
   } else if (w.k === 't') {   // a dead tank: hull, tracks, the turret slewed off to one side
     const horiz = W > H;
     px(0, 0, '#10140c', W, H); px(1, 1, '#4a5a34', W - 2, H - 2);
@@ -183,9 +204,9 @@ function wallCanvas(w, U) {
     for (let i = 0; i < L; i += 7) horiz ? px(i, 0, '#3a4048', 1, H + F) : px(0, i, '#3a4048', W, 1);
     horiz ? px(0, 0, '#a8b4bc', W, 1) : px(0, 0, '#a8b4bc', 1, H);
     c.see = true;
-  } else {   // a burnt-out car
-    const horiz = W > H;
-    px(0, 0, '#1a1210', W, H); px(1, 1, '#8f4c28', W - 2, H - 2); px(2, 1, '#a8603a', W - 4, 1);
+  } else {   // a burnt-out car: mostly rust, some still showing their old paint
+    const horiz = W > H, paint = [['#8f4c28', '#a8603a'], ['#8f4c28', '#a8603a'], ['#4a6a8a', '#6a8aa8'], ['#a8a496', '#c4c0b2'], ['#5a6a3a', '#748452'], ['#8a2a22', '#a8443a']][Math.floor(r() * 6)];
+    px(0, 0, '#1a1210', W, H); px(1, 1, paint[0], W - 2, H - 2); px(2, 1, paint[1], W - 4, 1);
     for (let i = 0; i < (W * H) / 25; i++) px(ri(1, W - 2), ri(1, H - 2), r() < 0.6 ? '#5c3018' : '#b06a40', ri(1, 3), 1);
     if (horiz) { const a = Math.round(W * 0.28), b = Math.round(W * 0.62); px(a, 2, '#2a2f36', 2, H - 4); px(b, 2, '#2a2f36', 2, H - 4); px(a, 2, '#7a8490'); }
     else { const a = Math.round(H * 0.28), b = Math.round(H * 0.62); px(2, a, '#2a2f36', W - 4, 2); px(2, b, '#2a2f36', W - 4, 2); px(2, a, '#7a8490'); }
@@ -750,8 +771,50 @@ class Battle extends Phaser.Scene {
     };
     const open = (x, y, m) => !walls.some(w => x > w.x - m && x < w.x + w.w + m && y > w.y - m && y < w.y + w.h + m);
     const dots = (rows, pal, X, Y) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch] !== undefined) { g.fillStyle(pal[ch], 1); g.fillRect(X + i, Y + j, 1, 1); } }));
+    // each district's ground, under everything else: a wash of its colour (the edges frayed), then what it's paved with
+    //   downtown: patched asphalt, manholes, faded lane paint     ruins: brick dust and rubble
+    //   yard: concrete slabs, oil stains, tyre tracks              plaza: flagstones, weeds in the cracks
+    // and everywhere: shell craters and rain puddles. Flat things only: nothing here looks like cover that isn't.
+    const near = (x, y) => districtOf(x + (r() - 0.5) * 160, y + (r() - 0.5) * 160);
+    const WASH = { downtown: [0x262a30, 0.22], ruins: [0x6a4a36, 0.16], yard: [0x4a4c42, 0.2], plaza: [0x7a6a4c, 0.16] };
+    const C = Math.max(4, Math.round(36 / U));   // art pixels a wash cell
+    for (let y = P(-half); y < P(half); y += C) for (let x = P(-half); x < P(half); x += C) {
+      const k = near(x * U, y * U), w = WASH[k]; if (w) { g.fillStyle(w[0], w[1]); g.fillRect(x, y, C, C); }
+    }
+    const spots = n => Array.from({ length: Math.round(n) }, () => ({ x: (r() - 0.5) * size * 0.96, y: (r() - 0.5) * size * 0.96 }));
+    for (const s of spots(size * size / 40000)) {
+      const k = districtOf(s.x, s.y), X = P(s.x), Y = P(s.y);
+      if (k === 'downtown') {
+        if (r() < 0.5) { const w = 4 + Math.floor(r() * 10), h = 3 + Math.floor(r() * 6); g.fillStyle(0x24221f, 0.8); g.fillRect(X, Y, w, h); g.fillStyle(0x18161a, 0.9); for (let i = 0; i < w; i += 2) g.fillRect(X + i, Y + ((i * 7) % h), 1, 1); }   // a patch, cracking
+        else if (r() < 0.4) { g.fillStyle(0x1a1816, 1); g.fillRect(X - 2, Y - 1, 5, 3); g.fillRect(X - 1, Y - 2, 3, 5); g.fillStyle(0x3a3631, 1); g.fillRect(X - 1, Y - 1, 3, 3); g.fillStyle(0x24211e, 1); g.fillRect(X - 1, Y, 3, 1); }   // a manhole
+        else { g.fillStyle(0x8a7a52, 0.55); for (let i = 0; i < 3; i++) g.fillRect(X + i * 8, Y, 5, 1); }   // lane paint
+      } else if (k === 'ruins') {
+        g.fillStyle(0x5e5248, 0.5); g.fillRect(X - 3, Y - 2, 7, 5);   // dust
+        for (let i = 0; i < 9; i++) { g.fillStyle([0x7d5c46, 0x5e4433, 0x9a7a5e, 0x77716a][Math.floor(r() * 4)], 1); g.fillRect(X + Math.round((r() - 0.5) * 9), Y + Math.round((r() - 0.5) * 6), 1 + (r() < 0.3), 1); }   // brick bits
+      } else if (k === 'yard') {
+        if (r() < 0.55) { const S2 = 10; g.fillStyle(0x56524a, 0.5); g.fillRect(X, Y, S2 * 2, S2 * 2); g.fillStyle(0x2a2724, 0.4); g.fillRect(X, Y + S2, S2 * 2, 1); g.fillRect(X + S2, Y, 1, S2 * 2); g.fillRect(X, Y, S2 * 2, 1); g.fillRect(X, Y, 1, S2 * 2); }   // concrete slabs
+        else if (r() < 0.5) { g.fillStyle(0x110e0c, 0.7); g.fillRect(X - 2, Y - 1, 5, 3); g.fillRect(X - 1, Y - 2, 3, 5); g.fillStyle(0x2a3a4a, 0.5); g.fillRect(X, Y - 1, 1, 1); }   // an oil stain
+        else { g.fillStyle(0x24201c, 0.6); for (let i = 0; i < 16; i += 2) { g.fillRect(X + i, Y, 1, 1); g.fillRect(X + i, Y + 4, 1, 1); } }   // tyre tracks
+      } else if (k === 'plaza') {
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (r() < 0.8) { g.fillStyle(r() < 0.5 ? 0x5e5446 : 0x544a3e, 0.85); g.fillRect(X + i * 5, Y + j * 4, 4, 3); }   // flagstones
+        g.fillStyle(0x5a6e34, 1); for (let i = 0; i < 4; i++) g.fillRect(X + 4 + Math.floor(r() * 3) * 5, Y + 3 + Math.floor(r() * 2) * 4, 1, 1);   // weeds in the cracks
+      }
+    }
+    for (const s of spots(size * size / 450000)) {   // shell craters: scorched, a lip of thrown earth
+      const X = P(s.x), Y = P(s.y), R2 = 3 + Math.floor(r() * 3);
+      g.fillStyle(0x5a4a38, 0.6); g.fillRect(X - R2 - 1, Y - R2 + 1, R2 * 2 + 3, R2 * 2 - 1); g.fillRect(X - R2 + 1, Y - R2 - 1, R2 * 2 - 1, R2 * 2 + 3);
+      g.fillStyle(0x1e1a16, 0.9); g.fillRect(X - R2, Y - R2 + 1, R2 * 2 + 1, R2 * 2 - 1); g.fillRect(X - R2 + 1, Y - R2, R2 * 2 - 1, R2 * 2 + 1);
+      g.fillStyle(0x2c2620, 1); g.fillRect(X - R2 + 2, Y - R2 + 2, R2 * 2 - 3, R2 * 2 - 3);
+    }
+    for (const s of spots(size * size / 300000)) {   // rain puddles, the sky in them
+      if (!open(s.x, s.y, 8)) continue;
+      const X = P(s.x), Y = P(s.y), w = 4 + Math.floor(r() * 6);
+      g.fillStyle(0x24303a, 0.9); g.fillRect(X, Y, w, 2); g.fillRect(X + 1, Y - 1, w - 2, 4);
+      g.fillStyle(0x6a8aa0, 0.8); g.fillRect(X + 1, Y, 2, 1); if (w > 6) g.fillRect(X + w - 3, Y + 1, 1, 1);
+    }
     for (let i = 0; i < (size * size) / 9000; i++) {   // tufts of grass, some by the walls where it's sheltered
       const x = (r() - 0.5) * size, y = (r() - 0.5) * size; if (!open(x, y, 4)) continue;
+      if (districtOf(x, y) === 'downtown' && r() < 0.55) continue;   // paved: less grows downtown
       g.fillStyle(r() < 0.5 ? 0x5a6e34 : 0x6e8040, 1); const X = P(x), Y = P(y);
       g.fillRect(X, Y, 1, 2); g.fillRect(X + 1, Y - 1, 1, 3); if (r() < 0.5) g.fillRect(X + 2, Y, 1, 2);
     }
@@ -1306,6 +1369,7 @@ document.getElementById('go').onclick = async () => {
     if (st.match === wallsOf) return;
     wallsOf = st.match;
     const ws = st.walls.toArray().map(w => ({ x: w.x, y: w.y, w: w.w, h: w.h, k: w.k }));
+    districts = st.districts ? st.districts.toArray().map(d => ({ x: d.x, y: d.y, k: d.k })) : [];
     buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
   });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
