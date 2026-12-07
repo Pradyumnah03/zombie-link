@@ -83,6 +83,8 @@ for (const visitor of [false, true]) for (const back of [false, true]) for (let 
   const rows = visitor ? [...VISITOR, ...VTAIL.map((r, i) => shift(r, VSWAY[f][i]))] : [...RAIDER, ...RLEGS[f]];
   RROWS[(visitor ? 'v' : '') + (back ? 'b' : '') + f] = back ? backOf(rows) : rows;
 }
+// how hard your own shot jolts your view (art px), by gun: heavier guns harder
+const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5 };
 function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   const v = (visitor ? 'v' : '') + (back ? 'b' : ''), rows = RROWS[v + frame];
   if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
@@ -223,6 +225,7 @@ function sfx(name, vol = 1) {
 // ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
 // On touch screens the sticks are Rex virtual joysticks in the bottom corners (the Sticks scene below).
 let aimA = null, aiming = false, mouseAim = false;
+const selfAt = { x: 0, y: 0 };   // where your rig is on screen (CSS px): the camera leans ahead of it, so the mouse aims from here
 // the aim stick has two zones: past DEAD (of its reach) you aim and see the line; past FIRE you shoot
 const DEAD = 0.15, FIRE = 0.45;
 // your trigger, sent with each step (a tap is one step's pull); the phone runs the server's cooldown on the same
@@ -249,7 +252,7 @@ function bindInput(canvas) {
     canvas.style.cursor = 'crosshair';
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || e.ctrlKey) return; mouseAim = true; mouseDown = fireHeld = true; });
-    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - screenH() / 2, e.clientX - screenW() / 2); if (mouseDown && !(e.buttons & 1)) mouseDown = fireHeld = false; });
+    addEventListener('pointermove', e => { if (!room) return; mouseAim = true; aimA = Math.atan2(e.clientY - selfAt.y, e.clientX - selfAt.x); if (mouseDown && !(e.buttons & 1)) mouseDown = fireHeld = false; });
     addEventListener('pointerup', () => { mouseDown = fireHeld = false; });
     document.documentElement.addEventListener('pointerleave', () => { mouseDown = fireHeld = false; });
   }
@@ -417,7 +420,7 @@ class Battle extends Phaser.Scene {
     this.pools = { wimg: [], wtxt: [], htxt: [], wgfx: [] };
     this.wallImgs = []; this.wallU = 0; this.mapKey = '';
     this.camX = 0; this.camY = 0; this.camSet = false;
-    this.seen = {}; this.shots = []; this.rings = []; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = ''; this.kickT = -1e9; this.kickX = 0; this.kickY = 0; this.kickLen = 1; this.hurtT = -1e9;
+    this.seen = {}; this.shots = []; this.rings = []; this.decals = []; this.casings = []; this.flashT = {}; this.leadX = 0; this.leadY = 0; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = ''; this.kickT = -1e9; this.kickX = 0; this.kickY = 0; this.kickLen = 1; this.hurtT = -1e9;
 
     // sparks, dust and blood: Phaser particle emitters, fired in bursts
     const em = (tints, speed, life, scale = 1) => { const e = this.add.particles(0, 0, 'dot', { speed: { min: speed * 0.3, max: speed }, angle: { min: 0, max: 360 },
@@ -487,7 +490,7 @@ class Battle extends Phaser.Scene {
   // ---- messages from the room ----
   onWalls(ws) {
     walls = ws || [];
-    this.wallU = 0; this.shots = [];
+    this.wallU = 0; this.shots = []; this.decals = []; this.casings = [];   // a new city: last match's oil and shells are gone
   }
   onEvents(evs) {
     const U = this.U, near = (x, y) => Math.hypot(x - this.camX, y - this.camY) < 700;
@@ -497,14 +500,22 @@ class Battle extends Phaser.Scene {
         const [, , , a, speed, range, who] = e;
         const sh = room.state.players.get(String(who));
         this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, beam: sh && sh.side === 'visitor' });
-        if (this.lastShot[who] !== this.time.now) {
+        if (this.lastShot[who] !== this.time.now) {   // once a shot (a scatter blast is several pellets)
           this.lastShot[who] = this.time.now;
-          const p = room.state.players.get(String(who));
-          if (p && near(x, y)) sfx(SFX[p.weapon] ? p.weapon : 'pistol', who === me ? 1 : 0.4);
+          if (sh && near(x, y)) sfx(SFX[sh.weapon] ? sh.weapon : 'pistol', who === me ? 1 : 0.4);
+          // your own shot jolts your view back, harder for heavier guns (only your screen: nobody else's view moves)
+          if (who === me && sh) this.kick(-Math.cos(a), -Math.sin(a), SHAKE[sh.weapon] || 1, 110);
+          // a spent shell flips out of the side of the gun and stays where it lands (Visitor guns fire beams: no shells)
+          if (sh && sh.side !== 'visitor' && near(x, y)) {
+            const side = Math.random() < 0.5 ? -1 : 1, v = 40 + Math.random() * 40;
+            this.casings.push({ x, y, vx: -Math.sin(a) * side * v - Math.cos(a) * 15, vy: Math.cos(a) * side * v - Math.sin(a) * 15, z: 6, vz: 50 + Math.random() * 30, t: 0 });
+          }
         }
       } else if (k === 'h') {   // a hit: [h, x, y, shooter, victim]
-        this.fx.h.explode(4, x / U, y / U - 4);
+        this.fx.h.explode(6, x / U, y / U - 4);
         const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40); if (i >= 0) this.shots.splice(i, 1);
+        this.flashT[e[4]] = this.time.now;   // the rig hit flashes white
+        this.splat(x, y, 2 + ((Math.random() * 2) | 0), 10);   // oil spatters the ground
         if (e[3] === me) { this.hitMark = this.time.now; sfx('hit'); }
         if (e[4] === me) {   // you were hit: a red flash at the edges and a small recoil away from the shooter (no random shake: on a phone it jitters)
           sfx('hurt'); this.hurtT = this.time.now;
@@ -513,7 +524,9 @@ class Battle extends Phaser.Scene {
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
-        this.fx.x.explode(14, x / U, y / U - 4);
+        this.fx.x.explode(22, x / U, y / U - 4);
+        this.splat(x, y, 10, 22); this.decals.push({ x, y, k: 'w' });   // a pool of oil and the wreck stay till the match ends
+        if (e[3] === me) this.kick(Math.random() - 0.5, Math.random() - 0.5, 3, 200);   // you got it: a thump
         if (near(x, y)) { sfx('wreck', 0.8); this.shockwave(x, y); }
         if (e[3] === me) { this.floater('RIG DOWN', '#ff5a3a'); stash += S.KILL_BOUNTY; saveStash(); pickBuild(build); }   // the bounty is yours at once
         if (e[4] === me) this.kickFrom(e[3], 4, 320);
@@ -543,6 +556,11 @@ class Battle extends Phaser.Scene {
   // a blast ring out from a wreck at world (x, y), drawn with the tracers (no camera filter: on iPhone those
   // could leave the view zoomed in and stuck)
   shockwave(x, y) { this.rings.push({ x, y, t0: this.time.now }); }
+  // n drops of oil around (x, y), spread up to r world units; they stay on the ground (the oldest go past a few hundred)
+  splat(x, y, n, r) {
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, d = Math.random() * r; this.decals.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, k: 'o', s: 1 + (Math.random() < 0.3) }); }
+    if (this.decals.length > 600) this.decals.splice(0, this.decals.length - 600);
+  }
   // floating text over you that rises and fades: a Phaser tween
   floater(s, col) {
     const U = this.U, x = Math.round(this.camX / U), y = Math.round(this.camY / U) - 30;
@@ -636,7 +654,12 @@ class Battle extends Phaser.Scene {
     if (st.phase === 'live') wonMatch = -1;
     const pos = p => this.seen[p.id] || p;
     // the camera follows you, or once you're out, whoever got you
-    if (self.s === 'in' || !this.camSet) { const s = pos(self); this.camX = s.rx; this.camY = s.ry; this.camSet = true; }
+    if (self.s === 'in' || !this.camSet) {   // on you, leaning ahead the way you aim (never past what the room sends: see VIEW in server.js)
+      const s = pos(self), L = Math.min(140, Math.min(w, h) * 0.16 * U / PX), on = self.s === 'in' && aimA !== null;
+      const k = Math.min(1, dt * 6);
+      this.leadX += ((on ? Math.cos(aimA) * L : 0) - this.leadX) * k; this.leadY += ((on ? Math.sin(aimA) * L : 0) - this.leadY) * k;
+      this.camX = s.rx + this.leadX; this.camY = s.ry + this.leadY; this.camSet = true;
+    }
     else {
       const live = players.filter(p => p.s === 'in');
       const f = live.find(p => p.name === self.killer) || live.find(p => p.id === watchId) || live.find(p => !p.bot) || live[0];
@@ -652,8 +675,24 @@ class Battle extends Phaser.Scene {
     this.prevS = self.s;
     const kk = fade(now, this.kickT, this.kickLen) ** 2;   // the recoil, easing out
     this.cameras.main.centerOn(Math.round(this.camX / U + this.kickX * kk), Math.round(this.camY / U + this.kickY * kk));
+    { const s = pos(self); selfAt.x = w / 2 + (s.rx - this.camX) / U * PX; selfAt.y = h / 2 + (s.ry - this.camY) / U * PX; }
     const blink = Math.floor(now / 250) % 2 === 0;
     const lo = this.low, top = this.top;
+
+    // what fights leave on the ground: oil, wrecks, spent shells (only what's near the screen is drawn)
+    const vx0 = this.camX - (w / 2 + 40) * U / PX, vx1 = this.camX + (w / 2 + 40) * U / PX, vy0 = this.camY - (h / 2 + 40) * U / PX, vy1 = this.camY + (h / 2 + 40) * U / PX;
+    for (const d of this.decals) {
+      if (d.x < vx0 || d.x > vx1 || d.y < vy0 || d.y > vy1) continue;
+      const X = P(d.x), Y = P(d.y);
+      if (d.k === 'o') { lo.fillStyle(0x0e0b08, 0.8); lo.fillRect(X, Y, d.s, d.s); }
+      else if (d.k === 'c') { lo.fillStyle(0xc8a040, 1); lo.fillRect(X, Y, 1, 1); }
+      else { lo.fillStyle(0x1a1714, 1); lo.fillRect(X - 4, Y - 1, 9, 4); lo.fillStyle(0x4a4440, 1); lo.fillRect(X - 3, Y - 2, 3, 2); lo.fillRect(X + 1, Y, 3, 2); lo.fillStyle(0x7a2a1a, 1); lo.fillRect(X, Y - 1, 1, 1); }
+    }
+    this.casings = this.casings.filter(c => {   // in the air: a little arc, then it lands and stays
+      c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vz -= 320 * dt; c.z += c.vz * dt;
+      if (c.z > 0) { top.fillStyle(0xe8c060, 1); top.fillRect(P(c.x), P(c.y) - Math.round(c.z / U) - 3, 1, 1); return true; }
+      this.decals.push({ x: c.x, y: c.y, k: 'c' }); return false;
+    });
 
     // loot on the ground
     let near = null, nd = 130;   // only the nearest piece of gear shows its name
@@ -701,14 +740,16 @@ class Battle extends Phaser.Scene {
         top.fillStyle(0x8ce36a, 1);
         for (let i = 0; i < 24 * p.ext / 100; i++) { const a = -Math.PI / 2 + (i / 24) * Math.PI * 2; top.fillRect(Math.round(X + Math.cos(a) * 9), Math.round(Y - 2 + Math.sin(a) * 9), 1, 1); }
       }
-      const spr = raiderSpr(p.color, frame, flip, p.hurt, false, p.side === 'visitor', back);   // a bot looks like anyone else
+      const spr = raiderSpr(p.color, frame, flip, p.hurt || now - (this.flashT[p.id] ?? -1e9) < 90, false, p.side === 'visitor', back);   // a bot looks like anyone else
       this.img(spr.key, spr, X, Y + 4 - bob, s.ry / U);
       const gg = this.gfx(s.ry / U + (gunBehind ? -0.01 : 0.01));   // the gun, pointing where they aim
-      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2), gy = Y - 3 - bob;
+      const shotAgo = now - (this.lastShot[p.id] ?? -1e9), rk = shotAgo < 50 ? 2 : shotAgo < 100 ? 1 : 0;   // the gun kicks back after a shot
+      const ca = Math.cos(aim), sa = Math.sin(aim), gx = X + (ca < 0 ? -2 : 2) - Math.round(ca * rk), gy = Y - 3 - bob - Math.round(sa * rk);
       for (let i = 2; i < 8; i++) { gg.fillStyle(i === 7 ? hex((GEAR[p.weapon] || {}).color || '#cccccc') : 0x1e1c1a, 1); gg.fillRect(Math.round(gx + ca * i), Math.round(gy + sa * i), 1, 1); }
-      if (now - (this.lastShot[p.id] ?? -1e9) < 70) {   // muzzle flash
-        gg.fillStyle(0xfff4a0, 1); gg.fillRect(Math.round(gx + ca * 9) - 1, Math.round(gy + sa * 9) - 1, 2, 2);
-        gg.fillStyle(0xffb030, 1); gg.fillRect(Math.round(gx + ca * 10), Math.round(gy + sa * 10), 1, 1);
+      if (shotAgo < 60) {   // muzzle flash: a hot core and a burst ahead of the barrel
+        const fx = Math.round(gx + ca * 10), fy = Math.round(gy + sa * 10), big = p.weapon === 'scatter' || p.weapon === 'rail';
+        gg.fillStyle(0xffb030, 1); for (const j of [-1, 0, 1]) gg.fillRect(Math.round(fx + Math.cos(aim + j * 0.6) * (big ? 4 : 3)), Math.round(fy + Math.sin(aim + j * 0.6) * (big ? 4 : 3)), 1, 1);
+        gg.fillStyle(0xfff4c0, 1); gg.fillRect(fx - 1, fy - 1, big ? 3 : 2, big ? 3 : 2);
       }
     }
 
@@ -747,7 +788,8 @@ class Battle extends Phaser.Scene {
     for (const b of this.shots) {
       const X = P(b.x), Y = P(b.y) - 3, l = Math.hypot(b.vx, b.vy) || 1;
       const tc = b.beam ? [0x1a6a70, 0x3ddbd9, 0xd8ffff] : [0xa05a1a, 0xe8a040, 0xffe27a];   // Visitor guns fire teal beams
-      for (let i = 3; i > 0; i--) { top.fillStyle(tc[3 - i], 1); top.fillRect(Math.round(X - (b.vx / l) * (i - 1) * 1.5), Math.round(Y - (b.vy / l) * (i - 1) * 1.5), 1, 1); }
+      for (let i = 3; i > 0; i--) { top.fillStyle(tc[3 - i], 1); top.fillRect(Math.round(X - (b.vx / l) * (i - 1) * 2), Math.round(Y - (b.vy / l) * (i - 1) * 2), 1, 1); }
+      top.fillStyle(tc[2], 1); top.fillRect(X, Y, 2, 2);   // a chunky bright head
     }
     // names and health above raiders
     for (const p of players) if (p.s === 'in') {

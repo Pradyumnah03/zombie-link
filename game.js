@@ -40,6 +40,7 @@ const T = {
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
   VAULTS: [2, 3], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
+  DMG: 2,   // every gun's damage times this: fights are short and a couple of good hits decide them
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
   PEOPLE: false,
 };
@@ -47,7 +48,7 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
-  LAST_BONUS, CRATE_SALVAGE, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE } = T;
+  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
@@ -405,7 +406,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     navTo(b, inside({ x: b.x - (f.x - b.x) / d * 200, y: b.y - (f.y - b.y) / d * 200 }, 60)); return true;
   }
   function goExtract(b) {   // carrying enough (or it's late, or we're hurt and have something): get to a pad
-    const near = pads.filter(d => d.open || d.at - time < 8).sort((x, y) => dist(b, x) - dist(b, y))[0];
+    // (a pad the storm has closed over isn't worth it: walking out to it, the storm rule pulls us straight back)
+    const near = pads.filter(d => (d.open || d.at - time < 8) && dist(d, zone) < zone.r - 20).sort((x, y) => dist(b, x) - dist(b, y))[0];
     if (!near) return false;
     const want = b.salvage >= b.greed || zone.stage >= 3 || (b.salvage > 0 && b.hp + b.ar < 50);
     const busy = b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150 && b.ext < 1;   // a fight right here comes first
@@ -463,7 +465,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (let i = 0; i < (W.pellets || 1); i++) {
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
-      bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg, own: p, life: W.range / W.speed });
+      bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * DMG, own: p, life: W.range / W.speed });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
   }
