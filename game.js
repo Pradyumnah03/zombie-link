@@ -36,6 +36,7 @@ const T = {
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
+  CRATE_AREA: 30000,   // one crate per this much of the map (world units squared, of a quarter of it)
   FILL: 0.16,   // how much of the city its pieces cover (a piece's footprint, a gutted shell's floor included)
   COVER: [240, 5],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
   VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
@@ -47,7 +48,7 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, GATES, GATE_WARN, PADS,
-  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL } = T;
+  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL, CRATE_AREA } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
@@ -90,6 +91,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], pads = [];
   let lives = [];   // how each person's life in the field went, for the server's log (drained there)
+  let districtsOf = [];   // the city's district centres ({x, y, k}); a point belongs to the nearest
+  const districtAt = pt => districtsOf.length ? districtsOf.reduce((m, c) => (dist(c, pt) < dist(m, pt) ? c : m)).k : '';
   let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
   const rand = (a, b) => a + random() * (b - a);
@@ -125,6 +128,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const cols = kinds.length > 4 ? 3 : 2, cell = (2 * lim) / cols, rows = Math.ceil(kinds.length / cols), cellY = (2 * lim) / rows;
     const centres = kinds.map((k, i) => ({ x: -lim + cell * ((i % cols) + rand(0.25, 0.75)), y: -lim + cellY * (Math.floor(i / cols) + rand(0.25, 0.75)), k }));
     const districtAt = (x, y) => centres.reduce((m, c) => (Math.hypot(c.x - x, c.y - y) < Math.hypot(m.x - x, m.y - y) ? c : m)).k;
+    districtsOf = centres;   // kept, so the play log can say where things happen
     const weighted = o => { let r = random() * Object.values(o).reduce((s, v) => s + v, 0); for (const [k, v] of Object.entries(o)) if ((r -= v) < 0) return k; return Object.keys(o)[0]; };
     const flip = (vert, L, T) => (vert ? [T, L] : [L, T]);
     // a piece at (x, y): one or more rects, laid out from there
@@ -291,7 +295,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
-    if (!p.bot) p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
+    p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
@@ -304,18 +308,21 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
   }
-  // a person's life in the field is over: one line for the server's log (nothing about who they are but a random id)
-  function endLife(p, outcome, by = '') {
+  // a rig's life in the field is over: a record for the server's log (people only; nothing about who they are but a
+  // random id) and the balance tool (everyone)
+  function endLife(p, outcome, by = '', src = null) {
     const l = p.log; if (!l) return; p.log = null;
-    lives.push({ anon: p.anon || '', outcome, by, place: p.place, of: l.rigs, people: l.people, build: p.build, weapon: p.kit.weapon, armor: p.kit.armor, gadget: p.kit.gadget,
+    lives.push({ bot: !!p.bot, anon: p.anon || '', outcome, by, place: p.place, of: l.rigs, people: l.people, build: p.build, weapon: p.kit.weapon, armor: p.kit.armor, gadget: p.kit.gadget,
       plate: p.plate || 0, archive: (p.have || []).length, joined: +l.t0.toFixed(1), life: +(time - l.t0).toFixed(1), kills: p.kills, salvage: p.salvage, relics: p.relics.length,   // carried: banked unless downed
       shots: l.shots, hits: l.hits, dealt: Math.round(l.dealt), taken: Math.round(l.taken), low: Math.round(l.low), crates: l.crates, equips: l.equips, walked: Math.round(l.walked),
-      seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo });
+      seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo,
+      firstCrate: l.firstCrate ?? null, firstEquip: l.firstEquip ?? null, where: districtAt(p), gates: Math.round(gatesLeft()),   // gates: seconds to spare
+      foeGun: src ? src.kit.weapon : '', range: src ? Math.round(dist(src, p)) : null, foeHp: src ? Math.round(src.hp + src.ar) : null });
   }
   function killRaider(p, src) {
     const by = src ? src.name : 'THE GATES';
     p.place = raiders().length;   // 1 + how many are still standing after you
-    endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'gates');
+    endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'gates', src);
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
@@ -378,7 +385,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const half = size / 2;
     walls = makeWalls(half); buildWorld();
     crates = [];
-    const nC = Math.round((half * half) / 30000), solid = walls.filter(w => !S.seeThrough(w)), bs = [...solid, ...walls.filter(w => w.k === 'b')];   // crates stand against anything solid, most often a block
+    const nC = Math.round((half * half) / CRATE_AREA), solid = walls.filter(w => !S.seeThrough(w)), bs = [...solid, ...walls.filter(w => w.k === 'b')];   // crates stand against anything solid, most often a block
     for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
       const b = pick(bs), side = Math.floor(rand(0, 4));
       const c = b ? [{ x: b.x + rand(0, b.w), y: b.y - 20 }, { x: b.x + rand(0, b.w), y: b.y + b.h + 20 }, { x: b.x - 20, y: b.y + rand(0, b.h) }, { x: b.x + b.w + 20, y: b.y + rand(0, b.h) }][side]
@@ -601,7 +608,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   function equip(p, it) {
     const g = GEAR[it.v], old = p.kit[g.slot];
-    p.kit[g.slot] = it.v; if (p.log) p.log.equips++;
+    p.kit[g.slot] = it.v; if (p.log) { p.log.equips++; p.log.firstEquip ??= +(time - p.log.t0).toFixed(1); }
     items.splice(items.indexOf(it), 1);
     if (old) { addItem(it.x, it.y, 'g', old); p.ignore = items[items.length - 1]; }   // don't offer back what you just put down
     if (g.slot === 'armor') p.ar = armorOf(p);
@@ -689,7 +696,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
         c.open = true;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) by.log.crates++;   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const got = [['g', lootBag.next()]];
         if (c.vault) got.push(['r', '?']);   // named when it's picked up
         if (random() < 0.35) got.push(['g', lootBag.next()]);
@@ -774,7 +781,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
   return {
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
-    get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, get bullets() { return bullets; },
+    get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, districtAt, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,

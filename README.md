@@ -73,7 +73,8 @@ the field ends (how it ended, by whom, how long, shots and hits, damage, crates,
 when they first saw another rig). Nobody is named: a person is a random id their phone made up, plus the day
 it first played. `npm run logs -- --days 7` reads the live service's logs through Render's API (it needs
 `RENDER_API_KEY`) and reports whether people come back, play again, quit mid-match or get stomped, and how
-their fights and looting go. `node tools/logs.js --file <log>` reads a saved log instead, such as a play test's
+their fights and looting go, split by deploy (`--since <version>`), and ends with suggestions: each number
+that's out of its target range, with the tune setting that moves it. `node tools/logs.js --file <log>` reads a saved log instead, such as a play test's
 `--log`. `NO_STATS=1` turns the lines off.
 
 ## Deploy

@@ -18,7 +18,7 @@ const GATES = G.TUNE.GATES;   // seconds until the gates close and the match is 
 G.init().then(() => {
   const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
-  const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] };   // the space scorecard
+  const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] }, loot = { cv: [], byDistrict: {}, opened: [], left: [], lives: [] };   // the loot scorecard   // the space scorecard
   const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, gates: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
     const g = G.createMatch({ seed: SEED + m }); g.syncBots(); g.newMatch();
@@ -27,6 +27,10 @@ G.init().then(() => {
       const half = g.size / 2, inW = (x, y) => g.walls.some(w => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h);
       let r = (SEED + m) * 9301 % 233280; const rand = () => (r = (r * 9301 + 49297) % 233280) / 233280;
       card.cross.push(g.size / S.SPEED);
+      // how evenly the crates are spread: crates in each of a 4x4 grid of the map (coefficient of variation: 0 is perfectly even)
+      const cells = new Array(16).fill(0);
+      for (const c of g.crates) { cells[Math.min(3, Math.floor((c.x + half) / g.size * 4)) * 4 + Math.min(3, Math.floor((c.y + half) / g.size * 4))]++; inc(loot.byDistrict, g.districtAt(c)); }
+      const mean = cells.reduce((a, v) => a + v, 0) / 16; loot.cv.push(Math.sqrt(cells.reduce((a, v) => a + (v - mean) ** 2, 0) / 16) / mean);
       for (let i = 0; i < 200; i++) {
         const x = (rand() * 2 - 1) * half * 0.9, y = (rand() * 2 - 1) * half * 0.9; if (inW(x, y)) continue;
         for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; let d = 0; while (d < 1500) { d += 10; const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (Math.abs(px) > half || Math.abs(py) > half || inW(px, py)) break; } card.rays.push(d); }
@@ -34,7 +38,7 @@ G.init().then(() => {
     }
     const met = {}, near = {}, fight = {};   // fight: victim -> [first hit, last hit] of the current exchange, by anyone
     while (g.phase === 'live' && g.time < GATES + 5) {
-      g.update(); ticks++;
+      g.update(); ticks++; loot.lives.push(...g.takeLives());
       for (const e of g.events) if (e[0] === 'h' && e[3]) {   // a hit: a new exchange if nobody had hit this victim for 3 s
         const k = e[4], f = fight[k];
         if (!f || g.time - f[1] > 3) fight[k] = [g.time, g.time]; else f[1] = g.time;
@@ -59,6 +63,7 @@ G.init().then(() => {
     }
     for (const t of checks) if (aliveAt[t].length <= m) aliveAt[t].push(t <= g.time ? g.info().alive : 0);   // the match ended before then
     for (const id in g.players) { card.first.push(met[id] ?? g.time); card.contact.push(near[id] || 0); }
+    loot.opened.push(g.crates.filter(c => c.open).length / g.crates.length); loot.left.push(g.items.filter(it => it.k === 'g').length);
     lens.push(g.time); firstKill.push(fk ?? g.time);
     for (const p of Object.values(g.players)) if (p.place) for (const k of [p.kit.weapon, p.kit.armor || 'no armor', p.kit.gadget || 'no gadget']) (placeBy[k] ??= []).push(p.place);
     for (const p of Object.values(g.players)) {   // how each drone's match ended
@@ -96,5 +101,15 @@ G.init().then(() => {
   console.log(`  on paper (s)      no armor: ${paper(100)}`);
   console.log(`                    +30 armor: ${paper(130)}`);
   console.log(`  sightlines         median ${pct(card.rays, 0.5)}; under 190: ${share(card.rays, v => v < 190)}%; past the longest gun: ${share(card.rays, v => v > REACH)}%`);
+  const L = loot.lives, got = l => l.outcome === 'out' || l.outcome === 'won', pctOf = (a, f) => `${(100 * a.filter(f).length / Math.max(1, a.length)).toFixed(0)}%`;
+  const med = a => { a = a.filter(v => v !== null && v !== undefined); return a.length ? pct(a, 0.5) : NaN; };
+  console.log('loot:');
+  console.log(`  spread            crates across a 4x4 grid vary by ${(100 * avg(loot.cv)).toFixed(0)}% (0 is perfectly even; target under 40%); by district ${top(loot.byDistrict, v => `${(100 * v / Object.values(loot.byDistrict).reduce((a, b) => a + b, 0)).toFixed(0)}%`)}`);
+  console.log(`  first crate       median ${fmt(med(L.map(l => l.firstCrate)))} into a life (target under 0:20); never opened one ${pctOf(L, l => !l.crates)}`);
+  console.log(`  first upgrade     median ${fmt(med(L.map(l => l.firstEquip)))}; never swapped gear ${pctOf(L, l => !l.equips)}`);
+  console.log(`  used up           ${(100 * avg(loot.opened)).toFixed(0)}% of crates opened by the end; ${avg(loot.left).toFixed(1)} pieces of gear left lying`);
+  const where = {}; for (const l of L) (where[l.where] ??= []).push(l);
+  console.log('  by district (where lives ended):  ' + Object.entries(where).sort((a, b) => b[1].length - a[1].length)
+    .map(([k, a]) => `${k} ${pctOf(L, l => l.where === k)} (got out ${pctOf(a, got)})`).join(', '));
   process.exit(0);
 });

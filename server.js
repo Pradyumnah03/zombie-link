@@ -173,7 +173,7 @@ class BattleRoom extends Room {
         if (inp) this.match.input(client.userData.p, 'input', inp);
       }
       this.match.update();
-      for (const l of this.match.takeLives()) stat('life', { room: this.roomId, ...l });
+      for (const l of this.match.takeLives()) if (!l.bot) stat('life', { room: this.roomId, ...l });
       mirror(this.match, this.state);
       this.views();
       // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks.
@@ -226,7 +226,7 @@ class BattleRoom extends Room {
     if (!client.userData) return;
     const p = client.userData.p;
     this.match.removePlayer(p);
-    for (const l of this.match.takeLives()) stat('life', { room: this.roomId, ...l });   // walked away mid-match
+    for (const l of this.match.takeLives()) if (!l.bot) stat('life', { room: this.roomId, ...l });   // walked away mid-match
     stat('leave', { room: this.roomId, anon: p.anon || '', mins: +((Date.now() - client.userData.at) / 60000).toFixed(1), phase: this.match.phase });
   }
 
@@ -234,7 +234,9 @@ class BattleRoom extends Room {
 }
 
 // the play log: one JSON line per event, which tools/logs.js reads back from the host's logs
-function stat(t, d) { if (!process.env.NO_STATS) console.log('stat ' + JSON.stringify({ t, at: new Date().toISOString(), ...d })); }
+// v: the build (Render sets RENDER_GIT_COMMIT), so a change's effect can be read off before and after it
+const VERSION = (process.env.RENDER_GIT_COMMIT || '').slice(0, 7);
+function stat(t, d) { if (!process.env.NO_STATS) console.log('stat ' + JSON.stringify({ t, at: new Date().toISOString(), v: VERSION, ...d })); }
 
 // the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, Rex's joystick, ZzFX), bundled by
 // esbuild when the server starts. Phaser itself is loaded by its own script tag.
