@@ -309,7 +309,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }   // leave: how long before the gates close it heads out
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
-    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0, alone: false,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
     p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
@@ -384,7 +384,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const d of pads) d.open = false;
     const left = raiders(), place = left.length;
     for (const p of left) killRaider(p, null);
-    for (const p of left) p.place = place;   // everyone caught out ties
+    for (const p of left) p.place = Math.max(2, place);   // everyone caught out ties (and caught is never a win, even alone)
   }
   // the point pulled in to at least pad inside the map
   function inside(pt, pad) {
@@ -425,6 +425,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function extract(p, bonus = 0) {
     p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics.length;
     if (!p.place) p.place = raiders().length;
+    if (p.place === 1) p.wins++;
     events.push(['e', p.id, p.banked, p.relics]);
     endLife(p, p.place === 1 ? 'won' : 'out');   // the relics by name, for the phone's archive
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
@@ -452,7 +453,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     matches.push({ match: matchNo, length: +time.toFixed(1), size, rigs: Object.values(players).filter(p => p.log && p.log.t0 <= time).length, people: humans().length,
       crates: crates.length, opened: opened.length, byPeople: opened.filter(c => c.by && !c.by.bot).length, vaults: crates.filter(c => c.vault).length,
       vaultsOpened: opened.filter(c => c.vault).length, gearLeft: items.filter(it => it.k === 'g').length });
-    if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST RIG STANDING`); extract(winner, LAST_BONUS); }
+    if (winner) { winner.place = 1; say(`${winner.name} IS THE LAST RIG STANDING`); extract(winner, LAST_BONUS); }
     // no last drone (every person is out): the bots still standing leave the field together, tied, so the
     // results don't change under you while they keep fighting
     const left = raiders();
@@ -817,10 +818,14 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       for (const p of rs) if (p.state === 'in') { p.ext = padAt(p) ? p.ext + DT : 0; if (p.ext >= EXTRACT) extract(p); }
     }
 
-    // the end: one raider left standing, or every human is out (no point making them wait)
+    // the end: every person is out (no point making them wait), or one bot left standing. A person left on their own
+    // isn't done: the last-standing bonus goes in with their salvage, and they still have to get it to a pad before
+    // the gates close (it's a win once they're out)
     if (phase === 'live') {
-      const alive = raiders(), hs = all.filter(p => !p.bot);
-      if (alive.length <= 1 && time > 1) endMatch(alive[0]);
+      const alive = raiders(), hs = all.filter(p => !p.bot), last = alive.length === 1 && !alive[0].bot ? alive[0] : null;
+      if (last && time > 1) {
+        if (!last.alone) { last.alone = true; last.salvage += LAST_BONUS; say(`${last.name} IS THE LAST RIG STANDING: GET TO A PAD`); events.push(['p', last.id, `+${LAST_BONUS} LAST STANDING`, '#e8b830']); }
+      } else if (alive.length <= 1 && time > 1) endMatch(alive[0]);
       else if (hs.length && hs.every(p => p.state !== 'in')) { doneT = doneT ?? time; if (time - doneT > DONE_GRACE) endMatch(null); }
       else doneT = null;
     }

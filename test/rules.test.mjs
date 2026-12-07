@@ -39,8 +39,11 @@ ok(a.kit.armor === 'plate' && a.ar === 60, 'equipping bulwark plating gives 60 a
 g.damageRaider(b, 999, c);
 ok(b.state === 'dead' && b.killer === 'C' && b.place === 3, `going down places you by how many are still up (#${b.place})`);
 // last one standing
-g.damageRaider(c, 999, a); g.update();
-ok(g.phase === 'over' && a.place === 1 && c.place === 2 && a.kills === 1, 'the last one standing wins');
+const sv = a.salvage; g.damageRaider(c, 999, a); g.update();
+ok(g.phase === 'live' && a.state === 'in' && a.salvage === sv + G.TUNE.LAST_BONUS && c.place === 2, 'a person left standing alone gets the bonus and plays on: they still have to get out');
+g.pads.push({ x: 0, y: 0, open: true, at: 0 });
+run(G.EXTRACT + G.TUNE.DONE_GRACE + 0.5, () => park(a, 0, 0));
+ok(g.phase === 'over' && a.state === 'out' && a.place === 1 && a.banked >= sv + G.TUNE.LAST_BONUS && a.kills === 1, 'the last one standing wins by getting out');
 // after the results comes matchmaking, then everyone drops in together with their build
 run(G.BETWEEN + 0.5);
 ok(g.phase === 'lobby' && [a, b, c].every(p => p.state === 'spec'), 'after the results, matchmaking: nobody is in the field');
@@ -130,8 +133,10 @@ const S = (await import('../shared/sim.js')).default;
   step(G.EXTRACT / 2); g3.damageRaider(A, 1, C); step(1);
   ok(A.state === 'in' && A.ext < 2, 'a hit breaks off an extraction');
   const carried = A.salvage; step(G.EXTRACT + 0.5);
-  ok(A.state === 'out' && A.banked === carried && g3.phase === 'over' && C.place === 1, `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage`);
-  ok(C.state === 'out' && C.banked === C.salvage && C.banked >= 100, 'the last drone standing extracts with a bonus');
+  ok(A.state === 'out' && A.banked === carried && g3.phase === 'live' && C.state === 'in', `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage (and the match goes on for whoever's still in)`);
+  ok(C.alone && C.salvage >= G.TUNE.LAST_BONUS, 'the last person left gets the bonus to carry');
+  { const at2 = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y }); step(G.TUNE.GATES, () => at2(C, -600, 0)); }
+  ok(g3.phase !== 'live' && C.state !== 'in' && C.place === 2 && C.banked === 0, `caught by the gates alone is still a loss: the carried salvage is gone, and no win (${g3.phase} ${C.state} place ${C.place} banked ${C.banked} t ${g3.time | 0})`);
 }
 
 // a seed replays a match: the same city, the same loot, the same bots' choices
