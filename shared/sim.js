@@ -9,21 +9,22 @@ const SPEED = 190, RAIDER_R = 10;
 // what every screen shows of the world, in world units: the short side always spans 800, the long side at most 1280 (the rest is cropped)
 const VIEW = { short: 800, long: 1280 };
 const SLOTS = ['weapon', 'armor', 'gadget'];
-// gear: three slots, and every piece is a trade-off
+// gear: three slots, and every piece is a trade-off (balanced with npm run balance: each gun's and each armor's
+// average place within about 4-5 of 8, the rail slow so it can still down a rig in two)
 const GEAR = {
   pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 7, rate: 2.6, spread: 0.05, speed: 700, kick: 0.85, score: 1 },
   rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1000, kick: 0.8, score: 3 },
   scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 7, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, kick: 0.7, score: 3 },
   // guns with a trick of their own: bounce (off walls, this many times), blast (a radius that hurts everyone in it
   // who isn't behind a wall, the shooter spared), pierce (on through the first rig it hits)
-  smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 240, dmg: 3.8, rate: 10, spread: 0.11, speed: 850, kick: 0.9, hold: 0.55, score: 3 },
+  smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 240, dmg: 4.4, rate: 10, spread: 0.09, speed: 850, kick: 0.9, hold: 0.55, score: 3 },
   bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 360, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 2, kick: 0.85, hold: 0.6, score: 3 },
   frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'SLOW SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 17, rate: 0.9, spread: 0.03, speed: 380, blast: 60, kick: 0.65, move: -0.05, hold: 0.75, score: 3 },
   nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 10, rate: 1.8, spread: 0.02, speed: 1100, pierce: true, kick: 0.75, hold: 0.7, score: 3 },
-  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 360, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
-  vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
+  rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 360, dmg: 18, rate: 0.55, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
+  vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+55 ARMOR', color: '#b8b0a0', ar: 55, score: 3 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+60 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 60, move: -0.25, score: 3 },
-  rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+25 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 25, move: 0.2, score: 2 },
+  rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+35 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 35, move: 0.2, score: 3 },
   medic:   { slot: 'gadget', name: 'REPAIR NANITES', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },

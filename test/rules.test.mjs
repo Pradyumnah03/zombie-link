@@ -49,7 +49,7 @@ run(G.BETWEEN + 0.5);
 ok(g.phase === 'lobby' && [a, b, c].every(p => p.state === 'spec'), 'after the results, matchmaking: nobody is in the field');
 g.input(a, 'build', { id: 'brawler' }); g.input(b, 'build', { id: 'scout' }); g.input(c, 'build', { id: 'nope' });
 run(G.LOBBY + 0.5);
-ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit.armor === 'rig' && b.ar === 25 && c.kit.weapon === 'pistol',
+ok(g.phase === 'live' && a.state === 'in' && a.kit.weapon === 'scatter' && b.kit.armor === 'rig' && b.ar === 35 && c.kit.weapon === 'pistol',
   'when the countdown ends everyone drops in with the build they picked');
 const early = g.addPlayer('F', false);
 ok(early.state === 'in' && g.phase === 'live', 'joining early in a match drops you straight in');
