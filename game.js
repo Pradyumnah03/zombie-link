@@ -57,8 +57,10 @@ const T = {
   // the Seal (LORE.md): the city's old quarantine system, still running. Its sentries patrol slowly, come to gunshots
   // (hear), a vault being cracked (vault) and a called lift (call), and shoot any rig, human or Visitor. per: sentries
   // per 1000x1000 of map; a downed one drops salvage, and the Seal sends another (respawn s later, far from every rig)
-  // (tuned on the bot scorecard: sentries down about 1 rig in 5, and about half of lives end with a full bag)
-  SEAL: { per: 0.35, hp: 260, speed: 0.55, patrol: 0.6, sight: 300, hear: 650, vault: 900, call: 1400, acquire: 0.5,
+  // (tuned on the bot scorecard: sentries down about 1 rig in 5, about 40% get out, and about 40% of lives end with a full bag)
+  // Each guards a post: a vault first, then a crate, patrolling within guard of it; it goes no farther than leash from
+  // its post after a sound or a rig (a called lift excepted), and takes a new post once its own is looted
+  SEAL: { per: 0.45, hp: 280, speed: 0.55, patrol: 0.6, sight: 300, hear: 650, vault: 900, call: 1400, acquire: 0.5, guard: 140, leash: 450,
     W: { range: 280, dmg: 6, rate: 1.6, spread: 0.06, speed: 650, hold: 0.6 }, salvage: [10, 25], respawn: 45 },
 };
 const tune = JSON.parse(process.env.TUNE || '{}');
@@ -447,7 +449,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     pickVaults(half);
     const nS = withSeal ? Math.round(size * size / 1e6 * SEAL.per) : 0;
-    for (let i = 0; i < nS; i++) sentries.push(makeSentry(i, half));
+    for (let i = 0; i < nS; i++) sentries.push(makeSentry(i, half));   // (each takes a post: vaults first, then crates spread out)
     bullets = []; items = []; pads = []; noise = []; time = 0; phase = 'live'; overT = 0; doneT = null;
     onWalls(walls);
     for (const p of Object.values(players)) deploy(p);
@@ -516,11 +518,24 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // ---------- the Seal's sentries ----------
-  // Slow quarantine drones: each patrols round its own part of the city, goes to look at what it hears (a gunshot, a
-  // vault being cracked, a called lift) and fires on any rig it sees. Nobody runs them.
+  // Slow quarantine drones guarding the loot: each keeps watch over a post (a vault, else a crate), goes to look at what
+  // it hears nearby (a gunshot, a vault being cracked) or anywhere (a called lift), and fires on any rig it sees. Nobody runs them.
+  // a post for a sentry: an unopened vault no other sentry guards, else such a crate; near: the closest to it,
+  // else the one farthest from the other posts (and from every rig, for a new sentry mid-match)
+  function postFor(t, near) {
+    const taken = new Set(sentries.filter(o => o !== t && o.state === 'in').map(o => o.post));
+    const free = crates.filter(c => !c.open && !taken.has(c)), pool = free.some(c => c.vault) ? free.filter(c => c.vault) : free;
+    if (!pool.length) return null;
+    const away = c => Math.min(9999, ...[...taken].filter(Boolean).map(o => dist(o, c)), ...(time > 0 ? raiders().map(r => dist(r, c)) : []));
+    return near ? pool.reduce((m, c) => (dist(c, t) < dist(m, t) ? c : m)) : pool.reduce((m, c) => (away(c) > away(m) ? c : m));
+  }
+  function takePost(t, c, half) {
+    t.post = c; t.goal = null;
+    if (c) t.home = freeSpot(c.x + rand(-60, 60), c.y + rand(-60, 60), 20, half);
+  }
   function makeSentry(i, half) {
-    const lim = half * 0.8, at = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
-    const t = { id: 60000 + i, sentry: true, bot: true, name: 'A SEAL SENTRY', state: 'in', x: at.x, y: at.y, lx: at.x, ly: at.y, home: { x: at.x, y: at.y },
+    const lim = half * 0.8, c = postFor({ x: 0, y: 0 }, false), at = c ? freeSpot(c.x + rand(-60, 60), c.y + rand(-60, 60), 20, half) : freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
+    const t = { id: 60000 + i, sentry: true, bot: true, name: 'A SEAL SENTRY', state: 'in', x: at.x, y: at.y, lx: at.x, ly: at.y, home: { x: at.x, y: at.y }, post: c,
       hp: SEAL.hp, ar: 0, kit: { weapon: '', armor: '', gadget: '' }, W: SEAL.W, aim: random() * 6.28, cool: 0, acq: 0, tgt: null, alert: null, goal: null, goalT: 0,
       path: null, think: 0, strafe: 1, hurtT: -9, hitT: -9, kills: 0, bounty: 0, dx: 0, dy: 0, deadT: 0 };
     if (phys) t.col = S.addDrone(phys, t.x, t.y, t);
@@ -540,25 +555,27 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     return d;
   }
   function sentryThink(t, half) {
-    if (t.state !== 'in') {   // the Seal sends another, somewhere no rig is near
+    if (t.state !== 'in') {   // the Seal sends another, to loot still unguarded, as far from every rig as it can
       if (time - t.deadT < SEAL.respawn) return;
-      let best = null, bd = -1;
-      for (let i = 0; i < 12; i++) { const s = freeSpot(rand(-half * 0.85, half * 0.85), rand(-half * 0.85, half * 0.85), 20, half), d = Math.min(9999, ...raiders().map(r => dist(r, s))); if (d > bd) { bd = d; best = s; } }
-      Object.assign(t, { ...best, lx: best.x, ly: best.y, home: { ...best }, hp: SEAL.hp, state: 'in', tgt: null, alert: null, goal: null, path: null });
+      const c = postFor(t, false); if (!c) return;   // nothing left to guard
+      takePost(t, c, half);
+      Object.assign(t, { x: t.home.x, y: t.home.y, lx: t.home.x, ly: t.home.y, hp: SEAL.hp, state: 'in', tgt: null, alert: null, goal: null, path: null });
       t.col = S.addDrone(phys, t.x, t.y, t);
       return;
     }
+    if (t.post && t.post.open) takePost(t, postFor(t, true), half);   // its post was looted: on to the nearest loot still shut
+    const leashed = pt => dist(pt, t.home) < SEAL.leash;   // close enough to its post to go after
     if (time > t.think) {   // a few times a second: anything in sight? anything to hear?
       t.think = time + 0.25;
-      const keep = t.tgt && t.tgt.state === 'in' && dist(t, t.tgt) < SEAL.sight * 1.3 && !blocked(t, t.tgt) ? t.tgt : null;
+      const keep = t.tgt && t.tgt.state === 'in' && dist(t, t.tgt) < SEAL.sight * 1.3 && !blocked(t, t.tgt) && (leashed(t.tgt) || time - t.hurtT < 3 || t.lift) ? t.tgt : null;   // (it won't be drawn off its post, unless shot)
       let best = keep, bd = keep ? dist(t, keep) * 0.8 : SEAL.sight;
       for (const r of raiders()) { const d = dist(t, r); if (d < bd && !blocked(t, r)) { best = r; bd = d; } }
       if (best !== t.tgt) t.acq = 0;
       t.tgt = best;
       if (best) t.alert = { x: best.x, y: best.y, t: time };
       else {
-        const n = noise.filter(n => !(n.who && n.who.sentry) && time - n.t < 1 && dist(n, t) < (n.loud || SEAL.hear)).sort((a, b) => dist(t, a) - dist(t, b))[0];
-        if (n && (!t.alert || time - t.alert.t > 1)) t.alert = { x: n.x, y: n.y, t: time };
+        const n = noise.filter(n => !(n.who && n.who.sentry) && time - n.t < 1 && dist(n, t) < (n.loud || SEAL.hear) && (n.loud === SEAL.call || leashed(n))).sort((a, b) => dist(t, a) - dist(t, b))[0];
+        if (n && (!t.alert || time - t.alert.t > 1)) { t.alert = { x: n.x, y: n.y, t: time }; t.lift = n.loud === SEAL.call; }   // a called lift draws it anywhere
       }
       if (random() < 0.15) t.strafe = -t.strafe;
     }
@@ -566,10 +583,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (t.tgt) {   // hold off at range and drift sideways
       const f = t.tgt, d = dist(t, f) || 1, ux = (f.x - t.x) / d, uy = (f.y - t.y) / d, radial = clamp((d - SEAL.W.range * SEAL.W.hold) / 60, -1, 1);
       t.dx = ux * radial - uy * t.strafe * 0.6; t.dy = uy * radial + ux * t.strafe * 0.6; t.path = null;
-    } else if (t.alert && time - t.alert.t < 12) { navTo(t, t.alert); if (dist(t, t.alert) < 30) t.alert = null; }
-    else {   // patrol: somewhere near its post, slowly
-      pace = SEAL.patrol;
-      if (!t.goal || dist(t, t.goal) < 20 || time > t.goalT) { const r = 500; t.goal = freeSpot(t.home.x + rand(-r, r), t.home.y + rand(-r, r), 20, half); t.goalT = time + 10; }
+    } else if (t.alert && time - t.alert.t < (t.lift ? 12 : 6)) { navTo(t, t.alert); if (dist(t, t.alert) < 30) t.alert = null; }
+    else {   // back to its post, and round it, slowly
+      pace = SEAL.patrol; t.lift = false;
+      if (!t.goal || dist(t, t.goal) < 20 || time > t.goalT) { const r = SEAL.guard; t.goal = freeSpot(t.home.x + rand(-r, r), t.home.y + rand(-r, r), 20, half); t.goalT = time + 8; }
       navTo(t, t.goal);
     }
     Object.assign(t, S.moveDrone(phys, t.col, t.x, t.y, t.dx, t.dy, SPEED * SEAL.speed * pace, DT, half));

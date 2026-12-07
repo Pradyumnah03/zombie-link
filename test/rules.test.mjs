@@ -371,6 +371,8 @@ const S = (await import('../shared/sim.js')).default;
   const g = makeMatch({ seed: 5 }), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
   g.newMatch();
   ok(g.sentries.length >= 3 && g.sentries.every(t => t.state === 'in'), `the city has the Seal's sentries (${g.sentries.length})`);
+  { const vs = g.crates.filter(c => c.vault); ok(vs.every(v => g.sentries.some(t => t.post === v && Math.hypot(t.x - v.x, t.y - v.y) < 120)), 'every vault has a sentry on guard beside it'); }
+  ok(g.sentries.every(t => t.post && !t.post.open), 'the rest guard crates');
   g.walls = []; g.crates = []; g.items = [];
   const [t] = g.sentries; g.sentries = [t];   // one, to watch
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
@@ -380,9 +382,11 @@ const S = (await import('../shared/sim.js')).default;
   step(3, () => { at(A, 180, 0); at(B, -1500, -1500); });
   ok(A.hp < 100, `a sentry fires on a rig it sees (A hp ${A.hp | 0})`);
   at(A, 1500, 1500); t.tgt = null; t.alert = null; step(0.5, () => { at(A, 1500, 1500); at(B, -1500, -1500); });
-  B.aimA = 0; B.trig = true; at(B, 400, 300);
-  step(0.5, () => at(B, 400, 300)); B.trig = false; at(B, -1500, -1500);
-  ok(t.alert && Math.hypot(t.alert.x - 400, t.alert.y - 300) < 40, 'a sentry goes to look at a gunshot it hears');
+  B.aimA = 0; B.trig = true; at(B, 320, 200);
+  step(0.5, () => at(B, 320, 200)); B.trig = false; at(B, -1500, -1500);
+  ok(t.alert && Math.hypot(t.alert.x - 320, t.alert.y - 200) < 40, 'a sentry goes to look at a gunshot it hears near its post');
+  step(1.2, () => at(B, -1500, -1500)); t.alert = null; t.tgt = null; B.trig = true; at(B, 900, 0); step(0.5, () => at(B, 900, 0)); B.trig = false; at(B, -1500, -1500);
+  ok(!t.alert, 'but not one far from its post: it stays on guard');
   g.items = [];
   t.hp = 1; const bx = t.x + 100, by = t.y; B.trig = true;
   step(1.5, () => { at(B, bx, by); B.aimA = Math.atan2(t.y - by, t.x - bx); });

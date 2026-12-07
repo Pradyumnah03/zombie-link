@@ -906,7 +906,7 @@ class Battle extends Phaser.Scene {
       const sw = q.on ? 0 : Math.sin(now / 700 + X) * 0.6;
       for (let i = 6; i < (q.on ? 40 : 26); i += 3) top.fillRect(Math.round(X + Math.cos(q.a + sw) * i), Math.round(Y - 5 + bob + Math.sin(q.a + sw) * i), 1, 1);
       this.text('w', 'SEAL', X, Y - 17 + bob, 1, q.on ? '#ff7a5a' : '#e8b830', 'center');
-      if (q.hp < 255) { top.fillStyle(0x0b0a08, 1); top.fillRect(X - 5, Y - 12, 11, 3); top.fillStyle(0xe8b830, 1); top.fillRect(X - 4, Y - 11, Math.max(1, Math.round(9 * q.hp / 260)), 1); }
+      if (q.hp < 255) { top.fillStyle(0x0b0a08, 1); top.fillRect(X - 5, Y - 12, 11, 3); top.fillStyle(0xe8b830, 1); top.fillRect(X - 4, Y - 11, Math.max(1, Math.round(9 * q.hp / 280)), 1); }
     });
     // your aim line while you aim: a dotted line out to your gun's range
     // with aim assist, the line bends onto the drone your shots will lock to, and brackets mark it
