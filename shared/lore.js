@@ -63,7 +63,7 @@ const RELIC_NOTES = {
  },
  "A FIELD RATION": {
   "human": "Still sealed, and probably still edible. The label says VICTORY.",
-  "visitor": "Food packed for a war that lasted one night. They are still eating it."
+  "visitor": "Food packed for a war that lasted one night. They ate it through the twelve years of the next one, and they are still eating it."
  },
  "A BUS PASS": {
   "human": "Good for the month of the Night, on Route 9, the one that ran out to the interchange where Nine is now.",
@@ -103,7 +103,7 @@ const RELIC_NOTES = {
  },
  "A COLD STAR-LAMP": {
   "human": "A dead Visitor light. Crews pried these off downed rigs, and they kept glowing for a long time afterward.",
-  "visitor": "Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was found in a rig that was still flying. Its operator had been dead for a year."
+  "visitor": "Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was found in a rig that was still walking. Its operator had been dead for a year."
  },
  "A WOVEN NAME": {
   "human": "A strip of fine knotted cloth from the hull of a Visitor wreck. It looks like decoration.",
@@ -148,14 +148,16 @@ const LOGS = {
     "LOG: PURIFIERS AT 61 PERCENT. LAST YEAR, 64.",
     "LOG: BEANS CAME UP IN THE BED BY THE FLOWERS. NOWHERE ELSE.",
     "LOG: GRANDPA WAS AT FOUR WHEN THEY LANDED. HE WON'T TALK ABOUT IT.",
+    "LOG: MY RIG HAS NINETEEN KILL MARKS FROM THE WAR. NONE OF THEM ARE MINE.",
     "LOG: TRUCK DRIVER SAYS SHE SAW LIGHTS IN THE HILLS EAST OF THE CITY.",
     "LOG: A FLASH OVER THE HILLS LAST NIGHT. SOMETHING CAME DOWN IN PIECES.",
-    "LOG: RIG 6 CAME BACK FULL. NOBODY WAS FLYING IT."
+    "LOG: RIG 6 CAME BACK FULL. NOBODY WAS RUNNING IT."
   ],
   "visitor": [
     "LOG: WE TAKE WHAT WE NEED. THEY TAKE WHAT THEY NEED.",
     "LOG: THE AIR IS THINNER. WE GO DOWN AGAIN.",
     "LOG: THE CAMP IN THE HILLS HAS WATER NOW.",
+    "LOG: THIS RIG STILL HAS WAR ORDERS IN IT. WE LEAVE THEM.",
     "LOG: THREE MORE CABINS SEALED THIS CYCLE.",
     "LOG: ANOTHER LAMP IN THE CORRIDOR TONIGHT.",
     "LOG: A HUMAN RIG CARRIED A MUSIC BOX PAST ME. I LET IT.",
@@ -187,7 +189,8 @@ const VOICES = {
       "HALE: STAY OFF THE PLAZA. GET OUT BEFORE THE GATES.",
       "HALE: THE KIDS ARE COUNTING YOUR LOADS. NO PRESSURE.",
       "HALE: IF YOU SEE A RIG FROM EXIT FOUR, TELL ME.",
-      "HALE: KADE'S OUT THERE TODAY. DON'T SHOOT HIM BY MISTAKE."
+      "HALE: KADE'S OUT THERE TODAY. DON'T SHOOT HIM BY MISTAKE.",
+      "HALE: THAT RIG FOUGHT TWELVE YEARS. BRING IT BACK."
     ],
     "home": [
       "HALE: LOAD'S IN. THAT'S A WEEK OF CLEAN WATER.",
@@ -207,11 +210,12 @@ const VOICES = {
       "IXIL: KEEPER. WE NEED FILTERS. THE OTHER RIGS ARE COLD TOO.",
       "IXIL: DECK SEVEN IS COLDER. WE NEED COPPER.",
       "IXIL: IF A RIG CARRIES WHITE CLOTH, DO NOT FIRE.",
-      "IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.",
+      "IXIL: MY HANDS ARE TOO SLOW NOW. YOU TAKE IT.",
       "IXIL: SIX OF US WENT DOWN ONCE. WE STILL TIE THEIR NAMES.",
       "IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.",
+      "IXIL: THIS RIG GUARDED OUR FIELDS IN THE WAR. BE KIND TO IT.",
       "IXIL: THE HILLS NEED WIRE. THE SHIP NEEDS FILTERS. BRING EITHER.",
-      "IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE."
+      "IXIL: THESSA IS OUT TODAY. YOU WILL NOT KNOW WHICH ONE."
     ],
     "home": [
       "IXIL: THE LOAD IS SAFE. THANK YOU, KEEPER.",
