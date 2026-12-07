@@ -428,3 +428,12 @@ const S = (await import('../shared/sim.js')).default;
   ok(g.items.some(i => i.k === 's' && i.v === 40) && g.items.some(i => i.k === 'r') && A.relics.length === 1, 'what doesn\'t fit stays on the ground (and a relic needs a free slot)');
   g.dispose();
 }
+
+// a phone that has dropped (server.js onDrop) isn't deployed into a new match: no rig without a phone
+{
+  const m = G.createMatch({ seed: 9 }), A = m.addPlayer('A', false), B = m.addPlayer('B', false);
+  m.syncBots(); B.dropped = true; m.newMatch();
+  ok(A.state === 'in' && B.state !== 'in', 'a dropped phone sits out the next match');
+  B.dropped = false; m.startLobby(); m.newMatch();
+  ok(B.state === 'in', 'and is deployed again once it is back');
+}

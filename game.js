@@ -491,7 +491,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (let i = 0; i < nS; i++) sentries.push(makeSentry(i, half));   // (each takes a post: vaults first, then crates spread out)
     bullets = []; items = []; pads = []; noise = []; time = 0; phase = 'live'; overT = 0; doneT = null;
     onWalls(walls, districtsOf);   // (the districts: each phone paints its ground to match)
-    for (const p of Object.values(players)) deploy(p);
+    for (const p of Object.values(players)) if (!p.dropped) deploy(p);   // a phone that's dropped (server.js) sits this one out: no rig without a phone
   }
   // matchmaking: nobody's in the field; everyone drops in when the countdown ends
   function startLobby() {

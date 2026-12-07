@@ -1135,7 +1135,7 @@ class Battle extends Phaser.Scene {
         rect(0, 0, LW, t, 0xd8232e, a); rect(0, LH - t, LW, t, 0xd8232e, a); rect(0, t, t, LH - 2 * t, 0xd8232e, a); rect(LW - t, t, t, LH - 2 * t, 0xd8232e, a); }
     }
     // static: a little as the gates close, a lot when the feed cuts
-    const cutK = fade(now, this.cutT, this.cutLen), amt = Math.max(closing ? 0.22 : 0, cutK * this.cutPow);
+    const cutK = fade(now, this.cutT, this.cutLen), amt = Math.max(closing ? 0.22 : 0, cutK * this.cutPow, linkDown ? 0.75 : 0);   // the signal lost: mostly static
     if (amt > 0) {
       if (amt > 0.5) rect(0, 0, LW, LH, 0x0b0a08, (amt - 0.5) * 1.4);
       for (let i = 0; i < amt * 380; i++) { const v = 60 + ((Math.random() * 170) | 0); rect((Math.random() * LW) | 0, (Math.random() * LH) | 0, 1 + ((Math.random() * 5) | 0), 1, (v << 16) | (v << 8) | v, 0.3 + 0.5 * amt); }
@@ -1235,7 +1235,8 @@ class Battle extends Phaser.Scene {
         if (blink) { ui.fillStyle(0xff3a2a, 1); ui.fillRect(10, h - 22, 5, 5); }
       }
     }
-    if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
+    if (linkDown) { this.text('h', 'SIGNAL LOST', w / 2, Math.round(h * 0.42), 4, '#f0ece0', 'center', 3); this.text('h', 'RECONNECTING', w / 2, Math.round(h * 0.42) + 30, 2, blink ? '#c8bca0' : '#8a8070', 'center', 3); }
+    else if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
     const STRIP_Y = 44, STRIP_H = 30;   // the watching strip under the HUD; the feed moves below it while you watch
     if (st.phase !== 'over') {   // the last few messages, wrapped so none runs into the rigs-left / gates readout in the middle
       const fit = Math.max(16, Math.floor((w / 2 - 82) / 4)), lines = [];   // characters a line has, right of the middle (4 px a character)
@@ -1452,8 +1453,31 @@ document.getElementById('go').onclick = async () => {
     buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
   });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
-  room.onLeave(() => setTimeout(() => location.reload(), leaving ? 0 : 1000));   // you left: straight back to the join screen
+  // you left (or the connection couldn't be got back): straight back to the join screen, once there's a network to load it from
+  room.onLeave(() => setTimeout(() => { if (navigator.onLine === false) addEventListener('online', () => location.reload(), { once: true }); else location.reload(); }, leaving ? 0 : 1000));
+  // the connection dropped (the phone put away, a tunnel): the SDK tries again for about as long as the server keeps
+  // your rig (RECONNECT in server.js), and the feed shows the signal lost meanwhile. If it can't, onLeave above.
+  room.reconnection.maxRetries = 10;
+  room.onDrop(() => { linkDown = true; });
+  room.onReconnect(() => { linkDown = false; heard = performance.now(); });
+  room.onStateChange(() => { heard = performance.now(); });
 };
+
+// iOS freezes a page that's put away, and it can come back to a connection that's dead without having said so:
+// nothing arrives and nothing works. While the page shows, the room is pinged every second; with no answer for a few
+// seconds the connection is treated as dropped, the same way the SDK treats the phone going offline (it reconnects)
+let heard = performance.now(), linkDown = false;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { heard = performance.now(); return; }   // (a grace period on coming back)
+  // put away: let go of the sticks here, and tell the room, or your rig would keep walking (and firing) the last way you pushed
+  mv.dx = mv.dy = 0; aimA = null; aiming = false; fireHeld = false; tapShot = false;
+  if (room && !linkDown) try { room.send('away', {}); } catch {}
+});
+setInterval(() => {
+  if (!room || document.hidden || linkDown || leaving || !room.connection) return;
+  if (performance.now() - heard > 4000) { linkDown = true; room.connection.close(4010); return; }   // 4010: CloseCode.MAY_TRY_RECONNECT
+  room.ping(() => { heard = performance.now(); });
+}, 1000);
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
 let phaserGame = null;
