@@ -152,7 +152,9 @@ function castShot(phys, x, y, vx, vy, dt, shooter) {
 const FACE_MIN = 0.35;
 const AIM_HOLD = 0.5;   // after you let go of the aim stick, the gun keeps that aim this long before turning back to your walk
 const faceOf = (dx, dy, prev) => (Math.hypot(dx, dy) >= FACE_MIN ? Math.atan2(dy, dx) : prev);
-const ASSIST = { width: 30, cone: 0.45, sticky: { width: 48, cone: 0.6 }, tap: { width: 140, cone: 0.9 } };
+// (widened after the play log showed people hitting 8% of shots: with a thumb off by about 17 degrees, it now locks
+// onto the rig aimed at about 64% of the time, from 43%; a far rig still needs a steady aim, since width is in world units)
+const ASSIST = { width: 56, cone: 0.75, sticky: { width: 76, cone: 0.95 }, tap: { width: 140, cone: 0.9 } };
 const angleOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 // the drone to lock onto: in range, close to the aim line at angle a, not behind a wall
 function assistTarget(me, a, range, others, blocked, { prev = null, tap = false } = {}) {
@@ -171,4 +173,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, walkBlocked, castShot, syncQueries };
+module.exports = { ASSIST, seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, walkBlocked, castShot, syncQueries };
