@@ -39,7 +39,7 @@ What anyone on either side could tell you:
 - It's twenty-three years since the Night: the night the ship arrived and the cities burned.
 - The rain that fell for the first year after the Night was red-brown with ash and fallout. People still call it the rustfall.
 - The countryside is livable, barely. The ground water is poisoned, and almost nothing planted in the soil comes up. People live on rainwater, purifiers built out of old machines, and beans grown in tubs of clean soil.
-- The cities are dead zones. Their dust is full of fallout and whatever burned in them: a few days inside and you're sick for years, a few weeks and you're dead. They're sealed behind walls, and the machines that guard them still shoot anyone who goes in.
+- The cities are dead zones. Every city ran on its own reactors, and on the Night the blasts broke them open. The dust is full of what was in their cores, and it will be deadly for a hundred years. An hour inside is a lethal dose: you're dead within a month, and nothing can be done. A suit keeps the dust off you, but not what it gives off. Nobody goes in. The cities are sealed behind walls, and the machines that guard them still shoot anything that does.
 - The humans live in small settlements of a few hundred to a thousand people each, built into whatever was left standing: a factory, a hill town, a dam. Most are named after the highway exit they grew up around. The game's humans are from Exit Nine. There are other settlements along the highway. Some have gone quiet.
 - The Visitors live on their ship, the Ember, in orbit. You can watch it cross the sky every ninety minutes. A warhead crippled it on the Night, and most of the people aboard died. Its air plant was damaged too, and it has been failing ever since: it eats filters, pumps, copper and catalyst faster than the ship can make them. The survivors live in the decks that still have air, and seal another one every year or two.
 - After the Night came the war. For twelve years, human rigs and Visitor rigs fought over fields, landers, convoys and the sealed city. The humans couldn't reach the ship, and the Visitors wouldn't come down, so nobody on either side ever saw an enemy face to face. It stopped about eight years ago, when both sides ran out of parts and pilots. Nobody called it off.
@@ -139,6 +139,7 @@ Every rule in the game should either have a real reason in the world or be hones
 
 ### Your rig
 
+- **Why rigs, not people.** An hour inside is a lethal dose for anyone, in any suit. A rig doesn't care, and a rig can be rebuilt.
 - **A rig is a robot built in its makers' shape, piloted by remote.** A pilot drives it from a chair and sees through its camera. It's built like the people who made it, so a pilot can work it like their own body.
   - **Human rigs are humanoid.** They walk, crouch and carry like a person, and go where people used to: through doors, up stairs, into vaults.
   - **Visitor rigs are shaped like Visitors,** with a rounded shell, one big eye, and long fine limbs that trail and sway. They hover on lift fans, because they were built to work planted ground without crushing it. They go everywhere a human rig goes.
@@ -261,7 +262,7 @@ The humans call it the Seal. The Visitors call the drones the yellow watchers.
 
 ## The city
 
-A city of about a million people, emptied on the Night and sealed since. It wasn't hit directly, which is why there's anything left in it. It was hit nearby, which is why it's ruined and why its dust will kill you.
+A city of about a million people, emptied on the Night and sealed since. It wasn't hit directly, which is why there's anything left in it. It was hit nearby, and the blast broke open its reactors: that's why it's ruined, and why an hour in its dust will kill a person.
 
 Inside the wall, the city is divided into sectors along the stretches of wall that stand down together. Each one is a different mix of these districts:
 
