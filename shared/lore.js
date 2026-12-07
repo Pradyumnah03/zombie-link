@@ -30,7 +30,7 @@ const RELIC_NOTES = {
   "visitor": "A bird that cannot fly, folded from instructions that did not help. They make these while they wait. We have started making them too."
  },
  "A SEED PACKET": {
-  "human": "Sunflowers. They expired before the Night, and the seeds are still inside. There's been nowhere to plant them.",
+  "human": "Sunflowers. They expired before the Night, and the seeds are still inside. Nothing planted in Nine's ground comes up, so nobody has tried.",
   "visitor": "Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. We never got to plant them."
  },
  "A SINGING SHELL": {
@@ -63,10 +63,10 @@ const RELIC_NOTES = {
  },
  "A FIELD RATION": {
   "human": "Still sealed, and probably still edible. The label says VICTORY.",
-  "visitor": "Food packed for a war that lasted one night. They are still eating it, underground."
+  "visitor": "Food packed for a war that lasted one night. They are still eating it."
  },
  "A BUS PASS": {
-  "human": "Good for the month of the Night, on Route 9, the one that ran past the shelter doors.",
+  "human": "Good for the month of the Night, on Route 9, the one that ran out to the interchange where Nine is now.",
   "visitor": "A pass for a long machine that carried many of them together on a fixed path. Thessa says it was like the Ember, except that it stopped, and people got off."
  },
  "A DOOR KEY": {
@@ -78,7 +78,7 @@ const RELIC_NOTES = {
   "visitor": "From orbit, the night we arrived, their cities were covered in words made of light. We could read some of them. By morning they were all dark."
  },
  "A SUBWAY MAP": {
-  "human": "The red line ran forty meters down. Nine was one of its stations, and still has the tiles.",
+  "human": "The red line ran forty meters down. On the Night, people sheltered in its stations, and came up a year later. The oldest in Nine can still name every stop.",
   "visitor": "A map of the tunnels under the city. They were already going underground every day, long before the Night. It may be why any of them are still alive."
  },
  "A ROAD ATLAS": {
@@ -90,7 +90,7 @@ const RELIC_NOTES = {
   "visitor": "They named everything, even their machines. Ours had numbers. Since the Night, we have started giving the rigs names."
  },
  "A CASSETTE TAPE": {
-  "human": "The label says \"ROAD TRIP MIX — DON'T TAPE OVER.\" Somebody's whole summer, in twelve songs.",
+  "human": "The label says \"ROAD TRIP MIX — DON'T TAPE OVER.\" Nobody had made tapes for a hundred years before the Night. Somebody made this one anyway.",
   "visitor": "Voices kept on a ribbon of tape. The old ones play it at night on a repaired machine and won't say what the words mean. One of the voices is laughing."
  },
  "A MOTEL KEY": {
@@ -118,7 +118,7 @@ const RELIC_NOTES = {
   "visitor": "A year before we arrived, one of them marked a new star on this with a question mark. It was us. Someone down there saw us coming and wondered who we were."
  },
  "A MOON ROCK": {
-  "human": "From a museum. The plaque says people flew to the moon and brought it back. The kids in Nine don't believe it.",
+  "human": "From a museum. The plaque says people flew to the moon, two hundred years before the Night, and brought it back. The kids in Nine don't believe it.",
   "visitor": "They flew to their moon, picked up a stone, and flew home. We have been flying for nine hundred years. We have never picked anything up."
  },
  "A RED KITE": {
@@ -134,18 +134,20 @@ const RELIC_NOTES = {
 const LOGS = {
   "human": [
     "LOG: THE COUNCIL SAYS THEY BOMBED US. GRANDMA SAYS THEY NEVER FIRED.",
-    "LOG: SCRUBBER 4 IS DOWN AGAIN. WE NEED COPPER.",
+    "LOG: PURIFIER 4 IS DOWN AGAIN. WE NEED COPPER.",
     "LOG: A VISITOR RIG TOOK THE FILTERS. ALL OF THEM.",
     "LOG: WE HAVE FOLDED 412 CRANES.",
-    "LOG: THE SUNFLOWER SEEDS STILL WON'T GROW DOWN HERE.",
+    "LOG: THE SUNFLOWER SEEDS STILL WON'T COME UP.",
     "LOG: KADE BURNED THE LETTER. HE KEPT ONE THREAD.",
-    "LOG: SHELTER FOUR CALLED TODAY. THEN NOTHING.",
+    "LOG: EXIT FOUR CALLED TODAY. THEN NOTHING.",
     "LOG: FLOWERS IN THE CRATER BY THE RIVER. NOBODY KNOWS WHAT KIND.",
     "LOG: THE GATES STILL OPEN FOR CONVOYS. THERE ARE NO CONVOYS.",
     "LOG: SOMEONE WOVE MY NAME INTO A WRECK.",
     "LOG: THE LIFT CAME. SO DID THE YELLOW ONES.",
     "LOG: THE CELL CAME BACK OVER THE WALL. THE RIG DIDN'T.",
-    "LOG: SCRUBBERS AT 61 PERCENT. LAST YEAR, 64.",
+    "LOG: PURIFIERS AT 61 PERCENT. LAST YEAR, 64.",
+    "LOG: BEANS CAME UP IN THE BED BY THE FLOWERS. NOWHERE ELSE.",
+    "LOG: A FLASH OVER THE HILLS LAST NIGHT. SOMETHING CAME DOWN IN PIECES.",
     "LOG: RIG 6 CAME BACK FULL. NOBODY WAS FLYING IT."
   ],
   "visitor": [
@@ -161,7 +163,8 @@ const LOGS = {
     "LOG: WE STILL WRITE THEM LETTERS. WE STILL CAN'T SEND THEM.",
     "LOG: THE PALE FLOWERS LOOK LIKE THE ONES IN THE OLD PICTURES.",
     "LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.",
-    "LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR."
+    "LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.",
+    "LOG: THE SATELLITES TOOK ANOTHER SHUTTLE. WE STAY UP."
   ],
   "either": [
     "LOG: FLOWERS GROW BEST IN THE CRATERS.",
@@ -177,16 +180,16 @@ const VOICES = {
   "human": {
     "launch": [
       "HALE: KEEPER. NINE NEEDS COPPER. WATCH FOR THE YELLOW ONES.",
-      "HALE: SCRUBBER 4 IS DOWN AGAIN. BRING BACK WIRE.",
+      "HALE: PURIFIER 4 IS DOWN AGAIN. BRING BACK WIRE.",
       "HALE: THE COUNCIL WANTS RELICS. DON'T ASK ME WHY.",
       "HALE: STAY OFF THE PLAZA. GET OUT BEFORE THE GATES.",
       "HALE: THE KIDS ARE COUNTING YOUR LOADS. NO PRESSURE.",
-      "HALE: IF YOU SEE A RIG FROM SHELTER FOUR, TELL ME.",
+      "HALE: IF YOU SEE A RIG FROM EXIT FOUR, TELL ME.",
       "HALE: KADE'S OUT THERE TODAY. DON'T SHOOT HIM BY MISTAKE."
     ],
     "home": [
-      "HALE: LOAD'S IN. THAT'S A WEEK OF AIR.",
-      "HALE: THE KIDS SAW IT COME DOWN THE TUNNEL.",
+      "HALE: LOAD'S IN. THAT'S A WEEK OF CLEAN WATER.",
+      "HALE: THE KIDS SAW THE TRUCK COME IN.",
       "HALE: GOOD. SAME TIME TOMORROW.",
       "HALE: THE COUNCIL SAYS THANKS. I SAY IT LOUDER."
     ],
@@ -203,6 +206,7 @@ const VOICES = {
       "IXIL: DECK SEVEN IS COLDER. WE NEED COPPER.",
       "IXIL: IF A RIG CARRIES WHITE CLOTH, DO NOT FIRE.",
       "IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.",
+      "IXIL: THE BIG LANDER STAYS UP. THE SATELLITES STILL WATCH.",
       "IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.",
       "IXIL: BRING BACK WHAT THEY LEFT. WE WILL KEEP IT WELL.",
       "IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE."
