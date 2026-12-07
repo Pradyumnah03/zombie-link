@@ -249,6 +249,11 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (k >= 1 && zone.stage + 1 < STAGES.length) startStage(zone.stage + 1);
   }
   const outside = p => dist(p, zone) > zone.r;
+  // the point pulled in to at least pad inside the storm and the map (so running away never runs out into it)
+  function inside(pt, pad) {
+    const half = size / 2 - pad, d = dist(pt, zone), r = Math.max(0, zone.r - pad), k = d > r ? r / d : 1;
+    return { x: clamp(zone.x + (pt.x - zone.x) * k, -half, half), y: clamp(zone.y + (pt.y - zone.y) * k, -half, half) };
+  }
 
   // ---------- a new match: fresh ruins and crates, everyone drops in ----------
   function newMatch() {
@@ -363,10 +368,12 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function stormRun(b) {   // head for the next safe circle when it's about to close, or when it's already on us
     const safe = zone.to, d = dist(b, safe), soon = zone.shrinking || zone.left < 12;
     // with a gap between starting and stopping, so a bot on the line doesn't dither across it
+    // (stepping back inside isn't enough: it has to get well in, or a bot that flees outward dithers on the edge)
     if (outside(b) || (soon && d > Math.max(30, safe.r * 0.8))) b.stormy = true;
-    else if (!soon || d < Math.max(20, safe.r * 0.6)) b.stormy = false;
+    else if ((!soon && dist(b, zone) < zone.r - 40) || d < Math.max(20, safe.r * 0.6)) b.stormy = false;
     if (!b.stormy || (b.foe && b.foe.state === 'in' && dist(b, b.foe) <= 170)) return false;
     if (!b.safeSpot || dist(b.safeSpot, safe) > safe.r * 0.5) b.safeSpot = freeSpot(safe.x, safe.y, 20, H);
+    if (b.goal) { b.shun = b.goal; b.shunT = time + 20; }   // its way there ran out into the storm: leave it a while, or we go back and forth
     b.goal = null;   // pick loot afresh once we're safe
     navTo(b, b.safeSpot); return true;
   }
@@ -377,7 +384,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const mine = b.hp + b.ar, losing = mine < HUNT.flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
     if (!losing && !early) return false;
     const d = dist(b, f) || 1;
-    navTo(b, { x: clamp(b.x - (f.x - b.x) / d * 200, -H, H), y: clamp(b.y - (f.y - b.y) / d * 200, -H, H) }); return true;
+    navTo(b, inside({ x: b.x - (f.x - b.x) / d * 200, y: b.y - (f.y - b.y) / d * 200 }, 60)); return true;
   }
   function goExtract(b) {   // carrying enough (or it's late, or we're hurt and have something): get to a pad
     const near = pads.filter(d => d.open || d.at - time < 8).sort((x, y) => dist(b, x) - dist(b, y))[0];
@@ -406,7 +413,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   function loot(b) {   // the nearest worthwhile thing that's safe from the storm, or a wander inside it
     const safe = zone.to, soon = zone.shrinking || zone.left < 15;
-    const ok = t => soon ? dist(t, safe) < safe.r * 0.7 : dist(t, zone) < zone.r - 30;   // well inside, or the storm rule pulls us straight back out
+    const ok = t => (t !== b.shun || time > b.shunT) && (soon ? dist(t, safe) < safe.r * 0.7 : dist(t, zone) < zone.r - 30);   // well inside, or the storm rule pulls us straight back out
     const there = b.goal && b.goal.open === undefined && !b.goal.k && dist(b, b.goal) < 16;   // reached a spot we were wandering to
     if (!b.goal || there || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
       let best = null, bs = 1100;

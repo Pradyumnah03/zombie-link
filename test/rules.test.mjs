@@ -183,3 +183,21 @@ const S = (await import('../shared/sim.js')).default;
     `with no person left the match ends and the bots still up leave tied (places ${[...places]})`);
   g5.dispose();
 }
+{ // bots don't get stuck on the storm's edge (hurt ones used to flee out of it and step straight back, over and over)
+  const stuck = [];
+  for (const seed of [4, 10, 12, 23]) {
+    const m = G.createMatch({ seed }); m.syncBots(); m.newMatch();
+    const seen = {};
+    for (let i = 0; m.phase === 'live' && m.time < 300; i++) {
+      m.update();
+      if (i % 30) continue;
+      for (const b of Object.values(m.players)) {
+        const h = (seen[b.id] ??= []); h.push({ x: b.x, y: b.y }); if (h.length > 4) h.shift();
+        const edge = Math.abs(Math.hypot(b.x - m.zone.x, b.y - m.zone.y) - m.zone.r), onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R);
+        if (b.state === 'in' && h.length === 4 && edge < 40 && !onPad && Math.hypot(h[0].x - b.x, h[0].y - b.y) < 20) stuck.push(`seed ${seed} ${b.name} @${m.time | 0}s ${b.act}`);
+      }
+    }
+    m.dispose();
+  }
+  ok(stuck.length === 0, `no bot stands still on the storm's edge for 3 s (${stuck.slice(0, 3).join(', ') || 'none'})`);
+}
