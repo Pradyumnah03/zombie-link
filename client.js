@@ -416,6 +416,7 @@ let lootIds = [], lootPick = 0, cardKey = '';
 // closed (✕, Esc, or after you equip): the card stays away from the gear in reach then, and from what a swap puts
 // down in the next moment, until you walk off or something new comes into reach
 let hushed = null;   // { ids: Set, until: time a swap's drop still counts as part of it }
+let fightT = -1e9;   // the last time you aimed or fired: the card stays out of the way in a fight, and a moment after
 const REACH = 46;   // a little inside the server's 48 (see 'equip' in game.js), so the button never offers what the server would refuse
 const statsOf = g => !g ? [] : g.slot === 'weapon'
   ? [['HIT', g.dmg * (g.pellets || 1) + (g.blast ? g.dmg * 0.5 : 0)], ['RATE', g.rate], ['RANGE', g.range], ['AIM', 1 - g.spread * 4], ['SPEED', 1 + (g.move || 0)]]   // HIT: one shot, every pellet (a blast counts a bit more: it hits a crowd)
@@ -458,7 +459,8 @@ function updateLoot(self, st, at) {
     else if (performance.now() < hushed.until) ids.forEach(id => hushed.ids.add(id));   // what the swap just put down
     else if (ids.some(id => !hushed.ids.has(id))) hushed = null;   // something new in reach
   }
-  if (!lootIds.length || hushed) { if (card.style.display !== 'none') { card.style.display = 'none'; cardKey = ''; } return; }
+  if (aiming || fireHeld || tapShot) fightT = performance.now();
+  if (!lootIds.length || hushed || performance.now() - fightT < 600) { if (card.style.display !== 'none') { card.style.display = 'none'; cardKey = ''; } return; }
   const kit = [self.weapon, self.armor, self.gadget], it = near.find(n => n.id === lootPick), g = GEAR[it.v], cur = GEAR[kit[SLOTS.indexOf(g.slot)]];
   const key = [lootIds.join(), lootPick, kit.join()].join('|');
   if (key === cardKey) return;
