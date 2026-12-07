@@ -41,7 +41,7 @@ const T = {
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
   COVER: [240, 12],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
   VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
-  DMG: 2,   // every gun's damage times this: fights are short and a couple of good hits decide them
+  DMG: 3,   // every gun's damage times this: fights are short and a couple of good hits decide them
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
   PEOPLE: false,
 };
