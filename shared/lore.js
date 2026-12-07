@@ -87,7 +87,7 @@ const RELIC_NOTES = {
  },
  "A VOYAGE MAP": {
   "side": "visitor",
-  "story": "The Ember's route, nine hundred years long, with the landing site marked at the end: the hills east of the city. Every child on the Ember learns it by heart. We tied a copy into the first rigs we built, and this one was cached in a vault in the first year of the war."
+  "story": "The Ember's route, nine hundred years long, with the landing site marked at the end: the hills east of the city. Every child who grew up on the Ember learned it by heart. We tied a copy into the first rigs we built, and this one was cached in a vault in the first year of the war."
  },
  "A FIELD NOTE": {
   "side": "human",
@@ -111,7 +111,7 @@ const RELIC_NOTES = {
  },
  "A COLD STAR-LAMP": {
   "side": "visitor",
-  "story": "Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was in a rig that kept walking for a year after its operator died, caching what it found in a vault the way it was told to. Their lamp on the Ember had been hung in the corridor for a year by then."
+  "story": "Every cabin on the Ember had a lamp, and we brought them all down with us: when someone dies, theirs is hung in the corridor with the others. This one was in a rig that kept walking for a year after its operator died, caching what it found in a vault the way it was told to. Their lamp had been hanging in the corridor for a year by then."
  },
  "A RED KITE": {
   "side": "human",
@@ -150,7 +150,8 @@ const LOGS = {
     "LOG: GRANDPA WAS AT FOUR WHEN THEY LANDED. HE WON'T TALK ABOUT IT.",
     "LOG: MY RIG HAS NINETEEN KILL MARKS FROM THE WAR. NONE OF THEM ARE MINE.",
     "LOG: TRUCK DRIVER SAYS SHE SAW LIGHTS IN THE HILLS EAST OF THE CITY.",
-    "LOG: A FLASH OVER THE HILLS LAST NIGHT. SOMETHING CAME DOWN IN PIECES.",
+    "LOG: A VISITOR SAID GOOD NIGHT ON THE WALL CHANNEL. NOBODY ANSWERED.",
+    "LOG: WREN LEFT A LIST AT THE LIFT DOOR AGAIN. NEVER COMES OUT.",
     "LOG: RIG 6 CAME BACK FULL. NOBODY WAS RUNNING IT."
   ],
   "visitor": [
@@ -163,12 +164,14 @@ const LOGS = {
     "LOG: A HUMAN RIG CARRIED A MUSIC BOX PAST ME. I LET IT.",
     "LOG: AIR PLANT AT 58 PERCENT. LAST YEAR, 61.",
     "LOG: THEIR TIDE STILL COMES IN TWICE A DAY.",
-    "LOG: NO ONE ON THE EMBER HAS EVER STOOD ON GROUND.",
+    "LOG: WE CAME DOWN. WE STILL CANNOT BREATHE IT.",
     "LOG: WE STILL WRITE THEM LETTERS. WE DON'T SEND THEM ANYMORE.",
     "LOG: OUR GREEN REACHED THE RIVER THIS YEAR.",
     "LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.",
     "LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.",
-    "LOG: THE NEW LANDER NEEDS SEATS AND AIR. WE HAVE THE SEATS."
+    "LOG: THE EMBER WENT OVER TONIGHT. NOBODY ON IT NOW.",
+    "LOG: WREN WALKS THEIR RIGS BETTER THAN THEY DO. WE LEAVE IT.",
+    "LOG: A HUMAN POST LEFT FILTERS IN AN OPEN CRATE. WE LEFT COPPER."
   ],
   "either": [
     "LOG: FLOWERS GROW BEST IN THE CRATERS.",
@@ -176,7 +179,9 @@ const LOGS = {
     "LOG: THE WALL GUNS SOUND LIKE THUNDER WHEN THEY COME BACK.",
     "LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.",
     "LOG: THE BIRDS CAME BACK TO THE OVERPASS.",
-    "LOG: WE TRADE WHAT THE DEAD LEFT BEHIND."
+    "LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.",
+    "LOG: NOBODY ASKS WHO YOU FLY FOR. THAT'S THE RULE.",
+    "LOG: POST 31 WENT QUIET. WE CHECK ON IT NEXT STAND-DOWN."
   ]
 };
 // the voices on the link: Hale (Nine) and Ixil (the Ember) give the keeper jobs. The first launch line is a new player's first
@@ -214,7 +219,7 @@ const VOICES = {
       "IXIL: SIX OF US WENT DOWN ONCE. WE STILL TIE THEIR NAMES.",
       "IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.",
       "IXIL: THIS RIG GUARDED OUR FIELDS IN THE WAR. BE KIND TO IT.",
-      "IXIL: THE HILLS NEED WIRE. THE SHIP NEEDS FILTERS. BRING EITHER.",
+      "IXIL: THE POSTS NEED FILTERS. THE HILLS NEED WIRE. BRING EITHER.",
       "IXIL: THESSA IS OUT TODAY. YOU WILL NOT KNOW WHICH ONE."
     ],
     "home": [
