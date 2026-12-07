@@ -29,25 +29,27 @@ const GEAR = {
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
   scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS RIGS NEARBY', color: '#7fe0ff', score: 1 },
 
-  // Visitor make (see LORE.md): the fleet's war machines were planters and singers, armed in haste. Both makes lie in
+  // Visitor make (see LORE.md): the Ember was a colony ship and carried no weapons, so its rigs fight with what it
+  // did carry, rebuilt in haste: hull-repair and cutting tools, seed stock and the planters for it. (Some ids are
+  // older names, kept because phones save gear and builds by id: chorus, echo, greeting, choir, ear; chorister, herald.) Both makes lie in
   // the city, and anyone can carry either. Each piece fills the same role as a human one (like) with close stats and a
   // twist of its own: drain (heals the shooter by this share of the damage it does), shred (armor takes this many
   // times the damage), regrow (armor that grows back, this much a second, out of a fight), blastproof (this share
   // of a blast's damage shrugged off), does (a gadget that works like that human one), hear (the ear: rigs that fire)
   thorn:   { slot: 'weapon', make: 'visitor', like: 'pistol', name: 'THORN SPITTER', desc: 'SIDEARM, HEALS A LITTLE ON A HIT', color: '#a8d08a', range: 230, dmg: 6.5, rate: 2.6, spread: 0.05, speed: 700, drain: 0.25, kick: 0.85, score: 1 },
-  chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'CHORUS RIFLE', desc: 'RAPID SONG THAT TEARS ARMOR', color: '#7ff0c8', range: 300, dmg: 5.5, rate: 5, spread: 0.05, speed: 1000, shred: 2, kick: 0.8, score: 3 },
+  chorus:  { slot: 'weapon', make: 'visitor', like: 'rifle', name: 'HULL STITCHER', desc: 'RAPID RIVETS THAT TEAR ARMOR', color: '#7ff0c8', range: 300, dmg: 5.5, rate: 5, spread: 0.05, speed: 1000, shred: 2, kick: 0.8, score: 3 },
   bloom:   { slot: 'weapon', make: 'visitor', like: 'scatter', name: 'SEED BLOOM', desc: 'CLOSE BURST, SEEDS SKIP OFF WALLS', color: '#ffb86a', range: 190, dmg: 6.5, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, bounce: 1, hold: 0.45, kick: 0.7, score: 3 },
   swarm:   { slot: 'weapon', make: 'visitor', like: 'smg', name: 'NEEDLE SWARM', desc: 'SPRAYS NEEDLES THROUGH RIGS', color: '#f0e08a', range: 240, dmg: 4.3, rate: 10, spread: 0.1, speed: 850, pierce: true, kick: 0.9, hold: 0.55, score: 3 },
-  echo:    { slot: 'weapon', make: 'visitor', like: 'bouncer', name: 'ECHO HORN', desc: 'BOUNCES ONCE, HEALS ON A HIT', color: '#8ad8ff', range: 360, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 1, drain: 0.3, kick: 0.85, hold: 0.6, score: 3 },
+  echo:    { slot: 'weapon', make: 'visitor', like: 'bouncer', name: 'GRAFT SLING', desc: 'BOUNCES ONCE, HEALS ON A HIT', color: '#8ad8ff', range: 360, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 1, drain: 0.3, kick: 0.85, hold: 0.6, score: 3 },
   pod:     { slot: 'weapon', make: 'visitor', like: 'frag', name: 'SEED POD', desc: 'SLOW POD, WIDE BLAST', color: '#ff8a6a', range: 320, dmg: 17, rate: 1, spread: 0.03, speed: 340, blast: 80, kick: 0.65, move: -0.05, hold: 0.75, score: 3 },
   spear:   { slot: 'weapon', make: 'visitor', like: 'nailer', name: 'LIGHT SPEAR', desc: 'FAST BOLT THAT TEARS ARMOR', color: '#e0c8ff', range: 340, dmg: 10, rate: 1.8, spread: 0.02, speed: 1100, shred: 2, kick: 0.75, hold: 0.7, score: 3 },
-  greeting:{ slot: 'weapon', make: 'visitor', like: 'rail', name: 'GREETING HORN', desc: 'LONG RANGE, HITS HARD, HEALS YOU', color: '#ffe0f0', range: 360, dmg: 17, rate: 0.55, spread: 0.01, speed: 1200, drain: 0.3, move: -0.1, kick: 0.6, score: 3 },
+  greeting:{ slot: 'weapon', make: 'visitor', like: 'rail', name: 'HULL CUTTER', desc: 'LONG RANGE, HITS HARD, HEALS YOU', color: '#ffe0f0', range: 360, dmg: 17, rate: 0.55, spread: 0.01, speed: 1200, drain: 0.3, move: -0.1, kick: 0.6, score: 3 },
   husk:    { slot: 'armor', make: 'visitor', like: 'vest', name: 'SEED HUSK', desc: '+50 ARMOR, REGROWS OUT OF A FIGHT', color: '#c8b88a', ar: 50, regrow: 3, score: 3 },
   carapace:{ slot: 'armor', make: 'visitor', like: 'plate', name: 'REEF CARAPACE', desc: '+60 ARMOR, SLOWER, SHRUGS OFF BLASTS', color: '#ff8ab8', ar: 60, move: -0.25, blastproof: 0.5, score: 3 },
   veil:    { slot: 'armor', make: 'visitor', like: 'rig', name: 'DRIFT VEIL', desc: '+30 ARMOR, FASTEST', color: '#b8f0ff', ar: 30, move: 0.25, score: 3 },
-  choir:   { slot: 'gadget', make: 'visitor', like: 'medic', does: 'medic', name: 'CHOIR SEEDS', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff9ac0', score: 2 },
+  choir:   { slot: 'gadget', make: 'visitor', like: 'medic', does: 'medic', name: 'MENDING MOSS', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff9ac0', score: 2 },
   surge:   { slot: 'gadget', make: 'visitor', like: 'stim', does: 'stim', name: 'SURGE SAC', desc: 'SPEED BURST WHEN HIT', color: '#ffe08a', score: 2 },
-  ear:     { slot: 'gadget', make: 'visitor', like: 'scanner', does: 'ear', name: 'LISTENING EAR', desc: 'SHOWS RIGS THAT FIRE, FAR OFF', color: '#a0f0ff', score: 1 },
+  ear:     { slot: 'gadget', make: 'visitor', like: 'scanner', does: 'ear', name: 'HULL MIC', desc: 'SHOWS RIGS THAT FIRE, FAR OFF', color: '#a0f0ff', score: 1 },
 };
 for (const g of Object.values(GEAR)) g.make ||= 'human';
 // what a gadget does (a Visitor one works like its human counterpart, or its own way)
@@ -105,9 +107,9 @@ const BUILDS = {
   drifter: { side: 'visitor', twin: 'scout', name: 'DRIFTER', cost: 100, kit: { weapon: 'swarm', armor: 'veil', gadget: '' } },
   tender:  { side: 'visitor', twin: 'mechanic', name: 'TENDER', cost: 100, kit: { weapon: 'thorn', armor: '', gadget: 'choir' } },
   sower:   { side: 'visitor', twin: 'brawler', name: 'SOWER', cost: 200, kit: { weapon: 'bloom', armor: 'husk', gadget: '' } },
-  chorister: { side: 'visitor', twin: 'assault', name: 'CHORISTER', cost: 200, kit: { weapon: 'chorus', armor: '', gadget: '' } },
+  chorister: { side: 'visitor', twin: 'assault', name: 'STITCHER', cost: 200, kit: { weapon: 'chorus', armor: '', gadget: '' } },
   planter: { side: 'visitor', twin: 'demolisher', name: 'PLANTER', cost: 250, kit: { weapon: 'pod', armor: '', gadget: '' } },
-  herald:  { side: 'visitor', twin: 'trickshot', name: 'HERALD', cost: 250, kit: { weapon: 'echo', armor: '', gadget: 'surge' } },
+  herald:  { side: 'visitor', twin: 'trickshot', name: 'GRAFTER', cost: 250, kit: { weapon: 'echo', armor: '', gadget: 'surge' } },
 };
 for (const b of Object.values(BUILDS)) b.side ||= 'human';
 for (const [id, b] of Object.entries(BUILDS)) if (b.twin) BUILDS[b.twin].twin = id;

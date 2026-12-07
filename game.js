@@ -686,7 +686,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const st = STYLES[b.style] || STYLES.looter;
     if (b.foe && !blocked(b, b.foe)) b.seen = { x: b.foe.x, y: b.foe.y, t: time, who: b.foe };
     else if ((st.hear || S.does(b.kit.gadget) === 'ear') && (!b.seen || time - b.seen.t > 2)) {   // (while calm, only a bot's shots: a person new to it isn't run down)
-      const ear = S.does(b.kit.gadget) === 'ear' ? Math.max(500, st.hear * 2) : st.hear;   // a Listening Ear hears twice as far
+      const ear = S.does(b.kit.gadget) === 'ear' ? Math.max(500, st.hear * 2) : st.hear;   // a hull mic hears twice as far
       const shot = noise.filter(n => n.who && n.who !== b && n.who.state === 'in' && (time >= b.calm || asBot(n.who)) && time - n.t < 1 && dist(n, b) < ear).sort((x, y) => dist(b, x) - dist(b, y))[0];
       if (shot) b.seen = { x: shot.x, y: shot.y, t: time, who: shot.who };
     }

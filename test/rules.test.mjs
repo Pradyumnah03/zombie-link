@@ -340,7 +340,7 @@ const S = (await import('../shared/sim.js')).default;
   const kinds = new Set(); for (let i = 0; i < 400; i++) kinds.add(G.GEAR[G.LOOT[Math.floor(Math.random() * G.LOOT.length)]].make);
   ok(kinds.has('visitor') && kinds.has('human') && !G.LOOT.includes('thorn') && !G.LOOT.includes('pistol'), 'crates hold both makes (never a sidearm)');
   ok(Object.values(G.BUILDS).every(b => b.twin && G.BUILDS[b.twin].twin === Object.keys(G.BUILDS).find(k => G.BUILDS[k] === b) && G.BUILDS[b.twin].side !== b.side), 'every build has a twin on the other side');
-  // shred: the chorus rifle tears armor twice as fast
+  // shred: the hull stitcher tears armor twice as fast
   B.ar = 40; B.hp = 100; g.damageRaider(B, 10, A, 2);
   ok(B.ar === 20 && B.hp === 100, `shred: a 10 hit strips 20 armor (ar ${B.ar}, hp ${B.hp})`);
   // drain: a thorn hit heals the shooter a little
