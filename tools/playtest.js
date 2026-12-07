@@ -73,7 +73,7 @@ async function phone(browser, n, results) {
     st.crates.forEach(cr => { if (!cr.open) goals.push({ x: cr.x, y: cr.y }); });
     st.items.forEach(it => { if (it.k !== 'g' || better(it.v)) goals.push({ x: it.x, y: it.y }); });
     const off = me.offer && st.items.get(String(me.offer)), card = document.getElementById('offer');
-    if (off && better(off.v) && card.style.display === 'block') card.querySelector(':scope > button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    if (off && better(off.v) && card.style.display === 'block') card.querySelector(':scope > button:not(.x)').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     let up = 0; st.players.forEach(o => { if (o.s === 'in') up++; });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open })), goals, kit: kit.filter(Boolean).join('+'), s: me.s, hp: me.hp, ar: me.ar,
       kills: me.kills, place: me.place, salvage: me.salvage, relics: me.relics, ext: me.ext, ph: st.phase, t: st.t, x: me.x, y: me.y,

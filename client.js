@@ -1021,7 +1021,16 @@ class Battle extends Phaser.Scene {
     }
     if (now - this.cutT < this.cutLen && this.cutLabel) this.text('h', this.cutLabel, w / 2, Math.round(h * 0.62), 3, '#f0ece0', 'center', 3);
     const STRIP_Y = 44, STRIP_H = 30;   // the watching strip under the HUD; the feed moves below it while you watch
-    if (st.phase !== 'over') st.feed.toArray().slice(-4).forEach((f, i) => this.text('h', f, w - 10, (st.phase === 'live' && self.s !== 'in' ? STRIP_Y + STRIP_H + 8 : 28) + i * 9, 1, '#d8c8a8', 'right'));
+    if (st.phase !== 'over') {   // the last few messages, wrapped so none runs into the rigs-left / gates readout in the middle
+      const fit = Math.max(16, Math.floor((w / 2 - 82) / 4)), lines = [];   // characters a line has, right of the middle (4 px a character)
+      for (const f of st.feed.toArray().slice(-4)) {
+        let cur = '';
+        for (const word of String(f).split(' ')) { if (cur && (cur + " " + word).length > fit) { lines.push(cur); cur = word; } else cur = cur ? cur + ' ' + word : word; }
+        if (cur) lines.push(cur);
+      }
+      const y0 = st.phase === 'live' && self.s !== 'in' ? STRIP_Y + STRIP_H + 8 : 28;
+      lines.slice(-7).forEach((t, i) => this.text('h', t, w - 10, y0 + i * 9, 1, '#d8c8a8', 'right'));
+    }
 
     // big messages on a dark band
     // the band's top (the results start high, to fit every row above the build picker); each line takes 24 px, plus 24 of padding
