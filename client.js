@@ -202,6 +202,10 @@ function groundCanvas() {
 // kept on the phone: your wins, your salvage stash (each launch's build costs some), your archive of relics (a full
 // set unlocks a build or a perk for good), the plating you've bought, and your run of days with an extraction
 let wins = 0, stash = 300, archive = [], plate = 0, streak = 0, lastDay = '', bonusDay = '', unlocked = new Set(['scavenger']);
+// and the gear you last got out with: your next launch carries it in (lost if you go down; the build costs nothing then)
+let carry = null;
+const keepable = kit => { const k = {}; for (const sl of SLOTS) { const v = kit && kit[sl]; if (GEAR[v] && GEAR[v].slot === sl && v !== (sl === 'weapon' ? 'pistol' : '')) k[sl] = v; } return Object.keys(k).length ? k : null; };
+const carryNames = () => carry ? SLOTS.map(sl => carry[sl] && GEAR[carry[sl]].name).filter(Boolean).join(' · ') : '';
 const dayOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => dayOf(new Date()), yesterday = () => dayOf(new Date(Date.now() - 864e5));
 try {
@@ -209,6 +213,7 @@ try {
   if (localStorage.rstash !== undefined) stash = +localStorage.rstash || 0;
   archive = JSON.parse(localStorage.rarchive || '[]').filter(r => S.RELICS.includes(r));
   plate = Math.min(S.PLATING.length, +localStorage.rplate || 0);
+  carry = keepable(JSON.parse(localStorage.rcarry || 'null'));
   streak = +localStorage.rstreak || 0; lastDay = localStorage.rday || ''; bonusDay = localStorage.rbonus || '';
   for (const id of JSON.parse(localStorage.runlocked || '[]')) if (S.BUILDS[id]) unlocked.add(id);   // unlocked with relics before the archive: kept
   if (+localStorage.rrelics > 0) stash += +localStorage.rrelics * S.DUPE_PAY;   // unnamed relics from before the archive: paid out as salvage, once
@@ -217,9 +222,9 @@ try {
 const rewards = () => S.rewardsOf(archive);
 const isOpen = id => unlocked.has(id) || rewards().has(id);
 const streakNow = () => (lastDay === today() || lastDay === yesterday() ? streak : 0);
-const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]) }); } catch {} };
+const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]), rcarry: JSON.stringify(carry) }); } catch {} };
 // each part stays whole when the line wraps, and the dot stays with the part before it
-const stashLine = () => [`Stash: ${stash} salvage`, `Archive ${archive.length}/${S.RELICS.length}`, streakNow() && `${streakNow()}-day streak`, wins && `Wins: ${wins}`]
+const stashLine = () => [`Stash: ${stash} salvage`, carry && `Carrying in: ${carryNames()}`, `Archive ${archive.length}/${S.RELICS.length}`, streakNow() && `${streakNow()}-day streak`, wins && `Wins: ${wins}`]
   .filter(Boolean).map(t => t.replace(/ /g, '\u00a0')).join('\u00a0· ');
 document.getElementById('stash').textContent = stashLine();
 saveStash();
@@ -387,7 +392,9 @@ for (const [id, b] of Object.entries(S.BUILDS)) {
   });
   buildBar.appendChild(btn);
 }
-const canLaunch = id => isOpen(id) && S.BUILDS[id].cost <= stash;
+const canLaunch = id => isOpen(id) && (S.BUILDS[id].cost <= stash || !!carry);   // carrying gear in, any open build is free
+// what you're carrying in, over the builds
+const carryBar = document.createElement('div'); carryBar.className = 'carry'; buildBar.prepend(carryBar);
 // the ARCHIVE button, under the builds
 const archiveBtn = document.createElement('button'); archiveBtn.className = 'scav';
 archiveBtn.addEventListener('pointerdown', e => { e.preventDefault(); openArchive(); });
@@ -398,11 +405,14 @@ function pickBuild(id) {
   build = id; try { localStorage.rbuild = id; } catch {}
   for (const b of buildBar.children) if (b.dataset.id) {
     const d = S.BUILDS[b.dataset.id], open = isOpen(b.dataset.id), set = S.ARCHIVE.find(a => a.name === d.set);
-    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `${d.set} ${set.relics.filter(r => archive.includes(r)).length}/4`;
+    b.querySelector('i').textContent = !d.cost || (open && carry) ? 'FREE' : open ? `${d.cost} SALVAGE` : `${d.set} ${set.relics.filter(r => archive.includes(r)).length}/4`;
     b.classList.toggle('on', b.dataset.id === id);
     b.classList.toggle('locked', !open);
-    b.classList.toggle('poor', open && d.cost > stash);
+    b.classList.toggle('poor', open && !carry && d.cost > stash);
   }
+  carryBar.style.display = carry ? 'block' : 'none';
+  carryBar.innerHTML = carry ? `<b>CARRYING IN</b> ${carryNames()}<br><i>lost if you go down; any build is free</i>` : '';
+  { const el = document.getElementById('stash'); if (el) el.textContent = stashLine(); }   // (the join screen, while it's there)
   archiveBtn.innerHTML = `<b>ARCHIVE ${archive.length}/${S.RELICS.length}</b>WANTED TODAY: ${S.wantedOn(today())}`;
   if (room) room.send('build', { id });
 }
@@ -624,8 +634,10 @@ class Battle extends Phaser.Scene {
         if (e[3] === me) { this.floater('RIG DOWN', '#ff5a3a'); stash += S.KILL_BOUNTY; saveStash(); pickBuild(build); }   // the bounty is yours at once
         if (e[4] === me) this.kickFrom(e[3], 4, 320);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
-      else if (k === 'l' && e[1] === me) { stash = Math.max(0, stash - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveStash(); pickBuild(build); }   // launched: pay for the build
-      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics by name]
+      else if (k === 'l' && e[1] === me) { if (!e[3]) stash = Math.max(0, stash - (S.BUILDS[e[2]] || { cost: 0 }).cost); carry = null; saveStash(); pickBuild(build); }   // launched: pay for the build (not when carrying gear in); the kept gear is in the field now
+      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics by name, the gear you got out with]
+        carry = keepable(e[4]); saveStash();
+        if (carry) this.floater(`KEPT FOR NEXT RUN: ${carryNames()}`, '#8ce36a');
         payout = bank(e[2], e[3] || []);
         for (const [t, c] of payout.notes) this.floater(t, c);
         this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
@@ -1028,7 +1040,11 @@ class Battle extends Phaser.Scene {
     };
     const settled = st.phase === 'live' && self.s !== 'in' && (self.s === 'spec' || now - (this.leftT ?? -1e9) > 2500);
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING RIG FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ARCHIVE ${archive.length}/${S.RELICS.length}`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
+    if (st.phase === 'lobby') {   // (the flavour line only if it clears the build picker)
+      const ls = [['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ARCHIVE ${archive.length}/${S.RELICS.length}`, 1, '#bfe8ff']];
+      if (bandY + 24 + 4 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([LOGS[st.match % LOGS.length], 1, '#a89f8e']);
+      msg(ls);
+    }
     else if (st.phase === 'over') {
       // as many rows as fit above the build picker; you're always on it
       const lines = Math.floor(((this.barTop ?? h) - bandY - 24) / 24), fit = Math.max(2, Math.min(8, lines - 2));   // less the title and footer
@@ -1170,7 +1186,7 @@ document.getElementById('go').onclick = async () => {
     const client = new Client(location.origin);
     let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
     try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
-    room = await client.joinOrCreate('battle', { name, build, side, have: archive, plate, anon, first, touch: TOUCH });   // your picks come with you, in case you drop straight in
+    room = await client.joinOrCreate('battle', { name, build, side, have: archive, plate, carry, anon, first, touch: TOUCH });   // your picks come with you, in case you drop straight in
     startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');

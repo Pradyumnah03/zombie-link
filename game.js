@@ -67,6 +67,8 @@ const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS } = S, SEARCH_TIME =
 const SEARCH_R = 44, PICKUP_R = 40, GRAB = 72;   // (and only what you can see: never through a wall)
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
+// gear you got out with, kept for your next launch: real gear in its own slot, none of it the starter's. null when there's none
+const keepable = kit => { const k = {}; for (const sl of SLOTS) { const v = kit && kit[sl]; if (GEAR[v] && GEAR[v].slot === sl && v !== STARTER[sl]) k[sl] = v; } return Object.keys(k).length ? k : null; };
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
 const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => ((GEAR[p.kit.armor] || {}).ar || 0) + S.platingAr(p.plate || 0);   // armor gear plus the rig's own plating
@@ -310,12 +312,16 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       p.calm = rand(...BOT_CALM) * st.calm; p.greed = rand(...BOT_GREED) * (st.greed || 1); p.leave = rand(35, 60);
       Object.assign(p, { seen: null, hold: null, cover: null, camp: null });
     }   // leave: how long before the gates close it heads out
-    if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
-    const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
+    // your build's kit, with the gear you got out with last time in place of it (carried in: it's lost if you go down,
+    // and the build costs nothing, only its trait counts)
+    const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) }, carried = p.bot ? null : keepable(p.carry);
+    if (carried) Object.assign(kit, carried);
+    p.carry = null;
+    if (!p.bot) events.push(['l', p.id, p.build, carried ? 1 : 0]);   // launched with this build: the phone pays for it (nothing when carrying in)
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0, alone: false,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
-    p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
+    p.log = { t0: time, carried: carried ? SLOTS.map(sl => carried[sl]).filter(Boolean).join('+') : '', shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
@@ -332,7 +338,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // random id) and the balance tool (everyone)
   function endLife(p, outcome, by = '', src = null) {
     const l = p.log; if (!l) return; p.log = null;
-    lives.push({ bot: !!p.bot, anon: p.anon || '', outcome, by, place: p.place, of: l.rigs, people: l.people, build: p.build, weapon: p.kit.weapon, armor: p.kit.armor, gadget: p.kit.gadget,
+    lives.push({ bot: !!p.bot, anon: p.anon || '', outcome, by, place: p.place, of: l.rigs, people: l.people, build: p.build, carried: l.carried, weapon: p.kit.weapon, armor: p.kit.armor, gadget: p.kit.gadget,
       plate: p.plate || 0, archive: (p.have || []).length, joined: +l.t0.toFixed(1), life: +(time - l.t0).toFixed(1), kills: p.kills, salvage: p.salvage, relics: p.relics.length,   // carried: banked unless downed
       shots: l.shots, hits: l.hits, dealt: Math.round(l.dealt), taken: Math.round(l.taken), low: Math.round(l.low), crates: l.crates, equips: l.equips, walked: Math.round(l.walked),
       seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo,
@@ -429,7 +435,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics.length;
     if (!p.place) p.place = raiders().length;
     if (p.place === 1) p.wins++;
-    events.push(['e', p.id, p.banked, p.relics]);
+    p.carry = keepable(p.kit);   // the gear you got out with is yours for the next launch
+    events.push(['e', p.id, p.banked, p.relics, p.carry]);
     endLife(p, p.place === 1 ? 'won' : 'out');   // the relics by name, for the phone's archive
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
     leaveField(p);
@@ -859,6 +866,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
     if (type === 'have') { p.have = d.relics.filter(r => RELICS.includes(r)); p.perks = S.rewardsOf(p.have); }   // the phone's archive: which relics it has
+    if (type === 'carry') p.carry = keepable(d.kit);   // the phone's kept gear (from extracting, maybe in another room)
     if (type === 'plate') p.plate = d.lvl;   // plating bought with salvage: armor from the next launch
     if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
   }

@@ -57,6 +57,8 @@ const Have = z.object({ relics: z.array(z.string().max(40)).max(64) });   // the
 // who's playing, for the play log: a random id the phone made up and the day it first played. Nothing else about the person
 const Anon = z.object({ anon: z.string().regex(/^[a-z0-9]{8,16}$/), first: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), touch: z.boolean() });
 const Plate = z.object({ lvl: z.number().int().min(0).max(PLATING.length) });   // the plating it has bought
+const Slot = z.string().max(20).optional();
+const Carry = z.object({ kit: z.object({ weapon: Slot, armor: Slot, gadget: Slot }).nullable() });   // gear it got out with, for its next launch (the game checks it's real)
 
 // copy the plain match objects into the synced state; Colyseus only sends what changed.
 // Each synced type has a table: field -> how to read it from the match. Every schema field must have one
@@ -151,6 +153,7 @@ class BattleRoom extends Room {
     side: validate(Side, (client, d) => this.match.input(client.userData.p, 'side', d)),      // human or Visitor drone (its look)
     have: validate(Have, (client, d) => this.match.input(client.userData.p, 'have', d)),      // the archive, after it changes
     plate: validate(Plate, (client, d) => this.match.input(client.userData.p, 'plate', d)),   // plating, after buying more
+    carry: validate(Carry, (client, d) => this.match.input(client.userData.p, 'carry', d)),   // the gear kept from extracting
   };
 
   onCreate() {
@@ -209,7 +212,7 @@ class BattleRoom extends Room {
   onJoin(client, options) {
     // the join's options are the phone's name, build and side: the messages they stand for, checked the same way
     const o = options || {};
-    const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }], ['have', Have, { relics: o.have }], ['plate', Plate, { lvl: o.plate }]]
+    const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }], ['have', Have, { relics: o.have }], ['plate', Plate, { lvl: o.plate }], ['carry', Carry, { kit: o.carry ?? null }]]
       .filter(([, schema, d]) => schema.safeParse(d).success).map(([type, , d]) => [type, d]);
     const a = Anon.safeParse({ anon: o.anon, first: o.first, touch: o.touch });
     const p = this.match.addPlayer('Raider', false, join);

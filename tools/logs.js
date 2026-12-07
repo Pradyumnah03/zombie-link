@@ -110,6 +110,10 @@ if (vs.length > 1) {
     console.log(`    ${v.padEnd(8)} ${String(a.length).padStart(4)} lives   got out ${share(a, got).padStart(4)}   stomped ${share(a, l => l.outcome === 'down' && l.life < 30).padStart(4)}   by bots ${share(a, l => l.by === 'bot').padStart(4)}   quit ${share(a, l => l.outcome === 'left').padStart(4)}   life ${fmt(pct(a.map(l => l.life), 0.5))}`); }
 }
 
+// carried in: lives launched with gear kept from an extraction, against the rest (does kept gear snowball?)
+const carriedIn = lives.filter(l => l.carried), notCarried = lives.filter(l => 'carried' in l && !l.carried);
+if (carriedIn.length) console.log(`  carried in      ${share(lives.filter(l => 'carried' in l), l => l.carried)} of lives carried gear in: got out ${share(carriedIn, got)} vs ${share(notCarried, got)} without; kills per life ${(sum(carriedIn, l => l.kills) / carriedIn.length).toFixed(2)} vs ${(sum(notCarried, l => l.kills) / Math.max(1, notCarried.length)).toFixed(2)}`);
+
 // builds
 const by = {}; for (const l of lives) (by[l.build] ??= []).push(l);
 console.log('  builds');

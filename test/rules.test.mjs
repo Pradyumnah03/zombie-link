@@ -298,3 +298,27 @@ const S = (await import('../shared/sim.js')).default;
   ok(!A.offer && !g.crates[0].open, 'nothing is reached through a wall');
   g.dispose();
 }
+
+{ // carrying gear in: what you got out with is your next launch's kit (the build fills the rest, free); going down loses it
+  const g = G.createMatch(), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  A.build = 'scout'; B.build = '';
+  g.newMatch(); g.walls = []; g.items = []; g.crates = [];
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
+  A.kit.weapon = 'rail'; A.kit.gadget = 'stim'; A.kit.armor = ''; g.pads.push({ x: 0, y: 0, open: true, at: 0 });
+  const seen = []; step(G.EXTRACT + 0.5, () => { seen.push(...g.events); at(A, 0, 0); at(B, 900, 900); }); seen.push(...g.events);
+  const ev = seen.find(e => e[0] === 'e' && e[1] === A.id);
+  ok(A.state === 'out' && A.carry && A.carry.weapon === 'rail' && A.carry.gadget === 'stim' && A.carry.armor === undefined && ev && ev[4] && ev[4].weapon === 'rail',
+    'extracting keeps the gear you got out with (and tells the phone)');
+  g.newMatch();
+  const l = g.events.find(e => e[0] === 'l' && e[1] === A.id);
+  ok(A.kit.weapon === 'rail' && A.kit.gadget === 'stim' && A.kit.armor === 'rig' && l && l[3] === 1 && !A.carry,
+    'the next launch carries it in, the build fills the empty slot, and the launch is free');
+  g.damageRaider(A, 999, B); g.update();
+  ok(!A.carry, 'going down loses it: nothing is kept for the launch after');
+  g.input(A, 'carry', { kit: { weapon: 'nope', armor: 'rail', gadget: 'medic' } });
+  ok(A.carry && A.carry.gadget === 'medic' && !A.carry.weapon && !A.carry.armor, 'gear the phone says it kept is checked: only real gear, in its own slot');
+  g.input(A, 'carry', { kit: { weapon: 'pistol' } });
+  ok(A.carry === null, 'the arm pistol is never "kept": everyone has it');
+  g.dispose();
+}
