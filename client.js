@@ -273,7 +273,11 @@ saveStash();
 
 // operator logs, one shown while waiting for each launch: the world the drones fight over
 // the operator log on the launch screen: your side's lines, and now and then one that reads either way (shared/lore.js)
-const logFor = (n, sd) => { const own = L.LOGS[sd] || L.LOGS.human, all = [...own, ...L.LOGS.either]; return all[n % all.length]; };
+// a brand-new keeper's first launch shows each list's first line (the first minute of the story); localStorage.rheard is set once a life ends
+const firstRun = () => !localStorage.rheard;
+const logFor = (n, sd) => { const own = L.LOGS[sd] || L.LOGS.human, all = [...own, ...L.LOGS.either]; return firstRun() ? own[0] : all[n % all.length]; };
+// the voice on the link (Hale for Nine, Ixil for the Ember): k is launch, home or down
+const voiceFor = (n, sd, k) => { const ls = (L.VOICES[sd] || L.VOICES.human)[k]; return k === 'launch' ? (firstRun() ? ls[0] : ls[1 + (n % (ls.length - 1))]) : ls[n % ls.length]; };
 
 // ---------- sound: ZzFX, tiny synthesized effects, no audio files ----------
 const SFX = {   // ZzFX parameter lists: volume, randomness, frequency, attack, sustain, release, shape, curve, slide, ...
@@ -1210,7 +1214,8 @@ class Battle extends Phaser.Scene {
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING RIG FEEDS', 1, '#a89f8e']];
     if (st.phase === 'lobby') {   // (the flavour line only if it clears the build picker)
       const ls = [['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ARCHIVE ${archive.length}/${S.RELICS.length}`, 1, '#bfe8ff']];
-      if (bandY + 24 + 4 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([logFor(st.match, self.side), 1, '#a89f8e']);
+      if (bandY + 24 + 4 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([voiceFor(st.match, self.side, 'launch'), 1, '#e8dcc0']);
+      if (bandY + 24 + 5 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([logFor(st.match, self.side), 1, '#a89f8e']);
       msg(ls);
     }
     else if (st.phase === 'over') {
@@ -1224,9 +1229,10 @@ class Battle extends Phaser.Scene {
       const top = ranked[0] && ranked[0].score > 0 ? ranked[0] : null;
       msg([[top && top.id === me ? 'TOP SCORE!' : top ? `${clean(top.name)} TOPS IT` : 'MATCH OVER', 3, top && top.id === me ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
     } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  SCORE ${self.score}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'RIGS IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
-    else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...(this.pocket ? [[this.pocket, 1, '#8ce36a']] : []), ...soon]);
+    if ((self.s === 'dead' || self.s === 'out') && !localStorage.rheard) localStorage.rheard = '1';   // (after this frame: the first life's lines still show)
+    if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], [voiceFor(st.match, self.side, 'down'), 1, '#e8dcc0'], ...(this.pocket ? [[this.pocket, 1, '#8ce36a']] : []), ...soon]);
     else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${payout ? payout.pay : self.salvage} TO STASH`, 2, '#e8b830'],
-      ...(payout ? payout.notes.map(([t, c]) => [t, 1, c]) : []),
+      ...(payout ? payout.notes.map(([t, c]) => [t, 1, c]) : []), [voiceFor(st.match, self.side, 'home'), 1, '#e8dcc0'],
       ...soon]);
     else if (self.s === 'spec') msg([['RIGS IN THE FIELD', 3, '#e8b830'], ...soon]);
 

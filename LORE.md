@@ -4,7 +4,9 @@ Twenty-three years ago a ship came to Earth, and Earth destroyed itself in one n
 
 Now two small, dying groups of people share one ruined city. The humans live underground and need parts for their air scrubbers. The Visitors live in the wreck of their ship in orbit and need parts for theirs. Neither can go outside. Both send remote-controlled rigs into the city, and the rigs fight over what's left.
 
-Each side believes a story about how this happened. Both stories are honest, and both are wrong about something. The player only learns what really happened by flying for both sides and putting their stories together.
+Each side believes a story about how this happened. Both stories are honest, and both are wrong about something.
+
+The player is the keeper of the last working relay station on the city wall: the one person who flies rigs for both sides, and the only one who can put the two stories together.
 
 This file is the source for everything the game says about its world. The relic readings and operator logs below are copied word for word into `shared/lore.js`: change them here first, then there.
 
@@ -37,6 +39,24 @@ What anyone in either group could tell you:
 
 ---
 
+## Who you are
+
+You're the keeper of the last working relay station on the city wall.
+
+The station was built into the wall for the quarantine, to carry the Seal's signals. It has a sealed air plant, a small workshop and a bunk. Every rig link into the city passes through it: Nine's, coming up the tunnels, and the Ember's, coming down from orbit. That's why anyone can fly rigs at all, and why the keeper can hear every channel.
+
+You took the station over from the keeper before you, who is gone. Nobody on either side has ever met you. To Nine you're a voice on the wall that takes jobs. To the Ember, too.
+
+**Why you fly.** Both sides are short of operators. Nine has more chairs than people who can fly, and the Ember has more rigs than people left alive to fly them. So both hire you, and pay you in parts. You need the parts. The station's air plant is wearing out like everything else.
+
+**Why you fly for both.** Because both pay. Neither knows you work for the other. Nine would cut you off if it found out. The Ember might not, but you haven't asked.
+
+**Why it matters.** You're the only person alive who hears both sides. When you bring a relic home, the side you flew for tells you what it means to them, and the archive is your record of what they said. Nobody else will ever hear both halves. If the two sides ever say a word to each other, it will go through you.
+
+The keeper never speaks on screen, and has no face, name or past in the game. Both sides call you "keeper".
+
+---
+
 ## What really happened
 
 *Canon. The game never says this outright. A player who collects both sides of the archive can put it together.*
@@ -65,7 +85,7 @@ Every rule in the game has a reason in the world. This is the full list. When ad
 
 ### The window
 
-- **A match is three minutes.** Each sector's convoy gates open on the Seal's old schedule, for three minutes. While they're open, the Seal runs its lifts and holds off the sweep.
+- **A match is three minutes.** Each sector's convoy gates open on the Seal's schedule, for three minutes. (The window used to be longer. See the amendment, under Documents.) While they're open, the Seal runs its lifts and holds off the sweep.
 - **The countdown, and the warnings at 1:00, 0:30 and 0:10.** The Seal posts its schedule on the relay and sounds its sirens.
 - **The feed breaks up in the last ten seconds.** The sweep is powering up, and it drowns out the relay.
 - **When the gates shut, every rig still inside goes down with everything it carries.** The sweep. By the Seal's rules, anything inside the wall is contamination, so it burns out every machine in the sector.
@@ -73,10 +93,11 @@ Every rule in the game has a reason in the world. This is the full list. When ad
 ### Getting in
 
 - **A different city every match.** The Seal didn't seal the city in one piece. On the Night it split it into hundreds of sectors, each with its own wall, gates, lifts and sentries, each on its own schedule. Every launch goes into whichever sector opens next. Sectors come in different sizes and different mixes of downtown, ruins, yard and plaza. Hundreds of sectors, each opening rarely, is why there's still anything left to find after twenty-three years.
-- **The countdown before a match, picking a side and a build.** Rigs wait at the lift heads on top of the wall until the gates open.
+- **Picking a side.** You choose whose job to take this launch: Nine's or the Ember's. You fly a rig in that side's make, and they pay you for what it brings out.
+- **The countdown before a match, and picking a build.** Rigs wait at the lift heads on top of the wall until the gates open.
 - **Everyone drops in together, spread out.** When the gates open, the lifts lower every waiting rig at drop points all over the sector. Both sides' rigs ride the same lifts.
-- **How rigs reach the wall.** The humans send theirs up through the old subway and service tunnels, which run under every sector. The Visitors have a few uncrewed cargo landers left on the Ember. The landers drop rigs on the wall and carry loads back up to orbit. No Visitor has ever ridden one down.
-- **Up to eight rigs, and bots fill the rest.** The old relay can only carry a few links into a sector at once. Free links go to rigs already waiting at the lift heads, whether anyone is flying them or not.
+- **How rigs reach the wall.** The humans send theirs up through the old subway and service tunnels, which run under every sector. The Visitors have a few uncrewed cargo landers left on the Ember. The landers drop rigs on the wall and carry loads back up to orbit. No Visitor has ever ridden one down. Yours are built in the station's workshop and walk along the wall to the lift heads.
+- **Up to eight rigs, and bots fill the rest.** The relay station can only carry a few links into a sector at once. Free links go to rigs already waiting at the lift heads, whether anyone is flying them or not.
 - **Joining late.** A live operator bumps a rig on autopilot off its link, so early on, a bot makes room. For a while after that the lifts still lower late rigs. Near the end every lift is needed for loads going out, so a late rig waits for the next sector.
 
 ### Your rig
@@ -142,22 +163,24 @@ Every rule in the game has a reason in the world. This is the full list. When ad
 - **The kill bounty is paid at once, and kept even if you go down later.** Both sides pay operators for every rival rig they take down, because fewer rigs in the city means more parts next time. The kill is logged on the relay the moment it happens.
 - **The last rig standing gets a bonus, but still has to get out.** With nobody left to fight, it has the whole field to strip. The sweep still comes.
 
-### At home
+### At the station
 
-- **The stash.** Your side's stores.
-- **New operators start with 300 salvage.** The workshop's allowance for a new operator.
-- **The gear you get out with is your next kit. Go down, and you start from your build again.** A rig that comes home comes home with its gear fitted.
-- **Builds: the scavenger is free; the others are unlocked by a relic set, then cost salvage each launch.** Builds are the workshop's patterns. A rig is built fresh for every launch, and the parts come out of the stores. The workshop only builds its better patterns for operators who've earned its trust, and bringing home a full set of relics earns it.
+- **The stash.** Your pay, in parts, kept in the station. Clients pay you for every load you bring out, and the station's air plant runs on the same parts.
+- **A new keeper starts with 300 salvage.** It's what the keeper before you left in the stores.
+- **The gear you get out with is your next kit. Go down, and you start from your build again.** A rig that comes home comes back to the station with its gear fitted. Both makes fit both frames, so it goes on your next rig whichever side you fly for.
+- **Builds cost salvage each launch.** You build every rig in the station's workshop, from your own stash. The scavenger is free because the client sends you the bare frame.
+- **Builds are unlocked by a set of relics, for both sides at once.** A client teaches you a better pattern once you've earned their trust, and a full set of relics earns it. You're the only one who knows both makes, so a pattern you learn from one side you can build in the other's make too.
 - **SCROUNGER: more salvage from crates.** The scavenger pattern is built around its sorting arms.
-- **QUICK HANDS and DEEP POCKETS.** Trust again: the workshop fits you better tools, and home pays more for your loads.
-- **Plating.** Hull plating the workshop fits to your rig for good.
-- **A relic you already have pays salvage.** Home trades it.
-- **The day's wanted relic.** Somebody at home is asking for it today.
-- **Your first extraction each day pays double, and the streak.** The day's first load goes straight to the scrubbers, and it's paid double. The workshop keeps count of who comes home day after day.
+- **QUICK HANDS and DEEP POCKETS.** Trust again: a client teaches you better tools, or pays you a better rate.
+- **Plating.** Armor you fit to every rig you build, for good.
+- **The archive shows the reading of the side you flew for.** When a relic comes home, the client tells you what it means to them. To hear the other side's reading, bring the same relic home for them.
+- **A relic you already have pays salvage.** The client pays you for it anyway, and trades it.
+- **The day's wanted relic.** One of your clients is asking for it today.
+- **Your first extraction each day pays double, and the streak.** A client's first load of the day goes straight to the scrubbers or the heaters, and they pay double for it. They notice who comes back day after day.
 
-### Playing both sides
+### Who you fly for
 
-The player can fly for either side at any launch, and the stash, plating, archive and record carry across both. That's a game convention, there so a player can read both halves of the story. In the world they're two different operators who never meet. No text in the game should say that one person flies for both.
+You can take either side's job at any launch. The stash, plating, archive and record are yours, not theirs, so they carry across both. See Who you are.
 
 ### No reason needed
 
@@ -210,16 +233,30 @@ The flowers grow best in the craters, along the line where the Ember's debris ca
 
 ---
 
-## Operators
+## People
 
-The four named operators the archive mentions. All four also turn up in matches as rigs on the relay. Whether anyone is flying them is never said.
+**The keeper.** The player. See Who you are.
 
-- **Kade** (human). A Shelter Nine operator in his forties, and Nine's most experienced. He found the Visitor seed pod in the yard. He's sure the Visitors are the enemy, and he can't explain anything he's found.
+**The voices on the link.** One person on each side gives the keeper jobs. Players hear them on every launch (see The voices).
+
+- **Hale** (human). Nine's dispatcher. On the Night, Hale was the late-night host at WKRL 88.1, and the last broadcast is Hale's voice. Hale has run Nine's radio room ever since, and hasn't broadcast a word. Warm, tired, and loyal to the council, without knowing what the council knows.
+- **Ixil** (Visitor). The oldest operator on the Ember. Ixil was on watch the night the warhead hit, and has never met a human, only their fire. Ixil's hands are too slow to fly well now, so Ixil keeps the Ember's flight schedule and hires the keeper. Ixil has heard ten thousand human songs, and asks about them.
+
+**Operators.** The other named people the archive mentions. All of them also turn up in matches as rigs on the relay. Whether anyone is flying them is never said.
+
+- **Kade** (human). Nine's most experienced operator, in his forties. He found the Visitor seed pod in the yard. He's sure the Visitors are the enemy, and he can't explain anything he's found.
 - **Juno** (human). A young operator who was born after the Night. She keeps a private log about a Visitor rig she keeps seeing at the river. She has found her own name woven into a Visitor wreck.
-- **Ixil** (Visitor). The oldest operator on the Ember. Ixil was on watch the night the warhead hit, and has never met a human, only their fire.
 - **Thessa** (Visitor). Tends the cabins on Deck Seven, where it's getting colder. She flies rigs for heater copper. She weaves the name of every human operator she shoots down into the cloth of her own rig, the way the Visitors mark their own dead.
 
 The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable, Ash, Oro, Quill, Ume) are call signs, and could be anyone on either side. A call sign on the relay tells you nothing about who's behind it.
+
+**Arcs.** Each character's story moves one step at a time, one step a season at most, through relics, logs and voice lines. These are the planned steps. Don't skip ahead.
+
+- **Hale:** asks the keeper to look for Shelter Four's rigs. Finds out Nine's council kept the launch records sealed. Has to decide whether to tell Nine. Broadcasts again.
+- **Ixil:** asks the keeper what a song means. Asks whether the humans know the Ember never fired. Asks the keeper to carry a letter.
+- **Kade:** burns a Visitor letter and keeps one thread. Finds the launch records. His rig keeps flying after his link goes quiet, and nobody on Nine says why.
+- **Juno:** keeps seeing the river rig. Finds her name. Learns to tie a name in thread, and leaves Thessa's in a wreck.
+- **Thessa:** Deck Seven is sealed, and she moves to Deck Four. She stops firing at the rig by the river. She finds her own name tied into a wreck, in a hand that isn't one of theirs.
 
 ---
 
@@ -235,6 +272,13 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, flying rigs in double shifts. *Visitors:* the star-lamp, Thessa's log. *Humans:* nothing. The humans have no way to know.
 7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been flying themselves for years: looting, fighting, heading for the lifts, with no one in the chair. *Both:* the logs about rigs that kept going, the cold star-lamp.
 8. **The two clocks.** The Ember's orbit is decaying, and it will come down in about forty years. Nine's scrubbers will fail in about the same time. Both sides will have to come up onto the same surface at around the same time, and neither knows the other's deadline. *Humans:* the scrubber logs. *Visitors:* the orbit logs.
+9. **Neither side knows the keeper works for the other.** Nine thinks you're a human from another shelter, working for parts. The Ember knows you're human and hires you anyway. Ixil suspects you fly for Nine, and hasn't asked. The player knows from the first launch; the characters may never know.
+
+### The open question
+
+**Who amended the Seal's orders?** Eleven years after the Night, someone changed the Seal's standing order: the gate window cut to three minutes, and the sentries sent to guard the vaults first. The amendment was authorized from the keeper's own station. It might have been the keeper before you. It might not.
+
+Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks run out. Whoever it was, it wasn't a villain, and it wasn't the Visitors: they've never been inside the wall.
 
 ---
 
@@ -320,6 +364,13 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 > STORES WITHIN THE WALL ARE TO BE GUARDED UNTIL RELIEVED.
 > AT GATE CLOSE, THE SECTOR IS CLEARED.
 > THIS ORDER STANDS UNTIL RESCINDED.
+
+**Amendment** (found on a second card behind the first, in one sentry out of many, dated eleven years after the Night)
+
+> AMENDMENT 1 TO STANDING ORDER.
+> GATE WINDOW REDUCED TO THREE MINUTES.
+> SENTRIES TO GUARD VAULTS FIRST.
+> AUTHORIZED: RELAY STATION, NORTH WALL.
 
 ---
 
@@ -473,9 +524,74 @@ The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what t
 
 ---
 
+## The voices
+
+Hale and Ixil each say one line on the launch screen before a launch, and one when your rig comes home or goes down. Every player hears these, including the ones who never open the archive, so they carry the story's tone.
+
+- One line, short enough to read in a second. They're on the link, not giving speeches.
+- They talk about the job: parts, cold, air, the gates. They never explain the lore.
+- Each one shows they're decent people with a reason to fly. Neither one is ever cruel about the other side. Hale is wary, and Ixil is careful.
+- The first line under *Launch* is the one a new player hears on their very first launch. Together with the first log of each side, it's the first minute of the story: the hint that the other rigs aren't monsters.
+
+These lines are copied word for word into `shared/lore.js`, like the logs.
+
+**Hale**
+
+*Launch*
+
+    HALE: KEEPER. NINE NEEDS COPPER. WATCH FOR THE YELLOW ONES.
+    HALE: SCRUBBER 4 IS DOWN AGAIN. BRING BACK WIRE.
+    HALE: THE COUNCIL WANTS RELICS. DON'T ASK ME WHY.
+    HALE: STAY OFF THE PLAZA. GET OUT BEFORE THE GATES.
+    HALE: THE KIDS ARE COUNTING YOUR LOADS. NO PRESSURE.
+    HALE: IF YOU SEE A RIG FROM SHELTER FOUR, TELL ME.
+    HALE: KADE'S OUT THERE TODAY. DON'T SHOOT HIM BY MISTAKE.
+
+*Home*
+
+    HALE: LOAD'S IN. THAT'S A WEEK OF AIR.
+    HALE: THE KIDS SAW IT COME DOWN THE TUNNEL.
+    HALE: GOOD. SAME TIME TOMORROW.
+    HALE: THE COUNCIL SAYS THANKS. I SAY IT LOUDER.
+
+*Down*
+
+    HALE: RIG'S GONE. THE CELL CAME BACK. IT ALWAYS DOES.
+    HALE: DON'T TAKE IT HARD. THE CITY WINS MOST DAYS.
+    HALE: WE'LL BUILD ANOTHER. WE ALWAYS DO.
+    HALE: YOU'RE STILL ON THE WALL. THAT'S WHAT MATTERS.
+
+**Ixil**
+
+*Launch*
+
+    IXIL: KEEPER. WE NEED FILTERS. THE OTHER RIGS ARE COLD TOO.
+    IXIL: DECK SEVEN IS COLDER. WE NEED COPPER.
+    IXIL: IF A RIG CARRIES WHITE CLOTH, DO NOT FIRE.
+    IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.
+    IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.
+    IXIL: BRING BACK WHAT THEY LEFT. WE WILL KEEP IT WELL.
+    IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE.
+
+*Home*
+
+    IXIL: THE LANDER IS UP. THANK YOU, KEEPER.
+    IXIL: WE WILL BE WARM THIS CYCLE.
+    IXIL: THESSA SAYS THANK YOU. SHE DOES NOT SAY IT OFTEN.
+    IXIL: IT IS ALL HERE. WE WILL USE ALL OF IT.
+
+*Down*
+
+    IXIL: THE RIG IS GONE. WE WILL TIE ITS NAME.
+    IXIL: DO NOT BE SORRY. WE ARE USED TO LOSING THINGS.
+    IXIL: THE CELL CAME UP. ONE THING ALWAYS COMES HOME.
+    IXIL: REST, KEEPER. THE GATES WILL OPEN AGAIN.
+
+---
+
 ## Operator logs
 
-One line each, shown on the launch screen: your own side's, and now and then one that could be either side's.
+One line each, shown on the launch screen: what the keeper overhears on the relay. Your client's side, and now and then a line that could be either side's. The first line of each side's list is the one a new player sees on their first launch.
 
 **Humans**
 
@@ -496,11 +612,11 @@ One line each, shown on the launch screen: your own side's, and now and then one
 
 **Visitors**
 
+    LOG: WE TAKE WHAT WE NEED. THEY TAKE WHAT THEY NEED.
     LOG: THE AIR IS THINNER. WE GO DOWN AGAIN.
     LOG: WE NEVER LANDED.
     LOG: THREE MORE CABINS SEALED THIS CYCLE.
     LOG: ANOTHER LAMP IN THE CORRIDOR TONIGHT.
-    LOG: WE TAKE WHAT WE NEED. THEY TAKE WHAT THEY NEED.
     LOG: A HUMAN RIG CARRIED A MUSIC BOX PAST ME. I LET IT.
     LOG: THE ORBIT IS LOWER THAN LAST YEAR.
     LOG: THEIR TIDE STILL COMES IN TWICE A DAY.
@@ -521,14 +637,34 @@ One line each, shown on the launch screen: your own side's, and now and then one
 
 ---
 
-## Where the story can go
+## Seasons
 
-Threads that are set up and not paid off. Use them for events, new relic sets or modes. Don't resolve more than one at a time, and never resolve them in a single line of text.
+The story moves in seasons. A season is a few months in the world. Each one brings:
+
+- one new relic set of four, with both readings, unlocking something new;
+- a few new logs and voice lines;
+- one step on each clock (Nine's scrubbers lose a percent, the Ember's orbit drops a kilometer, the station's air plant loses a little);
+- one step in one or two characters' arcs;
+- at most one open thread moved forward, and none of them closed until the end.
+
+The two clocks are the whole run. When they run out, both sides have to come up onto the same ground, and the keeper is the only one who knows both are coming. That's the ending. Don't write it until it's close.
+
+**The first seasons**
+
+1. **Shelter Four.** Rigs marked with Shelter Four's number come back onto the relay. Nobody answers on Four's channel. Hale asks the keeper to look. The question: is anyone flying them? *Relic set: things from Four.*
+2. **The amendment.** A sentry is downed and its second card turns up. Ixil asks what "north wall" means. The keeper's own station is the answer, and that's all the season says. *Relic set: things from the quarantine.*
+3. **The river.** Deck Seven is sealed and Thessa moves to Deck Four. Juno ties Thessa's name into a wreck. Neither knows the other has seen it. *Relic set: things from the river.*
+4. **The lost lander.** One of the Ember's last landers doesn't come back. Ixil's loads come home slower, and the orbit is lower. Hale hears a song on the relay that no one at Nine is playing. *Relic set: things that fell from the sky.*
+
+## Open threads
+
+Threads that are set up and not paid off. Seasons move them, one at a time, and never resolve one in a single line of text.
 
 - **The two clocks.** Both deadlines are about forty years out. Logs can count them down, a percent or a kilometer at a time, without either side ever learning about the other's.
 - **Shelter Four.** It called once and went quiet. Its rigs might still be on the relay.
 - **The river rig.** The Visitor rig Juno keeps seeing at the river. It could be Thessa. It could be nobody.
-- **A first message.** Someday someone on one side will find a way to say something the other side can read. The Visitors have been trying for twenty-three years: letters, thread, lights, a rule for white cloth.
+- **A first message.** Someday one side will say something the other can read. The Visitors have been trying for twenty-three years: letters, thread, lights, a rule for white cloth. The keeper is the only one who could carry it.
+- **Who amended the Seal's orders.** See The open question.
 - **The flowers.** They're spreading. Someday they'll reach a shelter's air intake, or someone will grow one on the Ember from pollen on a rig.
 - **Rigs with no one behind them.** How many are there? Is Kade still alive?
 
@@ -543,4 +679,5 @@ Threads that are set up and not paid off. Use them for events, new relic sets or
 - **Small, specific and ordinary.** A coffee ring on page 40 does more than a paragraph about the end of the world.
 - **Plain words.** No made-up words where a real one works. The Visitors aren't mystical: they're tired, practical people who learned English off the radio. If a sentence needs reading twice, rewrite it.
 - **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest readings do it.
-- **Names:** humans say "the Visitors", "the ship", "the Night", "the Seal", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers". Nobody says "aliens".
+- **The keeper never speaks, and is never described.** Write what the keeper hears, not what the keeper thinks.
+- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the Seal", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers". Nobody says "aliens".
