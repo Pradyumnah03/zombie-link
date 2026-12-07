@@ -608,11 +608,15 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (by && c.t >= 1) {
         c.open = true;
         const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv;   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
-        const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
-        drop('g', lootBag.next());
-        if (c.vault) drop('r', '?');   // named when it's picked up
-        if (random() < 0.35) drop('g', lootBag.next());
-        if (random() < 0.4) drop('m', 50);
+        const got = [['g', lootBag.next()]];
+        if (c.vault) got.push(['r', '?']);   // named when it's picked up
+        if (random() < 0.35) got.push(['g', lootBag.next()]);
+        if (random() < 0.4) got.push(['m', 50]);
+        // laid out in a row on the crate's open side (away from the building it stands by), so each piece shows
+        const wall = walls.filter(w => w.k === 'b').map(w => ({ w, d: Math.hypot(clamp(c.x, w.x, w.x + w.w) - c.x, clamp(c.y, w.y, w.y + w.h) - c.y) })).sort((a, b) => a.d - b.d)[0];
+        let ux = 0, uy = 1;
+        if (wall && wall.d < 40) { const w = wall.w, nx = c.x - clamp(c.x, w.x, w.x + w.w), ny = c.y - clamp(c.y, w.y, w.y + w.h), l = Math.hypot(nx, ny) || 1; ux = nx / l; uy = ny / l; }
+        got.forEach(([k, val], i) => { const o = (i - (got.length - 1) / 2) * 18; addItem(c.x + ux * 22 - uy * o, c.y + uy * 22 + ux * o, k, val); });
       }
     }
     // walk over med kits to heal. Gear is a choice: players get an offer to equip it,
@@ -669,7 +673,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (type === 'equip') {   // take the gear you're standing on; what you had drops in its place
       const it = items.find(i => i.id === d.id && i.k === 'g');
-      if (it && p.state === 'in' && dist(p, it) < 40) equip(p, it);
+      if (it && p.state === 'in' && dist(p, it) < 48) equip(p, it);   // (the phone's loot card offers what's within 46)
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone

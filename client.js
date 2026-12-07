@@ -9,7 +9,7 @@ import { zzfx, ZZFX } from 'zzfx';
 import * as S from './shared/sim.js';
 const PX = 3;                                    // screen px per art pixel
 const { GEAR, SLOTS, PAD_R, EXTRACT } = S;   // the gear table and extraction sizes are shared with the server
-let room = null, me = 0, walls = [], offerId = 0, watchId = 0, wonMatch = -1;
+let room = null, me = 0, walls = [], watchId = 0, wonMatch = -1;
 let dpr = window.devicePixelRatio || 1;
 
 // ---------- a tiny 3x5 pixel font (5 rows of 3) ----------
@@ -382,10 +382,56 @@ function pickBuild(id) {
 }
 pickBuild(build);
 
-document.querySelector('#offer button').addEventListener('pointerdown', e => {
-  e.preventDefault(); e.stopPropagation();
-  if (room && offerId) room.send('equip', { id: offerId });
+// ---------- the loot card ----------
+// Every piece of gear within reach gets a tab; the picked one is shown against what you have in that slot, stat by
+// stat, with bars (scaled to the best of that slot's gear) and an arrow where the new one is better or worse.
+const card = document.getElementById('offer'), tabsEl = card.querySelector('.tabs'), equipBtn = card.querySelector(':scope > button');
+let lootIds = [], lootPick = 0, cardKey = '';
+const REACH = 46;   // a little inside the server's 48 (see 'equip' in game.js), so the button never offers what the server would refuse
+const statsOf = g => !g ? [] : g.slot === 'weapon'
+  ? [['HIT', g.dmg * (g.pellets || 1) + (g.blast ? g.dmg * 0.5 : 0)], ['RATE', g.rate], ['RANGE', g.range], ['AIM', 1 - g.spread * 4], ['SPEED', 1 + (g.move || 0)]]   // HIT: one shot, every pellet (a blast counts a bit more: it hits a crowd)
+  : g.slot === 'armor' ? [['ARMOR', g.ar], ['SPEED', 1 + (g.move || 0)]] : [];
+const TOP = {};   // the best of each stat in each slot, for the bars
+for (const g of Object.values(GEAR)) for (const [k, v] of statsOf(g)) TOP[g.slot + k] = Math.max(TOP[g.slot + k] || 0, v);
+function gearCol(g, other, head) {
+  const st = statsOf(g), ot = Object.fromEntries(statsOf(other));
+  const rows = st.map(([k, v]) => {
+    const top = TOP[g.slot + k], w = Math.max(4, Math.round(100 * Math.max(0, v) / top)), o = ot[k] ?? (k === 'SPEED' ? 1 : 0);
+    const mark = head === 'NEW' && Math.abs(v - o) > top * 0.02 ? (v > o ? '<b class="up">▲</b>' : '<b class="dn">▼</b>') : '<b></b>';
+    return `<div class="st">${k}<div class="bar"><i style="width:${w}%;background:${g.color}"></i></div>${mark}</div>`;
+  }).join('');
+  return `<div class="hd">${head}</div><div class="nm" style="color:${g ? g.color : '#6a6052'}">${g ? g.name : 'NOTHING'}</div><div class="ds">${g ? g.desc : ''}</div>${rows}`;
+}
+function pickLoot(i) { lootPick = lootIds[(i + lootIds.length) % lootIds.length] || 0; cardKey = ''; }
+function equipLoot() { if (room && lootPick) room.send('equip', { id: lootPick }); }
+equipBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); equipLoot(); });
+tabsEl.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); lootPick = +b.dataset.id; cardKey = ''; });
+addEventListener('keydown', e => {   // on a keyboard: E takes it, Q looks at the next one
+  if (e.target.tagName === 'INPUT' || e.metaKey || !lootIds.length) return;
+  if (e.code === 'KeyE') { e.preventDefault(); equipLoot(); }
+  if (e.code === 'KeyQ') { e.preventDefault(); pickLoot(lootIds.indexOf(lootPick) + 1); }
 });
+// what's in reach, and the card for it (rebuilt only when something on it changes)
+function updateLoot(self, st, at) {
+  const near = [];
+  if (self.s === 'in') st.items.forEach((it, id) => { if (it.k === 'g' && GEAR[it.v] && Math.hypot(it.x - at.x, it.y - at.y) < REACH) near.push({ id: +id, v: it.v, d: Math.hypot(it.x - at.x, it.y - at.y) }); });
+  near.sort((a, b) => a.d - b.d);
+  const ids = near.map(n => n.id);
+  if (ids.join() !== lootIds.join()) {   // the pick stays while it's in reach; else the server's offer (never what you just put down), else the nearest
+    lootIds = ids;
+    if (!ids.includes(lootPick)) lootPick = ids.includes(self.offer) ? self.offer : ids[0] || 0;
+  }
+  if (!lootIds.length) { if (card.style.display !== 'none') { card.style.display = 'none'; cardKey = ''; } return; }
+  const kit = [self.weapon, self.armor, self.gadget], it = near.find(n => n.id === lootPick), g = GEAR[it.v], cur = GEAR[kit[SLOTS.indexOf(g.slot)]];
+  const key = [lootIds.join(), lootPick, kit.join()].join('|');
+  if (key === cardKey) return;
+  cardKey = key;
+  card.style.display = 'block'; card.style.borderColor = g.color;
+  tabsEl.innerHTML = near.length > 1 ? near.map(n => `<button data-id="${n.id}" class="${n.id === lootPick ? 'on' : ''}" style="color:${GEAR[n.v].color}">${GEAR[n.v].name}</button>`).join('') : '';
+  card.querySelector('.now').innerHTML = gearCol(cur, g, 'EQUIPPED');
+  card.querySelector('.new').innerHTML = gearCol(g, cur, 'NEW');
+  equipBtn.textContent = (cur ? 'SWAP FOR ' : 'EQUIP ') + g.name + (TOUCH ? '' : ' [E]');
+}
 
 // ---------- the scene ----------
 class Battle extends Phaser.Scene {
@@ -702,7 +748,8 @@ class Battle extends Phaser.Scene {
 
     // loot on the ground
     let near = null, nd = 130;   // only the nearest piece of gear shows its name
-    st.items.forEach((it, id) => { const d = Math.hypot(it.x - this.camX, it.y - this.camY); if (it.k === 'g' && d > 32 && d < nd) { nd = d; near = id; } });
+    { const sp = pos(self);   // (gear in reach is named on the loot card instead)
+      st.items.forEach((it, id) => { const d = Math.hypot(it.x - sp.rx, it.y - sp.ry); if (it.k === 'g' && d > REACH && d < nd) { nd = d; near = id; } }); }
     st.items.forEach((it, id) => {
       const X = P(it.x), Y = P(it.y) + Math.round(Math.sin(now / 250 + it.x) * 0.8);
       lo.fillStyle(0, 0.45); lo.fillRect(X - 3, P(it.y) + 1, 7, 1);
@@ -880,19 +927,8 @@ class Battle extends Phaser.Scene {
       rect(mx - 3, my - 3, 7, 7, blink ? 0xff3a2a : 0x7a1a10); rect(mx - 1, my - 1, 3, 3, hex(p.color));
     }
 
-    // the equip card: stand on gear to see how it compares, tap to swap
-    const offer = self.s === 'in' && self.offer ? st.items.get(String(self.offer)) : null;
-    const card = document.getElementById('offer');
-    if (!offer) { if (offerId) { card.style.display = 'none'; offerId = 0; } }
-    else if (offerId !== self.offer && GEAR[offer.v]) {
-      offerId = self.offer;
-      const g = GEAR[offer.v], cur = GEAR[kitOf(self)[SLOTS.indexOf(g.slot)]];
-      card.style.display = 'block'; card.style.borderColor = g.color;
-      card.querySelector('.slot').textContent = g.slot.toUpperCase();
-      card.querySelector('.nm').textContent = g.name; card.querySelector('.nm').style.color = g.color;
-      card.querySelector('.ds').textContent = g.desc;
-      card.querySelector('.vs').textContent = cur ? `Now: ${cur.name} (${cur.desc.toLowerCase()})` : 'Now: nothing';
-    }
+    // the loot card: every piece of gear in reach, against what you have (from where your rig shows: it's predicted)
+    { const sp = pos(self); updateLoot(self, st, { x: sp.rx, y: sp.ry }); }
 
     const waiting = st.phase !== 'live';   // the build picker: before a launch and on the results, not over a feed you're watching
     if ((buildBar.style.display === 'grid') !== waiting) { buildBar.style.display = waiting ? 'grid' : 'none'; this.barTop = waiting ? buildBar.getBoundingClientRect().top : h; }
