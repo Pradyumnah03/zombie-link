@@ -132,7 +132,8 @@ const S = (await import('../shared/sim.js')).default;
   const s0 = C.salvage, drop = g3.items.find(i => i.k === 's'), dv = drop.v; step(0.2, () => { at(A, 0, 0); at(C, drop.x, drop.y); });
   ok(C.salvage === s0 + dv, 'walking over salvage picks it up');
   g3.pads.push({ x: 0, y: 0, open: true, at: 0 });
-  step(0.1); ok(g3.feed.some(f => /CALLED THE LIFT/.test(f.text)), 'stepping on an open pad calls the lift, and everyone is told');
+  step(0.5); ok(!g3.feed.some(f => /CALLED THE LIFT/.test(f.text)), 'walking across a pad doesn\'t call the lift');
+  step(G.CALL_ARM); ok(g3.feed.some(f => /CALLED THE LIFT/.test(f.text)), 'standing on an open pad a moment calls the lift, and everyone is told');
   step(G.EXTRACT / 2); g3.damageRaider(A, 1, C); step(1);
   ok(A.state === 'in' && A.ext > G.EXTRACT / 2, 'a hit doesn\'t stop a called lift: hold the pad');
   const carried = A.salvage; step(G.EXTRACT / 2);
@@ -167,7 +168,7 @@ const S = (await import('../shared/sim.js')).default;
   ok(A.relics.length === 0 && g4.items.filter(i => i.k === 'r' && i.v === 'A PAPER CRANE').length === 1, 'a downed drone drops its relics, by name');
   const r = g4.items.find(i => i.k === 'r'); step(0.2, () => { at(B, r.x, r.y); at(C, -600, 0); });
   g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
-  step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
+  step(G.EXTRACT + G.CALL_ARM + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
   ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
 }
 { // vaults: the only relics; slow to crack, loud, and they hand out what you're missing; the archive's sets unlock things
@@ -311,7 +312,7 @@ const S = (await import('../shared/sim.js')).default;
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
   A.kit.weapon = 'rail'; A.kit.gadget = 'stim'; A.kit.armor = ''; g.pads.push({ x: 0, y: 0, open: true, at: 0 });
-  const seen = []; step(G.EXTRACT + 0.5, () => { seen.push(...g.events); at(A, 0, 0); at(B, 900, 900); }); seen.push(...g.events);
+  const seen = []; step(G.EXTRACT + G.CALL_ARM + 0.5, () => { seen.push(...g.events); at(A, 0, 0); at(B, 900, 900); }); seen.push(...g.events);
   const ev = seen.find(e => e[0] === 'e' && e[1] === A.id);
   ok(A.state === 'out' && A.carry && A.carry.weapon === 'rail' && A.carry.gadget === 'stim' && A.carry.armor === undefined && ev && ev[4] && ev[4].weapon === 'rail',
     'extracting keeps the gear you got out with (and tells the phone)');
@@ -399,11 +400,11 @@ const S = (await import('../shared/sim.js')).default;
   const g = makeMatch({ seed: 9 }), A = g.addPlayer('A', false);
   g.newMatch(); g.walls = []; g.crates = []; g.items = [];
   const [t] = g.sentries; g.sentries = [t];
-  Object.assign(t, { x: 1000, y: 0, lx: 1000, ly: 0, home: { x: 1000, y: 0 }, tgt: null, alert: null }); t.col.setTranslation({ x: 1000, y: 0 });
+  Object.assign(t, { x: 850, y: 0, lx: 850, ly: 0, home: { x: 850, y: 0 }, tgt: null, alert: null }); t.col.setTranslation({ x: 850, y: 0 });
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   g.pads.push({ x: 0, y: 0, open: true, at: 0 });
   for (let i = 0; i < 45; i++) { at(A, 0, 0); g.update(); }
-  ok(t.alert && Math.hypot(t.alert.x, t.alert.y) < 30 && t.x < 1000, `the Seal hears a called lift from far off, and comes (sentry at ${t.x | 0})`);
+  ok(t.alert && Math.hypot(t.alert.x, t.alert.y) < 30 && t.x < 850, `the Seal hears a called lift from far off, and comes (sentry at ${t.x | 0})`);
   g.dispose();
 }
 { // the bag: slots of 50 salvage or one relic. Full is full

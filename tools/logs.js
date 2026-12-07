@@ -40,7 +40,7 @@ for (const l of raw) { const i = l.indexOf('stat {'); if (i < 0) continue; try {
 ev.sort((a, b) => a.at.localeCompare(b.at));
 const SINCE = arg('since', '');
 if (SINCE) { const i = ev.findIndex(e => (e.v || '').startsWith(SINCE)); ev = i < 0 ? [] : ev.slice(i); }
-const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life'), games = ev.filter(e => e.t === 'match');
+const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life'), games = ev.filter(e => e.t === 'match'), liftsLog = ev.filter(e => e.t === 'lift');
 if (!lives.length && !joins.length) { console.log(`no play logged ${FILE ? 'in ' + FILE : `in the last ${DAYS} days`}`); process.exit(0); }
 
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
@@ -96,6 +96,7 @@ console.log(`  the gates       got out with median ${pct(has(lives.filter(got), 
 // was the loot found? the share of each match's crates opened (target 75-95%: most of it, but not every last box)
 const found = games.filter(g => g.crates).map(g => g.opened / g.crates);
 if (games.length) console.log(`  loot found      ${games.length} matches: median ${(100 * pct(found, 0.5)).toFixed(0)}% of crates opened (people ${(100 * pct(games.filter(g => g.crates).map(g => g.byPeople / g.crates), 0.5)).toFixed(0)}%), vaults ${(100 * sum(games, g => g.vaultsOpened) / Math.max(1, sum(games, g => g.vaults))).toFixed(0)}%; median ${pct(games.map(g => g.gearLeft), 0.5)} pieces of gear left lying`);
+if (liftsLog.length) { console.log('  the lift (lifts a person held)'); for (const l of require('./lift').liftReport(liftsLog, '    ')) console.log(l); }
 const downs = lives.filter(l => l.outcome === 'down' && l.by !== 'gates'), tally = (a, f) => { const o = {}; for (const l of a) { const k = f(l) || '?'; o[k] = (o[k] || 0) + 1; } return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(100 * v / a.length).toFixed(0)}%`).join(', '); };
 if (downs.length) {
   console.log(`  downed where    ${tally(downs, l => l.where)}`);

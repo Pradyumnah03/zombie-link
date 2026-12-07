@@ -60,7 +60,7 @@ const T = {
   // (tuned on the bot scorecard: sentries down about 1 rig in 5, about 40% get out, and about 40% of lives end with a full bag)
   // Each guards a post: a vault first, then a crate, patrolling within guard of it; it goes no farther than leash from
   // its post after a sound or a rig (a called lift excepted), and takes a new post once its own is looted
-  SEAL: { per: 0.45, hp: 280, speed: 0.55, patrol: 0.6, sight: 300, hear: 650, vault: 900, call: 1400, acquire: 0.5, guard: 140, leash: 450,
+  SEAL: { per: 0.45, hp: 280, speed: 0.55, patrol: 0.6, sight: 300, hear: 650, vault: 900, call: 900, acquire: 0.5, guard: 140, leash: 450,
     W: { range: 280, dmg: 6, rate: 1.6, spread: 0.06, speed: 650, hold: 0.6 }, salvage: [10, 25], respawn: 45 },
 };
 const tune = JSON.parse(process.env.TUNE || '{}');
@@ -68,7 +68,7 @@ for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, GATES, GATE_WARN, PADS,
   LAST_BONUS, CRATE_SALVAGE, DMG, SEAL, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL, CRATE_AREA, STYLES, COVER_AT } = T;
-const { EXTRACT, PAD_R, BAG, STACK } = S;
+const { EXTRACT, PAD_R, BAG, STACK } = S, CALL_ARM = 1;   // CALL_ARM: seconds on an open pad before the lift is called
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
 const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS } = S, SEARCH_TIME = 1;
@@ -118,7 +118,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   let players = {}, bullets = [], items = [], crates = [], walls = [], pads = [], sentries = [];
   let noise = [];   // recent gunshots ({x, y, t, who}): bots hear them
   let matches = [];   // how each match's loot went (for the play log): queued at its end, taken by the server
-  let lives = [];   // how each person's life in the field went, for the server's log (drained there)
+  let lives = [];
+  let calls = [];   // how each called lift went (see updateCalls), for the server's log and the balance tool (drained there)   // how each person's life in the field went, for the server's log (drained there)
   let districtsOf = [];   // the city's district centres ({x, y, k}); a point belongs to the nearest
   const districtAt = pt => districtsOf.length ? districtsOf.reduce((m, c) => (dist(c, pt) < dist(m, pt) ? c : m)).k : '';
   let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
@@ -347,6 +348,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const soak = Math.min(p.ar / shred, d); p.ar -= soak * shred; p.hp -= d - soak;
     if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); }
     if (src && src.log && src !== p) { src.log.dealt += d; src.log.hits++; }
+    if (p.holding) { p.holding.hits++; p.holding.firstHit ??= +(time - p.holding.t).toFixed(1); }   // shot while holding a called pad
     p.hurtT = p.hitT = time;   // (hitT: the white flash; a hit doesn't stop a called lift: hold the pad)
     if (S.does(p.kit.gadget) === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
@@ -369,6 +371,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       foeGun: src ? (src.sentry ? 'seal' : src.kit.weapon) : '', range: src ? Math.round(dist(src, p)) : null, foeHp: src ? Math.round(src.hp + src.ar) : null });
   }
   function killRaider(p, src) {
+    if (p.holding) p.holding.downed++;
     const by = src ? src.name : 'THE GATES';
     p.place = raiders().length;   // 1 + how many are still standing after you
     endLife(p, 'down', src ? (src.sentry ? 'seal' : src.bot ? 'bot' : 'person') : 'gates', src);
@@ -417,7 +420,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const gatesLeft = () => Math.max(0, GATES - time);
   function closeGates() {
     say('THE GATES ARE CLOSED');
-    for (const d of pads) { d.open = false; d.call = null; }
+    for (const d of pads) { d.open = false; endCall(d, []); }
     const left = raiders(), place = left.length;
     for (const p of left) killRaider(p, null);
     for (const p of left) p.place = Math.max(2, place);   // everyone caught out ties (and caught is never a win, even alone)
@@ -487,21 +490,34 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   // the lift: a rig on an open pad calls it (everyone is told, and the Seal hears it), and every rig still on the pad
   // EXTRACT seconds later leaves with what it carries. Too close to the gates for a lift to come, a pad shuts
+  // Each call is also a record (calls, for the play log and the balance tool): who held the pad, whether anyone shot
+  // them there (hits), who went down on it, whether a sentry got there, and who rode the lift out
   function updateCalls(rs) {
-    for (const p of rs) p.ext = 0;
+    for (const p of rs) { p.ext = 0; p.holding = null; }
     for (const d of pads) {
       if (!d || !d.open) continue;
       const on = rs.filter(p => p.state === 'in' && dist(p, d) < PAD_R);
       if (!d.call) {
         if (gatesLeft() < EXTRACT + 0.5) { d.open = false; d.shut = true; continue; }
-        if (on.length && time >= (d.cool || 0)) { d.call = { t: time, n: 0 }; say(`${on[0].name} CALLED THE LIFT`); }
+        d.arm = on.length ? (d.arm || 0) + DT : 0;   // a rig has to stand on it a moment: walking across doesn't call it
+        if (on.length && d.arm >= CALL_ARM && time >= (d.cool || 0)) {
+          d.call = { t: time, n: 0, held: new Set(), hits: 0, downed: 0, seal: null, firstHit: null };
+          say(`${on[0].name} CALLED THE LIFT`);
+        }
       }
       if (!d.call) continue;
-      const left = time - d.call.t;
-      if (left >= d.call.n) { d.call.n++; noise.push({ x: d.x, y: d.y, t: time, who: on[0] || null, loud: SEAL.call }); }   // the Seal hears it, every second
-      for (const p of on) p.ext = left;
-      if (left >= EXTRACT) { for (const p of on) extract(p); d.call = null; d.cool = time + 3; }
+      const c = d.call, left = time - c.t;
+      if (left >= c.n) { c.n++; noise.push({ x: d.x, y: d.y, t: time, who: on[0] || null, loud: SEAL.call }); }   // the Seal hears it, every second
+      for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); }
+      if (c.seal === null && seal().some(q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);   // a sentry in range of the pad
+      if (left >= EXTRACT) { for (const p of on) extract(p); endCall(d, on); d.cool = time + 3; d.arm = 0; }
     }
+  }
+  function endCall(d, rode) {
+    const c = d.call; d.call = null; if (!c) return;
+    const held = [...c.held];
+    calls.push({ match: matchNo, at: +c.t.toFixed(1), held: held.length, people: held.filter(p => !p.bot).length, rode: rode.length, peopleRode: rode.filter(p => !p.bot).length,
+      hits: c.hits, firstHit: c.firstHit, downed: c.downed, seal: c.seal, gaveUp: held.filter(p => p.state === 'in' && !rode.includes(p)).length, gates: !rode.length && gatesLeft() <= 0 });
   }
   function endMatch(winner) {
     phase = 'over'; overT = 0;
@@ -708,6 +724,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const f = b.foe;
     // badly hurt and losing, or (early on, while still looting) hurt at all: get out of there
     if (!f || f.state !== 'in') return false;
+    if (b.holding && time - b.holding.t > EXTRACT * 0.5) return false;   // the lift is half way here: hold on
     const mine = b.hp + b.ar, losing = mine < (STYLES[b.style] || HUNT).flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
     if (!losing && !early) return false;
     const d = dist(b, f) || 1;
@@ -726,7 +743,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (d > PAD_R * 0.5) { b.dx = (near.x - b.x) / d; b.dy = (near.y - b.y) / d; } else { b.dx = b.dy = 0; }
       return true;
     }
-    const want = b.salvage >= b.greed || bagUsed(b) >= BAG || gatesLeft() < b.leave || (b.salvage > 0 && b.hp + b.ar < 50);
+    const ride = near.call && b.salvage > 0 && dist(b, near) < 350 && dist(b, near) / SPEED < EXTRACT - (time - near.call.t) - 1;   // a lift coming close by, in time to catch it
+    const want = ride || b.salvage >= b.greed || bagUsed(b) >= BAG || gatesLeft() < b.leave || (b.salvage > 0 && b.hp + b.ar < 50);
     const going = b.hold?.name === 'extract' && time < b.hold.until && time - b.hurtT > 1;   // set on it, and not being shot this second
     const busy = !going && b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150;   // a fight right here comes first
     if (!want || busy) return false;
@@ -1032,9 +1050,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
     get pads() { return pads; }, get sentries() { return sentries; }, set sentries(v) { for (const t of sentries) if (!v.includes(t)) dropDrone(t); sentries = v; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, districtAt, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
-    get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, takeMatches() { const m = matches; matches = []; return m; }, get phys() { return phys; }, humans,
+    get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, takeMatches() { const m = matches; matches = []; return m; }, takeCalls() { const c = calls; calls = []; return c; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,
   };
 }
 
-module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, BUILDS, LOOT, GATES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, CALL_ARM, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, BUILDS, LOOT, GATES, LOBBY, BETWEEN, TICK, armorOf };

@@ -191,6 +191,7 @@ class BattleRoom extends Room {
       this.match.update();
       for (const l of this.match.takeLives()) if (!l.bot) stat('life', { room: this.roomId, ...l });
       for (const m of this.match.takeMatches()) if (m.people) stat('match', { room: this.roomId, ...m });   // a match with people in it: was its loot found?
+      for (const c of this.match.takeCalls()) if (c.people) stat('lift', { room: this.roomId, ...c });   // a lift a person held: was it a fight?
       mirror(this.match, this.state);
       this.views();
       // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks.
