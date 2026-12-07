@@ -194,7 +194,9 @@ const rewards = () => S.rewardsOf(archive);
 const isOpen = id => unlocked.has(id) || rewards().has(id);
 const streakNow = () => (lastDay === today() || lastDay === yesterday() ? streak : 0);
 const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]) }); } catch {} };
-const stashLine = () => `Stash: ${stash} salvage  ·  Archive ${archive.length}/${S.RELICS.length}` + (streakNow() ? `  ·  ${streakNow()}-day streak` : '') + (wins ? `  ·  Wins: ${wins}` : '');
+// each part stays whole when the line wraps, and the dot stays with the part before it
+const stashLine = () => [`Stash: ${stash} salvage`, `Archive ${archive.length}/${S.RELICS.length}`, streakNow() && `${streakNow()}-day streak`, wins && `Wins: ${wins}`]
+  .filter(Boolean).map(t => t.replace(/ /g, '\u00a0')).join('\u00a0· ');
 document.getElementById('stash').textContent = stashLine();
 saveStash();
 
@@ -1134,7 +1136,9 @@ document.getElementById('go').onclick = async () => {
     ZZFX.audioContext.resume();   // sound can start now: this is a tap
     await S.initPhysics();
     const client = new Client(location.origin);
-    room = await client.joinOrCreate('battle', { name, build, side, have: archive, plate });   // your picks come with you, in case you drop straight in
+    let anon = '', first = '';   // for the play log: a random id made up on this phone and the day it first played, nothing else
+    try { anon = localStorage.ranon || (localStorage.ranon = Math.random().toString(36).slice(2, 14).padEnd(10, '0')); first = localStorage.rfirst || (localStorage.rfirst = today()); } catch {}
+    room = await client.joinOrCreate('battle', { name, build, side, have: archive, plate, anon, first, touch: TOUCH });   // your picks come with you, in case you drop straight in
     startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');

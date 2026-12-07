@@ -39,6 +39,7 @@ const T = {
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
+  COVER: [240, 12],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
   VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
   DMG: 2,   // every gun's damage times this: fights are short and a couple of good hits decide them
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
@@ -48,7 +49,7 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
-  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE } = T;
+  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
@@ -90,6 +91,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null, pads = [];
+  let lives = [];   // how each person's life in the field went, for the server's log (drained there)
   let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
   const rand = (a, b) => a + random() * (b - a);
@@ -110,6 +112,23 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       else { k = 'c'; [w, h] = random() < 0.6 ? [54, 30] : [30, 54]; }
       const x = Math.round(rand(-lim, lim - w)), y = Math.round(rand(-lim, lim - h));
       if (!fits(x, y, w, h, k === 'c' ? 60 : 90)) continue;
+      out.push({ x, y, w, h, k });
+    }
+    // cover: from open ground, a line of sight that runs past COVER[0] gets a wreck or a stub of wall across it,
+    // somewhere along the way, so most fights have something to duck behind; COVER[1] caps the pieces per 1000x1000
+    const solid = (x, y) => out.some(o => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
+    const [run, per] = COVER, cap = out.length + Math.round(per * (2 * half) * (2 * half) / 1e6);
+    for (let tries = 0; out.length < cap && tries < 4000; tries++) {
+      const x0 = rand(-lim, lim), y0 = rand(-lim, lim), a = rand(0, Math.PI * 2), dx = Math.cos(a), dy = Math.sin(a);
+      if (solid(x0, y0)) continue;
+      let d = 0; while (d < run && !solid(x0 + dx * d, y0 + dy * d) && Math.abs(x0 + dx * d) < lim && Math.abs(y0 + dy * d) < lim) d += 10;
+      if (d < run) continue;   // this line is already broken (or runs off the map)
+      const at = rand(run * 0.35, run * 0.75), cx = x0 + dx * at, cy = y0 + dy * at;
+      let w, h, k;
+      if (random() < 0.35) { k = 'c'; [w, h] = Math.abs(dx) > Math.abs(dy) ? [30, 54] : [54, 30]; }   // a wreck, broadside to the line
+      else { k = 'w'; const L = Math.round(rand(90, 160)); [w, h] = Math.abs(dx) > Math.abs(dy) ? [26, L] : [L, 26]; }   // a stub of wall across it
+      const x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+      if (Math.abs(x) > lim || Math.abs(x + w) > lim || Math.abs(y) > lim || Math.abs(y + h) > lim || !fits(x, y, w, h, 55)) continue;
       out.push({ x, y, w, h, k });
     }
     return out;
@@ -212,19 +231,31 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
+    if (!p.bot) p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
     if (p.state !== 'in') return;
     const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
+    if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); }
+    if (src && src.log && src !== p) { src.log.dealt += d; src.log.hits++; }
     p.hurtT = p.hitT = time; p.ext = 0;   // a hit breaks off an extraction (hitT: the white flash, which the storm doesn't give)
     if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
   }
+  // a person's life in the field is over: one line for the server's log (nothing about who they are but a random id)
+  function endLife(p, outcome, by = '') {
+    const l = p.log; if (!l) return; p.log = null;
+    lives.push({ anon: p.anon || '', outcome, by, place: p.place, of: l.rigs, people: l.people, build: p.build, weapon: p.kit.weapon, armor: p.kit.armor, gadget: p.kit.gadget,
+      plate: p.plate || 0, archive: (p.have || []).length, joined: +l.t0.toFixed(1), life: +(time - l.t0).toFixed(1), kills: p.kills, salvage: p.salvage, relics: p.relics.length,   // carried: banked unless downed
+      shots: l.shots, hits: l.hits, dealt: Math.round(l.dealt), taken: Math.round(l.taken), low: Math.round(l.low), crates: l.crates, equips: l.equips, walked: Math.round(l.walked),
+      seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo });
+  }
   function killRaider(p, src) {
     const by = src ? src.name : 'THE STORM';
     p.place = raiders().length;   // 1 + how many are still standing after you
+    endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'storm');
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
@@ -318,7 +349,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function extract(p, bonus = 0) {
     p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics.length;
     if (!p.place) p.place = raiders().length;
-    events.push(['e', p.id, p.banked, p.relics]);   // the relics by name, for the phone's archive
+    events.push(['e', p.id, p.banked, p.relics]);
+    endLife(p, p.place === 1 ? 'won' : 'out');   // the relics by name, for the phone's archive
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
     leaveField(p);
   }
@@ -341,7 +373,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // no last drone (every person is out): the bots still standing leave the field together, tied, so the
     // results don't change under you while they keep fighting
     const left = raiders();
-    for (const p of left) { p.place = left.length; leaveField(p); }
+    for (const p of left) { p.place = left.length; endLife(p, 'tied'); leaveField(p); }
   }
 
   // ---------- bot raiders ----------
@@ -480,6 +512,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         bounce: W.bounce || 0, blast: W.blast || 0, pierce: !!W.pierce, hit: null });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
+    if (p.log) p.log.shots++;
   }
   function playerFire(p) {
     const W = weaponOf(p);
@@ -523,7 +556,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   function equip(p, it) {
     const g = GEAR[it.v], old = p.kit[g.slot];
-    p.kit[g.slot] = it.v;
+    p.kit[g.slot] = it.v; if (p.log) p.log.equips++;
     items.splice(items.indexOf(it), 1);
     if (old) { addItem(it.x, it.y, 'g', old); p.ignore = items[items.length - 1]; }   // don't offer back what you just put down
     if (g.slot === 'armor') p.ar = armorOf(p);
@@ -546,8 +579,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // movement
     for (const b of rs) if (b.bot) botThink(b, half);
     for (const p of rs) {   // the same step the phone predicts for its own drone (shared/sim.js)
+      const x0 = p.x, y0 = p.y;
       Object.assign(p, S.moveDrone(phys, p.col, p.x, p.y, p.dx, p.dy, S.speedOf(p.kit, p.stimT > 0, p.recoilN > 0), DT, half));
       p.stimT -= DT; p.stimCd -= DT; p.recoilN--;
+      if (p.log) {
+        p.log.walked += Math.hypot(p.x - x0, p.y - y0);
+        if (p.log.seen === null && tick % 6 === 0 && rs.some(o => o !== p && Math.abs(o.x - p.x) < S.VIEW.short / 2 && Math.abs(o.y - p.y) < S.VIEW.short / 2)) p.log.seen = time - p.log.t0;   // first rig surely on screen
+      }
       if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
     }
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
@@ -607,7 +645,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
         c.open = true;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv;   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) by.log.crates++;   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const got = [['g', lootBag.next()]];
         if (c.vault) got.push(['r', '?']);   // named when it's picked up
         if (random() < 0.35) got.push(['g', lootBag.next()]);
@@ -683,7 +721,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
   function dispose() { if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
-  function removePlayer(p) { dropDrone(p); delete players[p.id]; syncBots(); }
+  function removePlayer(p) { if (p.state === 'in' && phase === 'live') endLife(p, 'left'); dropDrone(p); delete players[p.id]; syncBots(); }
   // the numbers the HUD needs that aren't stored anywhere
   const info = () => ({
     alive: raiders().length, over: Math.max(0, BETWEEN - overT) | 0, join: phase === 'lobby',
@@ -694,7 +732,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
     get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
-    get events() { return events; }, get phys() { return phys; }, humans,
+    get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
   };
 }

@@ -18,7 +18,7 @@ const STORM = G.STAGES.reduce((t, [hold, shrink]) => t + hold + shrink, 0);   //
 G.init().then(() => {
   const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [], stageAtEnd = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
-  const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [] };   // the space scorecard
+  const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] };   // the space scorecard
   const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, storm: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
     const g = G.createMatch({ seed: SEED + m }); g.syncBots(); g.newMatch();
@@ -32,10 +32,15 @@ G.init().then(() => {
         for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; let d = 0; while (d < 1500) { d += 10; const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (Math.abs(px) > half || Math.abs(py) > half || inW(px, py)) break; } card.rays.push(d); }
       }
     }
-    const met = {}, near = {};
+    const met = {}, near = {}, fight = {};   // fight: victim -> [first hit, last hit] of the current exchange, by anyone
     while (g.phase === 'live' && g.time < STORM + 60) {
       g.update(); ticks++;
-      for (const e of g.events) if (e[0] === 'x') {   // a drone went down: e[3] is who shot it (0 for the storm)
+      for (const e of g.events) if (e[0] === 'h' && e[3]) {   // a hit: a new exchange if nobody had hit this victim for 3 s
+        const k = e[4], f = fight[k];
+        if (!f || g.time - f[1] > 3) fight[k] = [g.time, g.time]; else f[1] = g.time;
+      }
+      for (const e of g.events) if (e[0] === 'x') {
+        if (e[3] && fight[e[4]]) card.ttk.push(g.time - fight[e[4]][0]);   // first hit to downed   // a drone went down: e[3] is who shot it (0 for the storm)
         const killer = e[3] && g.players[e[3]];
         if (g.pads.some(d => d.open && Math.hypot(d.x - e[1], d.y - e[2]) < G.PAD_R * 2)) atPad.downed++;   // on or next to an open pad
         if (killer) { how.gun++; inc(byWeapon, killer.kit.weapon); fk ??= g.time; } else how.storm++;
@@ -86,6 +91,11 @@ G.init().then(() => {
   console.log(`  first rig seen     median ${fmt(pct(card.first, 0.5))}   (target 0:15-0:30)`);
   console.log(`  rigs on screen     median ${pct(card.contact, 0.5).toFixed(0)} s a match`);
   console.log(`  shut crates        ${(card.crates / card.samples).toFixed(1)} on screen on average`);
+  console.log(`  time to kill      median ${pct(card.ttk, 0.5).toFixed(1)} s from the first hit of the exchange to downed (10% ${pct(card.ttk, 0.1).toFixed(1)}, 90% ${pct(card.ttk, 0.9).toFixed(1)})   (target 0.5-1.5)`);
+  const paper = hp => Object.entries(G.GEAR).filter(([, w]) => w.slot === 'weapon').map(([k, w]) => {   // every shot lands, every pellet too
+    const per = w.dmg * G.TUNE.DMG * (w.pellets || 1); return `${k} ${((Math.ceil(hp / per) - 1) / w.rate).toFixed(1)}`; }).join(', ');
+  console.log(`  on paper (s)      no armor: ${paper(100)}`);
+  console.log(`                    +30 armor: ${paper(130)}`);
   console.log(`  sightlines         median ${pct(card.rays, 0.5)}; under 190: ${share(card.rays, v => v < 190)}%; past the longest gun: ${share(card.rays, v => v > REACH)}%`);
   process.exit(0);
 });

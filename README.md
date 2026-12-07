@@ -32,7 +32,7 @@ The war between people and the Visitors ended with no winner. People hide in she
 - **Collision:** [Rapier](https://rapier.rs) (`shared/sim.js`). Walls are boxes and rigs are circles; rigs slide along walls, and shots and line of sight are Rapier ray and shape casts.
 - **Your rig moves instantly:** Colyseus input prediction. Your phone runs the same movement step as the server (`shared/sim.js`) the moment you push the stick, then checks it against the server's answer. Everyone else's rig is smoothed between updates.
 - **Bots:** each new city gets a [Recast](https://recast-navigation-js.isaacmason.com) navigation mesh, so bots walk real paths around the ruins. What a bot does (run from the storm, back off, fight, search a crate, go loot) is a behavior tree from [rex plugins](https://rexrainbow.github.io/phaser3-rex-notes/docs/site/).
-- **Client:** [Phaser](https://phaser.io) (`client.js`). All the 8-bit art is built in code from strings of palette letters, and the screen looks like a rig's camera feed: static and a feed readout, with a blast ring when a rig is wrecked nearby. The world camera zooms in so one art pixel is three screen pixels, and a second camera draws the HUD. The thumb sticks are [Rex's virtual joysticks](https://rexrainbow.github.io/phaser3-rex-notes/docs/site/virtualjoystick/), fixed in the bottom corners, and the sound effects are [ZzFX](https://github.com/KilledByAPixel/ZzFX).
+- **Client:** [Phaser](https://phaser.io) (`client.js`). All the 8-bit art is built in code from strings of palette letters, and the screen looks like a rig's camera feed: static and a feed readout, with a blast ring when a rig is wrecked nearby. The world camera zooms in so one art pixel is three screen pixels, and a second camera draws the HUD. Every screen sees the same 800 world units across its short side and at most 1280 across its long side (dark bands cover the rest), so a big monitor never sees a rig a phone can't; the longest guns reach 360, inside that view. The thumb sticks are [Rex's virtual joysticks](https://rexrainbow.github.io/phaser3-rex-notes/docs/site/virtualjoystick/), fixed in the bottom corners, and the sound effects are [ZzFX](https://github.com/KilledByAPixel/ZzFX).
 - The server bundles `client.js` with [esbuild](https://esbuild.github.io) when it starts, and serves it compressed; Phaser loads from its own script tag. Needs Node 22 or newer.
 - **Tests:** `npm test` runs the match rules and a check that bots don't get stuck.
 
@@ -46,8 +46,13 @@ Open http://<your-computer-ip>:3000 on phones on the same Wi-Fi.
 ## Test and tune
 
     npm test                       # the rules: lobby, builds, extraction, vaults and relics, seeded replays
-    npm run balance -- 40          # 40 bot-only matches, as fast as the CPU allows: length, extraction, gear
+    npm run balance -- 40          # 40 bot-only matches, as fast as the CPU allows: length, extraction, gear, space
     npm run playtest -- --phones 2 # scripted iPhones play a real match against a local server
+    npm run logs                   # how real people play on the live server (see Play log below)
+
+The balance run ends with a space scorecard: how long it takes to walk across the map, when a rig first sees
+another, how long rigs are on each other's screens, crates in view, time to kill (measured, and each gun on paper),
+and sightlines (how many lines of sight run past the longest gun's range).
 
 Every tunable number (lobby length, storm stages, pad schedule, bot calm time, vaults...) is in the `T`
 table at the top of `game.js`, and any of them can be overridden without editing code:
@@ -58,7 +63,17 @@ table at the top of `game.js`, and any of them can be overridden without editing
 
 The server logs each match's seed. `SEED=<seed> npm start` starts a room on that match again (the bots and
 loot replay; people don't). The play test's options are listed at the top of `tools/playtest.js`:
-`--matches`, `--build`, `--side`, `--stash`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--verbose`.
+`--matches`, `--build`, `--side`, `--stash`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--log <file>`, `--verbose`.
+
+## Play log
+
+The server writes a `stat {...}` JSON line to its log when someone joins or leaves and when a person's life in
+the field ends (how it ended, by whom, how long, shots and hits, damage, crates, gear swaps, how far they walked,
+when they first saw another rig). Nobody is named: a person is a random id their phone made up, plus the day
+it first played. `npm run logs -- --days 7` reads the live service's logs through Render's API (it needs
+`RENDER_API_KEY`) and reports whether people come back, play again, quit mid-match or get stomped, and how
+their fights and looting go. `node tools/logs.js --file <log>` reads a saved log instead, such as a play test's
+`--log`. `NO_STATS=1` turns the lines off.
 
 ## Deploy
 

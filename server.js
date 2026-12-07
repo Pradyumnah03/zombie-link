@@ -58,6 +58,8 @@ const Name = z.object({ name: z.string().max(40) });
 const Build = z.object({ id: z.enum(Object.keys(BUILDS)) });
 const Side = z.object({ id: z.enum(['human', 'visitor']) });
 const Have = z.object({ relics: z.array(z.string().max(40)).max(64) });   // the relics in the phone's archive
+// who's playing, for the play log: a random id the phone made up and the day it first played. Nothing else about the person
+const Anon = z.object({ anon: z.string().regex(/^[a-z0-9]{8,16}$/), first: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), touch: z.boolean() });
 const Plate = z.object({ lvl: z.number().int().min(0).max(PLATING.length) });   // the plating it has bought
 
 // copy the plain match objects into the synced state; Colyseus only sends what changed.
@@ -180,6 +182,7 @@ class BattleRoom extends Room {
         if (inp) this.match.input(client.userData.p, 'input', inp);
       }
       this.match.update();
+      for (const l of this.match.takeLives()) stat('life', { room: this.roomId, ...l });
       mirror(this.match, this.state);
       this.views();
       // shots, hits and deaths go out as one-off events: each phone draws its own tracers and sparks.
@@ -216,9 +219,12 @@ class BattleRoom extends Room {
     const o = options || {};
     const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }], ['have', Have, { relics: o.have }], ['plate', Plate, { lvl: o.plate }]]
       .filter(([, schema, d]) => schema.safeParse(d).success).map(([type, , d]) => [type, d]);
+    const a = Anon.safeParse({ anon: o.anon, first: o.first, touch: o.touch });
     const p = this.match.addPlayer('Raider', false, join);
+    if (a.success) p.anon = a.data.anon;
+    stat('join', { room: this.roomId, anon: p.anon || '', first: a.success ? a.data.first : '', touch: a.success ? a.data.touch : null, people: this.clients.length, archive: (p.have || []).length, plate: p.plate || 0 });
     this.match.syncBots();
-    client.userData = { p, seen: new Set() };
+    client.userData = { p, seen: new Set(), at: Date.now() };
     client.view = new StateView();
     client.send('you', { id: p.id });
     mirror(this.match, this.state);
@@ -226,11 +232,18 @@ class BattleRoom extends Room {
   }
 
   onLeave(client) {
-    if (client.userData) this.match.removePlayer(client.userData.p);
+    if (!client.userData) return;
+    const p = client.userData.p;
+    this.match.removePlayer(p);
+    for (const l of this.match.takeLives()) stat('life', { room: this.roomId, ...l });   // walked away mid-match
+    stat('leave', { room: this.roomId, anon: p.anon || '', mins: +((Date.now() - client.userData.at) / 60000).toFixed(1), phase: this.match.phase });
   }
 
   onDispose() { this.match.dispose(); }
 }
+
+// the play log: one JSON line per event, which tools/logs.js reads back from the host's logs
+function stat(t, d) { if (!process.env.NO_STATS) console.log('stat ' + JSON.stringify({ t, at: new Date().toISOString(), ...d })); }
 
 // the phone's code: client.js and what it imports (the Colyseus SDK, Rapier, Rex's joystick, ZzFX), bundled by
 // esbuild when the server starts. Phaser itself is loaded by its own script tag.

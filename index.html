@@ -14,8 +14,9 @@
   #join { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto;
     gap: 14px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
     background: #110e0b; color: #d8c8a8; text-align: center; font: 15px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-  #join .lead { margin: 0; max-width: 330px; color: #e8b86a; }
-  #join .stash { margin: 0; color: #a89f8e; min-height: 1em; }
+  #join > * { flex-shrink: 0; }   /* a tall screen scrolls; nothing gets squashed under the next thing */
+  #join .lead { margin: 0; max-width: 330px; color: #e8b86a; font-size: 13px; line-height: 1.4; }
+  #join .stash { margin: 0; max-width: 330px; color: #a89f8e; min-height: 1em; font-size: 13px; }
   #join input, #join button { font: bold 17px ui-monospace, Menlo, Consolas, monospace; min-height: 50px; padding: 0 16px; width: 250px;
     border: 3px solid #0c0a08; border-radius: 0; box-shadow: 4px 4px 0 #000; box-sizing: border-box; }
   #join input { background: #d8c8a8; color: #15110c; }

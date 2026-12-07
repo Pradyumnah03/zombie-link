@@ -5,12 +5,13 @@
 //
 //   node tools/playtest.js [--phones 1] [--matches 1] [--build scavenger|assault|...] [--side human|visitor]
 //                          [--stash 1000] [--seed n] [--tune '{"LOBBY":3}'] [--shots dir] [--port 3100] [--greed 150]
-//                          [--raiders 8] [--verbose]
+//                          [--raiders 8] [--verbose] [--log file]
 //
 // --raiders: drones in each match, bots filling in around the phones (the server's RAIDERS).
 // --build mix / --side mix: phones take turns through the builds and sides.
 // --greed: salvage the phone wants before it heads for a pad (it also goes once a pad is open and it's hurt).
 // --verbose: print each phone's state every couple of seconds (position, hp, goal, pad distance, extract progress).
+// --log: write the server's whole output to a file (its play log can be read with node tools/logs.js --file <file>).
 // --shots: save screenshots of the first phone at 1, 2 and 3 minutes, on a pad, and at the end.
 const { spawn } = require('child_process');
 const path = require('path'), fs = require('fs');
@@ -131,5 +132,6 @@ async function phone(browser, n, results) {
     console.log(`summary  median life ${fmt(med(results.map(r => r.life)))}  extracted ${count('extracted')}  last standing ${count('LAST STANDING')}  downed ${count('downed')}  of ${results.length}`
       + `  median stash +${med(results.map(r => r.stash))}  kills ${results.reduce((s, r) => s + r.kills, 0)}`);
     console.log('server:\n  ' + log().split('\n').filter(l => /seed|rror/.test(l)).join('\n  '));
+    if (arg('log', '')) fs.writeFileSync(arg('log', ''), log());
   } finally { await browser.close(); srv.kill(); }
 })().catch(e => { console.error(e); process.exit(1); });
