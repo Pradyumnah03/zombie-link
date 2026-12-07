@@ -322,3 +322,32 @@ const S = (await import('../shared/sim.js')).default;
   ok(A.carry === null, 'the arm pistol is never "kept": everyone has it');
   g.dispose();
 }
+
+{ // the Visitors' own arsenal: same roles as the human gear, each with a twist; both makes lie on the ground
+  const g = G.createMatch(), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  g.input(A, 'side', { id: 'visitor' }); A.build = 'scout'; B.build = '';
+  g.newMatch(); g.walls = []; g.items = []; g.crates = [];
+  ok(A.build === 'drifter' && A.kit.weapon === 'swarm' && A.kit.armor === 'veil', 'a Visitor who picks a human build launches with its Visitor twin');
+  ok(B.kit.weapon === 'pistol', 'a human with no build has the arm pistol');
+  A.build = ''; g.newMatch(); g.walls = []; g.items = []; g.crates = [];
+  ok(A.kit.weapon === 'thorn', 'a Visitor with no build has the thorn spitter');
+  const kinds = new Set(); for (let i = 0; i < 400; i++) kinds.add(G.GEAR[G.LOOT[Math.floor(Math.random() * G.LOOT.length)]].make);
+  ok(kinds.has('visitor') && kinds.has('human') && !G.LOOT.includes('thorn') && !G.LOOT.includes('pistol'), 'crates hold both makes (never a sidearm)');
+  ok(Object.values(G.BUILDS).every(b => b.twin && G.BUILDS[b.twin].twin === Object.keys(G.BUILDS).find(k => G.BUILDS[k] === b) && G.BUILDS[b.twin].side !== b.side), 'every build has a twin on the other side');
+  // shred: the chorus rifle tears armor twice as fast
+  B.ar = 40; B.hp = 100; g.damageRaider(B, 10, A, 2);
+  ok(B.ar === 20 && B.hp === 100, `shred: a 10 hit strips 20 armor (ar ${B.ar}, hp ${B.hp})`);
+  // drain: a thorn hit heals the shooter a little
+  A.hp = 50; B.ar = 0; B.hp = 100; A.kit.weapon = 'thorn';
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  A.aim = 0; A.pull = true;
+  for (let i = 0; i < 15; i++) { at(A, 0, 0); at(B, 150, 0); g.update(); }
+  ok(B.hp < 100 && A.hp > 50, `drain: hitting with the thorn spitter heals you (A ${A.hp.toFixed(1)}, B ${B.hp | 0})`);
+  // regrow: a seed husk grows back out of a fight
+  A.kit.armor = 'husk'; A.ar = 10; A.hurtT = -99;
+  for (let i = 0; i < 60; i++) { at(A, 0, 0); at(B, 900, 900); g.update(); }
+  ok(A.ar > 10, `regrow: a seed husk grows back out of a fight (ar ${A.ar | 0})`);
+  g.input(A, 'carry', { kit: { weapon: 'thorn' } });
+  ok(A.carry === null, 'the thorn spitter is a sidearm: never "kept" either');
+  g.dispose();
+}

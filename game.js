@@ -66,11 +66,12 @@ const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS } = S, SEARCH_TIME =
 // card offers gear a little inside GRAB, so its button never offers what the server would refuse)
 const SEARCH_R = 44, PICKUP_R = 40, GRAB = 72;   // (and only what you can see: never through a wall)
 // gear lives in shared/sim.js: the phone needs it too
-const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
-// gear you got out with, kept for your next launch: real gear in its own slot, none of it the starter's. null when there's none
-const keepable = kit => { const k = {}; for (const sl of SLOTS) { const v = kit && kit[sl]; if (GEAR[v] && GEAR[v].slot === sl && v !== STARTER[sl]) k[sl] = v; } return Object.keys(k).length ? k : null; };
-const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
-const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free
+const STARTER = S.STARTERS.human;   // the arm pistol and empty slots (a Visitor rig's is the thorn spitter: S.STARTERS)
+const starterOf = p => S.STARTERS[p.side] || STARTER, sidearm = v => S.SIDEARMS.includes(v);
+// gear you got out with, kept for your next launch: real gear in its own slot, no sidearm. null when there's none
+const keepable = kit => { const k = {}; for (const sl of SLOTS) { const v = kit && kit[sl]; if (GEAR[v] && GEAR[v].slot === sl && !sidearm(v)) k[sl] = v; } return Object.keys(k).length ? k : null; };
+const LOOT = Object.keys(GEAR).filter(k => !sidearm(k));   // both makes, human and Visitor, in the one bag
+const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free (their side's twin at launch)
 const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => ((GEAR[p.kit.armor] || {}).ar || 0) + S.platingAr(p.plate || 0);   // armor gear plus the rig's own plating
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
@@ -314,7 +315,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }   // leave: how long before the gates close it heads out
     // your build's kit, with the gear you got out with last time in place of it (carried in: it's lost if you go down,
     // and the build costs nothing, only its trait counts)
-    const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) }, carried = p.bot ? null : keepable(p.carry);
+    const bid = BUILDS[p.build] ? S.buildFor(p.build, p.side) : '';   // your side's version of the build you picked
+    if (bid) p.build = bid;
+    const kit = { ...(BUILDS[bid] ? BUILDS[bid].kit : starterOf(p)) }, carried = p.bot ? null : keepable(p.carry);
     if (carried) Object.assign(kit, carried);
     p.carry = null;
     if (!p.bot) events.push(['l', p.id, p.build, carried ? 1 : 0]);   // launched with this build: the phone pays for it (nothing when carrying in)
@@ -324,16 +327,20 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.log = { t0: time, carried: carried ? SLOTS.map(sl => carried[sl]).filter(Boolean).join('+') : '', shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
-  function damageRaider(p, d, src) {
-    if (p.state !== 'in') return;
-    const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
+  // shred: armor takes that many times the damage (a Visitor gun that tears armor). Returns the damage done
+  function damageRaider(p, d, src, shred = 1) {
+    if (p.state !== 'in') return 0;
+    const soak = Math.min(p.ar / shred, d); p.ar -= soak * shred; p.hp -= d - soak;
     if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); }
     if (src && src.log && src !== p) { src.log.dealt += d; src.log.hits++; }
     p.hurtT = p.hitT = time; p.ext = 0;   // a hit breaks off an extraction (hitT: the white flash)
-    if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
+    if (S.does(p.kit.gadget) === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
+    return d;
   }
+  // drain: the shooter heals a share of the damage its shot did (some Visitor guns)
+  const drainTo = (src, b, d) => { if (src && b.drain && src.state === 'in' && src.hp < 100) src.hp = Math.min(100, src.hp + d * b.drain); };
   // a rig's life in the field is over: a record for the server's log (people only; nothing about who they are but a
   // random id) and the balance tool (everyone)
   function endLife(p, outcome, by = '', src = null) {
@@ -349,7 +356,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const by = src ? src.name : 'THE GATES';
     p.place = raiders().length;   // 1 + how many are still standing after you
     endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'gates', src);
-    for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
+    for (const sl of SLOTS) if (p.kit[sl] && !sidearm(p.kit[sl])) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
     for (const r of p.relics) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', r);   // and its relics
@@ -369,7 +376,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const d = Math.hypot(r.x - x, r.y - y);
       if (r === b.own || d > b.blast + RAIDER_R || blocked({ x, y }, r)) continue;
       events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]);
-      damageRaider(r, b.dmg * (1 - 0.5 * Math.min(1, d / b.blast)), src);
+      damageRaider(r, b.dmg * (1 - 0.5 * Math.min(1, d / b.blast)) * (1 - ((GEAR[r.kit.armor] || {}).blastproof || 0)), src);   // (a reef carapace shrugs some off)
     }
   }
   // a fresh relic out of a vault: usually one this person is still missing, so a collection doesn't stall on the last few
@@ -533,8 +540,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // memory: where the rig we're after was last seen; and once hunting, a gunshot within earshot is worth a look
     const st = STYLES[b.style] || STYLES.looter;
     if (b.foe && !blocked(b, b.foe)) b.seen = { x: b.foe.x, y: b.foe.y, t: time, who: b.foe };
-    else if (st.hear && (!b.seen || time - b.seen.t > 2)) {   // (while calm, only a bot's shots: a person new to it isn't run down)
-      const shot = noise.filter(n => n.who !== b && n.who.state === 'in' && (time >= b.calm || asBot(n.who)) && time - n.t < 1 && dist(n, b) < st.hear).sort((x, y) => dist(b, x) - dist(b, y))[0];
+    else if ((st.hear || S.does(b.kit.gadget) === 'ear') && (!b.seen || time - b.seen.t > 2)) {   // (while calm, only a bot's shots: a person new to it isn't run down)
+      const ear = S.does(b.kit.gadget) === 'ear' ? Math.max(500, st.hear * 2) : st.hear;   // a Listening Ear hears twice as far
+      const shot = noise.filter(n => n.who !== b && n.who.state === 'in' && (time >= b.calm || asBot(n.who)) && time - n.t < 1 && dist(n, b) < ear).sort((x, y) => dist(b, x) - dist(b, y))[0];
       if (shot) b.seen = { x: shot.x, y: shot.y, t: time, who: shot.who };
     }
     return true;
@@ -653,7 +661,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
       bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * DMG, own: p, life: W.range / W.speed,
-        bounce: W.bounce || 0, blast: W.blast || 0, pierce: !!W.pierce, hit: null });
+        bounce: W.bounce || 0, blast: W.blast || 0, pierce: !!W.pierce, drain: W.drain || 0, shred: W.shred || 1, hit: null });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
     noise.push({ x: p.x, y: p.y, t: time, who: p });
@@ -732,7 +740,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         p.log.walked += Math.hypot(p.x - x0, p.y - y0);
         if (p.log.seen === null && tick % 6 === 0 && rs.some(o => o !== p && Math.abs(o.x - p.x) < S.VIEW.short / 2 && Math.abs(o.y - p.y) < S.VIEW.short / 2)) p.log.seen = time - p.log.t0;   // first rig surely on screen
       }
-      if (p.kit.gadget === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
+      if (S.does(p.kit.gadget) === 'medic' && time - p.hurtT > 3 && p.hp < 100) p.hp = Math.min(100, p.hp + 5 * DT);   // the nanites patch you up
+      { const A = GEAR[p.kit.armor]; if (A && A.regrow && time - p.hurtT > 3 && p.ar < armorOf(p)) p.ar = Math.min(armorOf(p), p.ar + A.regrow * DT); }   // a seed husk grows back
     }
     for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {   // drones don't overlap: nudge apart, still sliding on walls
       const a = rs[i], b = rs[j], a0 = { x: a.x, y: a.y };
@@ -751,7 +760,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (hit && hit.drone && hit.drone.state === 'in' && hit.drone !== b.hit) {
         const r = hit.drone;
         if (b.blast) { blast(b, b.x + b.vx * hit.t, b.y + b.vy * hit.t, src); return false; }
-        events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]); damageRaider(r, b.dmg, src);
+        events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]); drainTo(src, b, damageRaider(r, b.dmg, src, b.shred));
         if (!b.pierce) return false;
         b.pierce = false; b.hit = r;   // a nail goes on through this one (and stops at the next)
       } else if (hit && !hit.drone) {
@@ -790,7 +799,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
         c.open = true; c.by = by;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // (SCROUNGER)
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * ((BUILDS[by.build] || {}).scrounge || 1)); by.salvage += sv; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // (SCROUNGER)
         events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const got = [['g', lootBag.next()]];
         if (c.vault) got.push(['r', '?']);   // named when it's picked up
@@ -888,4 +897,4 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   };
 }
 
-module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, GATES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, BUILDS, LOOT, GATES, LOBBY, BETWEEN, TICK, armorOf };
