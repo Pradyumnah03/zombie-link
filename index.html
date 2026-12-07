@@ -43,6 +43,9 @@
   #offer > button { margin-top: 8px; width: 100%; min-height: 44px; font: bold 14px ui-monospace, Menlo, Consolas, monospace; color: #1a1205;
     background: repeating-linear-gradient(-45deg, #e8b830 0 12px, #d6a520 12px 24px); border: 3px solid #0c0a08; text-transform: uppercase; letter-spacing: 1px; }
   #offer > button:active { transform: translate(2px, 2px); }
+  #offer > button.x { position: absolute; top: 4px; right: 4px; margin: 0; width: 36px; min-height: 36px; padding: 0; font-size: 15px; letter-spacing: 0;
+    background: #0e0a06; color: #d8c8a8; border: 2px solid #3a2c1c; }
+  #offer .tabs, #offer .new .hd, #offer .new .nm { margin-right: 36px; }   /* clear of the close button */
   /* the starter builds, picked while waiting for a launch */
   #builds { z-index: 2; position: fixed; left: 50%; transform: translateX(-50%); bottom: max(44px, calc(env(safe-area-inset-bottom) + 24px)); width: min(360px, 94vw);
     display: none; grid-template-columns: repeat(6, 1fr); gap: 6px; font: 10px/1.25 ui-monospace, Menlo, Consolas, monospace; }   /* sides: 3 columns each; paid builds 2 (three to a row); the rest the full width */
@@ -85,7 +88,7 @@
 </head>
 <body>
 <div id="game"></div>
-<div id="offer"><div class="tabs"></div><div class="cmp"><div class="now"></div><div class="new"></div></div><button>Equip</button></div>
+<div id="offer"><button class="x" aria-label="Close">✕</button><div class="tabs"></div><div class="cmp"><div class="now"></div><div class="new"></div></div><button>Equip</button></div>
 <div id="builds"></div>
 <div id="archive"></div>
 <button id="leave">✕ LEAVE</button>

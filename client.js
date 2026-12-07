@@ -411,8 +411,11 @@ pickBuild(build);
 // ---------- the loot card ----------
 // Every piece of gear within reach gets a tab; the picked one is shown against what you have in that slot, stat by
 // stat, with bars (scaled to the best of that slot's gear) and an arrow where the new one is better or worse.
-const card = document.getElementById('offer'), tabsEl = card.querySelector('.tabs'), equipBtn = card.querySelector(':scope > button');
+const card = document.getElementById('offer'), tabsEl = card.querySelector('.tabs'), equipBtn = card.querySelector(':scope > button:not(.x)'), closeBtn = card.querySelector('.x');
 let lootIds = [], lootPick = 0, cardKey = '';
+// closed (✕, Esc, or after you equip): the card stays away from the gear in reach then, and from what a swap puts
+// down in the next moment, until you walk off or something new comes into reach
+let hushed = null;   // { ids: Set, until: time a swap's drop still counts as part of it }
 const REACH = 46;   // a little inside the server's 48 (see 'equip' in game.js), so the button never offers what the server would refuse
 const statsOf = g => !g ? [] : g.slot === 'weapon'
   ? [['HIT', g.dmg * (g.pellets || 1) + (g.blast ? g.dmg * 0.5 : 0)], ['RATE', g.rate], ['RANGE', g.range], ['AIM', 1 - g.spread * 4], ['SPEED', 1 + (g.move || 0)]]   // HIT: one shot, every pellet (a blast counts a bit more: it hits a crowd)
@@ -429,13 +432,16 @@ function gearCol(g, other, head) {
   return `<div class="hd">${head}</div><div class="nm" style="color:${g ? g.color : '#6a6052'}">${g ? g.name : 'NOTHING'}</div><div class="ds">${g ? g.desc : ''}</div>${rows}`;
 }
 function pickLoot(i) { lootPick = lootIds[(i + lootIds.length) % lootIds.length] || 0; cardKey = ''; }
-function equipLoot() { if (room && lootPick) room.send('equip', { id: lootPick }); }
+function hush(swap) { hushed = { ids: new Set(lootIds), until: swap ? performance.now() + 800 : 0 }; card.style.display = 'none'; cardKey = ''; }
+function equipLoot() { if (room && lootPick) { room.send('equip', { id: lootPick }); hush(true); } }
+closeBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); hush(false); });
 equipBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); equipLoot(); });
 tabsEl.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); lootPick = +b.dataset.id; cardKey = ''; });
 addEventListener('keydown', e => {   // on a keyboard: E takes it, Q looks at the next one
-  if (e.target.tagName === 'INPUT' || e.metaKey || !lootIds.length) return;
+  if (e.target.tagName === 'INPUT' || e.metaKey || !lootIds.length || hushed) return;
   if (e.code === 'KeyE') { e.preventDefault(); equipLoot(); }
   if (e.code === 'KeyQ') { e.preventDefault(); pickLoot(lootIds.indexOf(lootPick) + 1); }
+  if (e.code === 'Escape') { e.preventDefault(); hush(false); }
 });
 // what's in reach, and the card for it (rebuilt only when something on it changes)
 function updateLoot(self, st, at) {
@@ -447,7 +453,12 @@ function updateLoot(self, st, at) {
     lootIds = ids;
     if (!ids.includes(lootPick)) lootPick = ids.includes(self.offer) ? self.offer : ids[0] || 0;
   }
-  if (!lootIds.length) { if (card.style.display !== 'none') { card.style.display = 'none'; cardKey = ''; } return; }
+  if (hushed) {
+    if (!ids.length) hushed = null;   // walked off: next time, the card's back
+    else if (performance.now() < hushed.until) ids.forEach(id => hushed.ids.add(id));   // what the swap just put down
+    else if (ids.some(id => !hushed.ids.has(id))) hushed = null;   // something new in reach
+  }
+  if (!lootIds.length || hushed) { if (card.style.display !== 'none') { card.style.display = 'none'; cardKey = ''; } return; }
   const kit = [self.weapon, self.armor, self.gadget], it = near.find(n => n.id === lootPick), g = GEAR[it.v], cur = GEAR[kit[SLOTS.indexOf(g.slot)]];
   const key = [lootIds.join(), lootPick, kit.join()].join('|');
   if (key === cardKey) return;
