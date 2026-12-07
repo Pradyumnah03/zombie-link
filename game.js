@@ -1,8 +1,8 @@
 // Rustfall game rules: one extraction match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
-// The lore (LORE.md): a war between humans and the Visitors (aliens) ended with no winner. Humans live
-// underground, the Visitors are stuck on their ship in orbit, and neither can survive on the surface, so both
-// send drones into the ruined city to strip it for salvage, every operator for their own. Loot crates
+// The lore (LORE.md): on the night the Visitors' ship arrived, humans destroyed their own cities, and crippled
+// the ship too. Humans live underground, the Visitors in their dying ship in orbit, and neither can survive on the
+// surface, so both send drones into the ruined city, one sealed sector at a time, to strip it for salvage, every operator for their own. Loot crates
 // for better parts and salvage, shoot down the other drones (some operated, some running on their own),
 // dodge the Seal's sentries (the city's old quarantine system), and call the lift on an extraction pad and hold it
 // before the gates close: anyone still in the city then goes down. In the code a drone is still called a raider.

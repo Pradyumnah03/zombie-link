@@ -16,7 +16,7 @@ This file is the source for everything the game says about its world. The relic 
 
 **The player learns the truth backwards.** You start believing your side's story. Each relic you bring home adds a piece. A relic read as a human and the same relic read as a Visitor often mean opposite things, and the gap between the two readings is where the truth is.
 
-**The same three minutes, over and over.** The gates open, the rigs go in, the gates shut. Every launch is the same window, and the city never changes. What changes is what you know. By the time a player has the whole archive, they're watching the same fights with different eyes: the other rigs aren't monsters, they're people as cold and scared as you are.
+**The same three minutes, over and over.** The gates open, the rigs go in, the gates shut. Every launch is the same window: a different sector of the same dead city, the same rules, the same sweep at the end. What changes is what you know. By the time a player has the whole archive, they're watching the same fights with different eyes: the other rigs aren't monsters, they're people as cold and scared as you are.
 
 **Ordinary things carry the weight.** Nobody gives speeches. The end of the world is told through a coffee ring on a road atlas, a music box that catches after eleven notes, a sheet tied to a pipe.
 
@@ -32,7 +32,7 @@ What anyone in either group could tell you:
 - The surface is poisoned. The rain that fell for the first year after the Night was red-brown with ash and fallout, and the people underground still call it the rustfall. Nobody can live up there.
 - The humans live in shelters deep underground: old subway stations, mines and bunkers. Their scrubbers, lights and heaters are wearing out, and they need parts. The game's humans are from Shelter Nine. There were other shelters once, and some are still out there. Some have gone quiet.
 - The Visitors live on their ship, the Ember, in orbit. A warhead crippled it on the Night. Most of the people aboard died. The survivors live in the decks that still hold air, and every year there are fewer of those.
-- There is only one place left to get parts: a city that was sealed off on the Night by an automatic quarantine system. Everyone calls it the Seal. Its gates open for three minutes at a time. Anything still inside when they shut is burned out.
+- There is only one place left to get parts: a city that was sealed off on the Night by an automatic quarantine system. Everyone calls it the Seal. It split the city into hundreds of walled sectors. Each one opens its gates for three minutes at a time, on its own schedule. Anything still inside when they shut is burned out.
 - So both sides fly rigs in by remote, strip what they can, and get out by lift before the gates shut. There isn't enough for everyone, so everyone fights everyone.
 
 ---
@@ -55,39 +55,113 @@ Some of that night's missiles were fired at the ship. One got through. It didn't
 
 **The seed drop.** The ship's cargo pods were full of seed stock from home: everything they'd hoped to plant. When the Ember was hit, pods broke loose and fell with the debris, across the city and the land around it. Most burned. Some broke open on the ground. Those seeds are the pale flowers.
 
-**After.** There was no war afterward. Nobody had anything left to fight it with. The humans went underground. The Visitors sealed the decks that still held air. The city's quarantine had closed on the Night and never opened again, except on its old schedule. Both sides found out, separately, that the city was the last place with parts, and both started sending rigs in. Sometimes two rigs wanted the same part. That's the whole conflict. It isn't a war. It's two dying crews in the same salvage yard.
+**After.** There was no war afterward. Nobody had anything left to fight it with. The humans went underground. The Visitors sealed the decks that still held air. The city's quarantine had closed on the Night, sector by sector, and never opened again, except on its old schedule. Both sides found out, separately, that the city was the last place with parts, and both started sending rigs in. Sometimes two rigs wanted the same part. That's the whole conflict. It isn't a war. It's two dying crews in the same salvage yard.
 
 ---
 
-## The game in the world
+## Every rule, and why
 
-Every rule in the game has a reason in the world. When adding a mechanic, give it one.
+Every rule in the game has a reason in the world. This is the full list. When adding a mechanic, give it a line here.
 
-| In the game | In the world |
-| --- | --- |
-| You pick a side: humans or Visitors | You're an operator, either in Shelter Nine or on the Ember. Both sides fly the same way: from a chair, through a camera feed. |
-| The match is three minutes long | The Seal opens the gates for three minutes, on a schedule meant for supply convoys that stopped coming twenty-three years ago. |
-| Everyone drops in together | When the gates open, the Seal's lifts lower whatever is waiting at the top of the wall. Both sides' rigs go down in the same lifts. |
-| Up to 8 rigs per match | Every rig is flown through the city's old relay towers, and the relay can only carry eight links at once. |
-| The screen looks like a camera feed, with static | It is one. You're watching your rig's camera through a relay that's twenty-three years past its service date. |
-| Nothing tells a bot from a person | Every rig on the relay looks the same. Some of them have no one behind them (see Secrets). |
-| Two makes of gear; anyone can use either | Both sides' rigs are rebuilt from wrecks, and a part is a part. Most rigs in the city are a mix of both. |
-| Visitor guns heal, sing and fire seeds | The Visitors never built weapons. Their gear was made for planting, tending and signaling, and they turned it into guns after years of being shot at. The greeting horn was built to say hello. |
-| Crates and gear | Stores, shops and wrecks that nobody has emptied yet. |
-| Vaults and relics | The city's sealed strongrooms, where the quarantine locked away what people left behind. Relics are the only things in the city nobody needs to survive, and the things people at home want most. |
-| The bag (8 slots) | Your rig's cargo racks. |
-| The safe pocket | Every rig has one hardened cell. When the rig goes down, the cell fires itself over the wall, so one thing always comes home. |
-| SIGNAL LOST, then you watch other rigs | Your link is gone. The relay carries every rig's feed in the open, so you tune in to someone else's. |
-| Extraction pads open from 1:00 | The Seal's convoy docks. Its lifts take time to cycle back up, so the docks light up one by one. |
-| Calling a lift; the countdown; the Seal comes | Step a rig onto a lit dock and a lift comes, slowly, and the whole city hears it. By the Seal's rules every load leaving the city must be inspected, so its sentries come to every lift. |
-| Kill bounty, paid even if you go down later | Both sides pay operators for every rival rig they take down. Fewer rigs in the city means more parts next time. |
-| Last rig standing | With nobody left to fight, the last rig has the whole field to strip. |
-| Gear you extract with is your next kit | Your rig comes home with it fitted, and you fly it again. |
-| Stash | Your side's stores. Salvage is what keeps the scrubbers and heaters running. |
-| Builds cost salvage; unlocked by relic sets | The workshop builds you a rig to your pattern if you've earned it, and charges parts for it each time. Bringing home a full set of relics earns you that trust. |
-| A relic you already have pays salvage | Home trades it. |
-| The day's wanted relic | Somebody at home is asking for it today. |
-| Plating | Hull plating the workshop fits to your rig for good. |
+### The window
+
+- **A match is three minutes.** Each sector's convoy gates open on the Seal's old schedule, for three minutes. While they're open, the Seal runs its lifts and holds off the sweep.
+- **The countdown, and the warnings at 1:00, 0:30 and 0:10.** The Seal posts its schedule on the relay and sounds its sirens.
+- **The feed breaks up in the last ten seconds.** The sweep is powering up, and it drowns out the relay.
+- **When the gates shut, every rig still inside goes down with everything it carries.** The sweep. By the Seal's rules, anything inside the wall is contamination, so it burns out every machine in the sector.
+
+### Getting in
+
+- **A different city every match.** The Seal didn't seal the city in one piece. On the Night it split it into hundreds of sectors, each with its own wall, gates, lifts and sentries, each on its own schedule. Every launch goes into whichever sector opens next. Sectors come in different sizes and different mixes of downtown, ruins, yard and plaza. Hundreds of sectors, each opening rarely, is why there's still anything left to find after twenty-three years.
+- **The countdown before a match, picking a side and a build.** Rigs wait at the lift heads on top of the wall until the gates open.
+- **Everyone drops in together, spread out.** When the gates open, the lifts lower every waiting rig at drop points all over the sector. Both sides' rigs ride the same lifts.
+- **How rigs reach the wall.** The humans send theirs up through the old subway and service tunnels, which run under every sector. The Visitors have a few uncrewed cargo landers left on the Ember. The landers drop rigs on the wall and carry loads back up to orbit. No Visitor has ever ridden one down.
+- **Up to eight rigs, and bots fill the rest.** The old relay can only carry a few links into a sector at once. Free links go to rigs already waiting at the lift heads, whether anyone is flying them or not.
+- **Joining late.** A live operator bumps a rig on autopilot off its link, so early on, a bot makes room. For a while after that the lifts still lower late rigs. Near the end every lift is needed for loads going out, so a late rig waits for the next sector.
+
+### Your rig
+
+- **The screen is a camera feed, with static, and you only see what's near your rig.** It's your rig's camera, through a relay that's twenty-three years past its service date.
+- **One rig a launch.** Rigs are expensive. Nobody has a spare in the sector.
+- **Firing slows you, more with heavier guns.** The rig braces against the kick.
+- **Gunshots out of view flash at the edge of the screen.** Every rig has microphones.
+- **The starting sidearm.** Every rig is built with a gun on its arm: the arm pistol on a human rig, the thorn spitter on a Visitor one.
+- **Repair kits.** Patches from stores and wrecks. A rig slaps them on.
+
+### Gear
+
+- **Two makes, and anyone can use either.** Early on, the Visitors ran out of their own parts and rebuilt their rigs around human mounts, so parts fit both. Most rigs in the city are a mix by now.
+- **Human gear** is military and building-site salvage. The rivet SMG and the nail driver are construction tools. The pulse rifle, scatter cannon, rail lance and frag tube came out of the depots in the yards. The ricochet gun was for riot control. Repair nanites fix a rig while it's still. Overclock pushes the drive past its limits for a moment. The sensor suite is motion radar.
+- **Visitor gear** was never meant for fighting. The Visitors had no weapons. They had tools for planting, tending and signaling, and they turned them into guns after years of being shot at in the city.
+  - **They sing instead of bang, fire teal beams, and drop no shells.** They work with sound and light, not powder.
+  - **The thorn spitter, echo horn and greeting horn heal you when they hit.** They're harvesting tools: they pull in what they break and use it to patch the rig.
+  - **The chorus rifle and light spear tear armor.** They were built to strip husks and bark.
+  - **The seed bloom, seed pod and needle swarm fire seeds, pods and needles.** They were built to drive seed into hard ground.
+  - **The greeting horn** was built to greet the humans when the Ember landed, loud enough to be heard across a city. It hits hard.
+  - **Armor is grown, not made.** The seed husk grows back between fights. The reef carapace is grown like coral and spreads out a blast. The drift veil is light hover cloth.
+  - **Gadgets.** Choir seeds grow into patches while the rig is still. The surge sac is a bladder of stored charge that dumps into the drive when the rig is hit. The listening ear was built to pick up human radio from orbit, and it hears gunfire from a long way off.
+
+### Loot
+
+- **Crates.** Stores, shops, lockers and wrecks that nobody has emptied yet. A rig takes a second to search one, and lays what it finds out on the ground.
+- **Salvage.** Copper, wire, filters, cells: whatever keeps the scrubbers and heaters running. It's what both sides really need.
+- **Swapping gear drops what you had.** A rig has room for one of each.
+- **Vaults.** Each sector has a few sealed strongrooms where the quarantine locked away what the evacuees left behind. The Seal lists every vault on the relay's sector map, so everyone can see them.
+- **Cracking a vault takes four seconds, and everyone is told.** Forcing a vault trips its alarm, and the alarm goes out on the relay.
+- **A relic is usually one you're still missing.** Vault inventories are in the Seal's records, so operators go for the vaults that hold what they still want.
+- **The bag: eight slots, each 50 salvage or one relic. A full bag takes nothing more.** The rig's cargo racks. Relics are fragile, so each one gets a rack of its own.
+- **The safe pocket.** Every rig has one hardened cell. When the rig goes down, the cell fires itself over the wall, so one thing always comes home.
+
+### The Seal
+
+- **Sentries guard vaults and crates.** The Seal was ordered to guard the city's stores until the convoys come. They aren't coming, so it's still guarding.
+- **They shoot any rig, human or Visitor.** It can't tell them apart, and by its rules anything inside the wall is contamination.
+- **They come to gunshots and vaults being cracked nearby, but never far from their posts.** They investigate disturbances, but their orders are to guard.
+- **When a post is looted, the sentry moves to the nearest crate still shut.** There are still stores to guard.
+- **A called lift brings them from anywhere.** By the Seal's rules every load leaving the sector has to be inspected.
+- **Sentries are tough, and a downed one drops some salvage.** They're military machines, and their parts are worth something.
+- **The Seal sends another later, far from every rig.** Its depots replace what it loses, and send replacements where nobody is.
+
+### Getting out
+
+- **Extraction pads open from 1:00, one at a time, each announced ahead.** The pads are the Seal's convoy docks. Its lifts have to cycle back up after lowering rigs in, so the docks light up one by one, and each one's lights come on before it opens.
+- **Standing on a pad for a second calls the lift. Walking across doesn't.** The dock weighs the load before it sends for a lift.
+- **The whole sector is told, and the countdown shows on everyone's screen.** The lift is loud, and the dock posts its countdown on the relay.
+- **Everyone on the pad when the lift comes leaves with it, and being hit doesn't stop it.** The lift takes whatever is on the dock when it arrives.
+- **Anyone can ride out with you.** The Seal doesn't care whose load it is.
+- **A pad shuts when the gates are too close.** No lift could get there and back before the sweep.
+- **What you get out goes to your stash.** Human loads go down the tunnels to Nine. Visitor loads go up to the Ember on a lander.
+
+### Going down, and the other rigs
+
+- **Everyone fights everyone, even their own side.** Nobody can tell who's who. The relay strips every link down to a bare camera feed, every rig is a mix of both makes, there's more than one shelter, and some rigs have no one flying them. There's never enough for everyone, so nobody can afford to guess.
+- **Nothing tells a bot from a person.** Some rigs are on autopilot (see Secrets). In the story, every bot could be either.
+- **Bots mostly loot at first, then hunt, and head for a pad when they're full.** That's what an autopilot's orders say to do, and what most operators do anyway.
+- **A downed rig spills its parts and cargo.** It breaks open where it falls. Whoever downed it can take what it carried.
+- **SIGNAL LOST, then you watch other rigs.** Your link is gone. The relay carries every rig's feed in the open, so you tune in to someone else's.
+- **The kill bounty is paid at once, and kept even if you go down later.** Both sides pay operators for every rival rig they take down, because fewer rigs in the city means more parts next time. The kill is logged on the relay the moment it happens.
+- **The last rig standing gets a bonus, but still has to get out.** With nobody left to fight, it has the whole field to strip. The sweep still comes.
+
+### At home
+
+- **The stash.** Your side's stores.
+- **New operators start with 300 salvage.** The workshop's allowance for a new operator.
+- **The gear you get out with is your next kit. Go down, and you start from your build again.** A rig that comes home comes home with its gear fitted.
+- **Builds: the scavenger is free; the others are unlocked by a relic set, then cost salvage each launch.** Builds are the workshop's patterns. A rig is built fresh for every launch, and the parts come out of the stores. The workshop only builds its better patterns for operators who've earned its trust, and bringing home a full set of relics earns it.
+- **SCROUNGER: more salvage from crates.** The scavenger pattern is built around its sorting arms.
+- **QUICK HANDS and DEEP POCKETS.** Trust again: the workshop fits you better tools, and home pays more for your loads.
+- **Plating.** Hull plating the workshop fits to your rig for good.
+- **A relic you already have pays salvage.** Home trades it.
+- **The day's wanted relic.** Somebody at home is asking for it today.
+- **Your first extraction each day pays double, and the streak.** The day's first load goes straight to the scrubbers, and it's paid double. The workshop keeps count of who comes home day after day.
+
+### Playing both sides
+
+The player can fly for either side at any launch, and the stash, plating, archive and record carry across both. That's a game convention, there so a player can read both halves of the story. In the world they're two different operators who never meet. No text in the game should say that one person flies for both.
+
+### No reason needed
+
+The controls, aim assist, the loot card, the score and results screen, the LEAVE button, how long the countdowns between matches last, and how bots are tuned against people. These are how the game is played, not things that happen in the world.
 
 ---
 
@@ -113,7 +187,7 @@ Fewer than four hundred people survived the Night aboard the Ember. There are a 
 
 ## The Seal
 
-The quarantine system that closed the city on the Night. It belongs to a government that doesn't exist anymore, and it's still following its last orders: keep the city sealed, guard its stores until the supply convoys come, open for the convoys on schedule, inspect every load that leaves, and burn out anything left inside when the gates shut, because by its rules anything inside is contamination.
+The quarantine system that closed the city on the Night, and split it into sealed sectors. It belongs to a government that doesn't exist anymore, and it's still following its last orders: keep every sector sealed, guard its stores until the supply convoys come, open for the convoys on schedule, inspect every load that leaves, and burn out anything left inside when the gates shut, because by its rules anything inside is contamination.
 
 Its sentries are hazard-yellow drones marked SEAL. One stands over every vault, and others over the crates. They shoot at anything that comes near what they guard. They don't know there are no convoys. They can't tell a human rig from a Visitor one. The Seal isn't hunting anyone. It's doing its job.
 
@@ -121,7 +195,9 @@ The humans call it the Seal. The Visitors call the drones the yellow watchers.
 
 ## The city
 
-A walled city of about a million people, emptied on the Night and sealed since. It was never hit directly, which is why there's anything left in it. It was hit nearby, which is why it's ruined.
+A city of about a million people, emptied on the Night and sealed since. It was never hit directly, which is why there's anything left in it. It was hit nearby, which is why it's ruined.
+
+The Seal cut it into hundreds of sectors, each walled off with its own gates, lifts and sentries. No two are the same: each one is a different mix of these districts.
 
 - **Downtown:** big blocks, cars still in the streets where they stopped, long open lanes.
 - **The ruins:** gutted buildings you can walk through. Most of the fires on the Night started here.
@@ -155,7 +231,7 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 2. **The Ember never fired a shot.** It had nothing to fire. *Humans:* Kade's report, the council memo. *Visitors:* Ixil's testimony.
 3. **The Ember heard everything and couldn't answer.** Its transmitter had been dead for centuries. Earth thought the silence was a threat. *Humans:* the star chart, the last broadcast. *Visitors:* the pocket radio, the cassette tape, the visitor letter.
 4. **The flowers are from the Visitors' home.** Seed stock fell with the Ember's debris and took root. The surface is healing because of the ship the humans think poisoned it. Neither side knows. *Humans:* Kade's report, the weather vane. *Visitors:* the seed packet, the weather vane, the glass feather.
-5. **The Seal belongs to no one.** It's an old quarantine still waiting for convoys. Both sides use its gates and lifts, and it can't tell them apart. *Both:* the convoy order, the logs about lifts and the yellow drones.
+5. **The Seal belongs to no one.** It's an old quarantine still waiting for convoys, opening one sector after another for trucks that will never come. Both sides use its gates and lifts, and it can't tell them apart. *Both:* the convoy order, the logs about lifts and the yellow drones.
 6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, flying rigs in double shifts. *Visitors:* the star-lamp, Thessa's log. *Humans:* nothing. The humans have no way to know.
 7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been flying themselves for years: looting, fighting, heading for the lifts, with no one in the chair. *Both:* the logs about rigs that kept going, the cold star-lamp.
 8. **The two clocks.** The Ember's orbit is decaying, and it will come down in about forty years. Nine's scrubbers will fail in about the same time. Both sides will have to come up onto the same surface at around the same time, and neither knows the other's deadline. *Humans:* the scrubber logs. *Visitors:* the orbit logs.
@@ -238,11 +314,11 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 
 **Standing order, City Quarantine Authority** (printed on a card inside every sentry's housing)
 
-> QUARANTINE IN EFFECT. ALL PERSONS AND MATERIAL WITHIN THE WALL ARE CONTAMINATED.
+> QUARANTINE IN EFFECT. ALL PERSONS AND MATERIAL WITHIN THIS SECTOR ARE CONTAMINATED.
 > GATES OPEN ON SCHEDULE FOR AUTHORIZED SUPPLY CONVOYS ONLY.
 > DOCKS RECEIVE AND DISPATCH CONVOY LOADS. ALL OUTGOING LOADS ARE INSPECTED.
 > STORES WITHIN THE WALL ARE TO BE GUARDED UNTIL RELIEVED.
-> AT GATE CLOSE, THE CITY IS CLEARED.
+> AT GATE CLOSE, THE SECTOR IS CLEARED.
 > THIS ORDER STANDS UNTIL RESCINDED.
 
 ---
