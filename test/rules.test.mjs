@@ -358,10 +358,11 @@ const S = (await import('../shared/sim.js')).default;
   g.dispose();
 }
 
-{ // the lore (LORE.md, through shared/lore.js): every relic has both readings, and the named operators fly for their own side
+{ // the lore (LORE.md, through shared/lore.js): every relic has one story and one owner side, each set two human things and their Visitor twins, and the named operators fly for their own side
   const { createRequire } = await import('node:module'); const req = createRequire(import.meta.url);
   const L = req('../shared/lore.js'), S = req('../shared/sim.js');
-  ok(S.RELICS.every(r => L.RELIC_NOTES[r] && L.RELIC_NOTES[r].human && L.RELIC_NOTES[r].visitor), 'every relic has a human reading and a Visitor reading');
+  ok(S.RELICS.every(r => L.RELIC_NOTES[r] && L.RELIC_NOTES[r].story && ['human', 'visitor'].includes(L.RELIC_NOTES[r].side)), 'every relic has one story and belongs to one side');
+  ok(S.ARCHIVE.every(a => a.relics.filter(r => L.RELIC_NOTES[r].side === 'visitor').length === 2) && Object.keys(L.RELIC_NOTES).length === S.RELICS.length, 'each set holds two human relics and two Visitor relics');
   ok(L.LOGS.human.length && L.LOGS.visitor.length && [...L.LOGS.human, ...L.LOGS.visitor, ...L.LOGS.either].every(l => l.startsWith('LOG: ')), 'each side has its own operator logs');
   const g = G.createMatch();
   for (const n of ['Kade', 'Juno', 'Ixil', 'Thessa']) { const p = g.addPlayer(n, true); ok(p.side === L.LORE_SIDES[n], `${n} flies for ${p.side}s`); }

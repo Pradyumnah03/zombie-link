@@ -248,8 +248,7 @@ const today = () => dayOf(new Date()), yesterday = () => dayOf(new Date(Date.now
 try {
   document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0;
   if (localStorage.rstash !== undefined) stash = +localStorage.rstash || 0;
-  const RENAMED = { 'A SLEEPING EGG': 'A WORN AIR FILTER' };   // relics the lore renamed: kept under the new name
-  archive = JSON.parse(localStorage.rarchive || '[]').map(r => RENAMED[r] || r).filter(r => S.RELICS.includes(r));
+  archive = JSON.parse(localStorage.rarchive || '[]').filter(r => S.RELICS.includes(r));
   plate = Math.min(S.PLATING.length, +localStorage.rplate || 0);
   carry = keepable(JSON.parse(localStorage.rcarry || 'null'));
   streak = +localStorage.rstreak || 0; lastDay = localStorage.rday || ''; bonusDay = localStorage.rbonus || '';
@@ -258,10 +257,23 @@ try {
   delete localStorage.rrelics;
 } catch {}
 const rewards = () => S.rewardsOf(archive);
-// each relic has two readings, the humans' and the Visitors' (LORE.md): getting one out opens the reading of the side you flew for
-const read = new Set(); try { for (const k of JSON.parse(localStorage.rread || '[]')) read.add(k.replace('A SLEEPING EGG|', 'A WORN AIR FILTER|')); } catch {}
-for (const r of archive) if (!read.has(r + '|human') && !read.has(r + '|visitor')) read.add(r + '|' + side0());   // relics from before readings: the side you fly now
-function side0() { try { return localStorage.rside === 'visitor' ? 'visitor' : 'human'; } catch { return 'human'; } }
+// each relic belongs to one side, and only they know its story (LORE.md): getting it out for them opens it
+const read = new Set(); try { for (const r of JSON.parse(localStorage.rread || '[]')) if (S.RELICS.includes(r)) read.add(r); } catch {}
+const ownerOf = r => L.RELIC_NOTES[r].side;
+// archives from before relics had owners (sets of other relics): each set keeps as many relics as it had, with their stories open
+const OLD_SETS = { scout: ['A FAMILY PHOTO', 'A WEDDING RING', "A CHILD'S DRAWING", 'A MUSIC BOX'], mechanic: ['A POCKET RADIO', 'A LIBRARY CARD', 'A PAPER CRANE', 'A SEED PACKET'],
+  brawler: ['A SINGING SHELL', 'A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A TIDE CLOCK'], assault: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'],
+  demolisher: ['A BUS PASS', 'A DOOR KEY', 'A NEON LETTER', 'A SUBWAY MAP'], trickshot: ['A ROAD ATLAS', 'A LICENSE PLATE', 'A CASSETTE TAPE', 'A MOTEL KEY'],
+  quick: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A WORN AIR FILTER', 'A SLEEPING EGG'], pockets: ['A STAR CHART', 'A MOON ROCK', 'A RED KITE', 'A WEATHER VANE'] };
+try { if (localStorage.rrelicv !== '2') {
+  const old = JSON.parse(localStorage.rarchive || '[]'); archive = [];
+  for (const set of S.ARCHIVE) {
+    const n = Math.min(4, new Set(old.filter(r => OLD_SETS[set.reward].includes(r))).size);
+    archive.push(...[...set.relics].sort((a, b) => old.includes(b) - old.includes(a)).slice(0, n));
+  }
+  read.clear(); for (const r of archive) read.add(r);
+  localStorage.rrelicv = '2'; localStorage.rarchive = JSON.stringify(archive); localStorage.rread = JSON.stringify([...read]);
+} } catch {}
 const isOpen = id => { const b = S.BUILDS[id], ids = b && b.twin ? [id, b.twin] : [id]; return (b && !b.cost) || ids.some(i => unlocked.has(i) || rewards().has(i)); };   // a build and its twin open together
 const streakNow = () => (lastDay === today() || lastDay === yesterday() ? streak : 0);
 const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]), rcarry: JSON.stringify(carry), rread: JSON.stringify([...read]) }); } catch {} };
@@ -1290,15 +1302,15 @@ class Sticks extends Phaser.Scene {
 let payout = null;   // what your last extraction paid, for the EXTRACTED screen
 // you got out with salvage and relics: into the stash and the archive. A relic you have pays salvage instead, the
 // day's wanted relic pays extra, the first extraction each day pays double, and DEEP POCKETS pays a quarter more
-function bank(salvage, got, flew = side, pocket = false) {   // pocket: kept by the safe pocket going down (no daily double, no streak)   // flew: the side you got them out as (the reading you open)
+function bank(salvage, got, flew = side, pocket = false) {   // pocket: kept by the safe pocket going down (no daily double, no streak)   // flew: the side you got them out for (only a relic's owners tell its story)
   const notes = [], had = rewards(); let pay = salvage;
   if (had.has('pockets')) pay = Math.round(pay * S.PERKS.pockets.pay);
   if (!pocket && bonusDay !== today() && pay) { bonusDay = today(); pay *= 2; notes.push(['FIRST OUT TODAY: SALVAGE X2', '#ffd27a']); }
   for (const r of got) {
-    const key = r + '|' + flew, fresh = !read.has(key); read.add(key);
-    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([fresh ? `${r}: ${flew === 'visitor' ? 'VISITOR' : 'HUMAN'} READING, +${S.DUPE_PAY}` : `${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
+    const theirs = ownerOf(r) === flew, opens = theirs && !read.has(r); if (theirs) read.add(r);
+    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([opens ? `${r}: STORY OPENED, +${S.DUPE_PAY}` : `${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
     else {
-      archive.push(r); notes.push([`NEW IN ARCHIVE: ${r}`, '#bfe8ff']);
+      archive.push(r); notes.push([theirs ? `NEW IN ARCHIVE: ${r}` : `NEW IN ARCHIVE: ${r} (A ${ownerOf(r) === 'visitor' ? 'VISITOR' : 'HUMAN'} THING)`, '#bfe8ff']);
       const set = S.ARCHIVE.find(a => a.relics.includes(r));
       if (set.relics.every(x => archive.includes(x))) notes.push([`SET ${set.name} DONE: ${rewardName(set.reward)} UNLOCKED`, '#8ce36a']);
     }
@@ -1312,15 +1324,15 @@ function bank(salvage, got, flew = side, pocket = false) {   // pocket: kept by 
 const rewardName = id => { const b = S.BUILDS[id]; return b ? (b.twin ? `${b.name} / ${S.BUILDS[b.twin].name}` : b.name) : S.PERKS[id].name; };   // a build unlocks with its twin
 const archiveEl = document.getElementById('archive');
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-// a relic you have: its name, and under it each reading you've opened (tap to read); the other side's waits for a run on that side
-const relicNote = r => `<details><summary>${esc(r)}</summary>${['human', 'visitor'].map(sd => read.has(r + '|' + sd)
-  ? `<p class="rd"><b>${sd === 'visitor' ? 'VISITORS' : 'HUMANS'}:</b> ${esc(L.RELIC_NOTES[r][sd])}</p>`
-  : `<p class="rd no"><b>${sd === 'visitor' ? 'VISITORS' : 'HUMANS'}:</b> ? ? ? (get one out as ${sd === 'visitor' ? 'a Visitor' : 'a human'})</p>`).join('')}</details>`;
+// a relic you have: its name, and under it its story (tap to read), if you've got it out for the side it belongs to
+const relicNote = r => { const v = ownerOf(r) === 'visitor', who = v ? 'VISITOR' : 'HUMAN';
+  return `<details><summary>${esc(r)}</summary>${read.has(r) ? `<p class="rd"><b>${who}:</b> ${esc(L.RELIC_NOTES[r].story)}</p>`
+    : `<p class="rd no"><b>${who}:</b> ? ? ? Only the ${v ? 'Visitors' : 'humans'} know what this is. Get one out for them to hear its story.</p>`}</details>`; };
 function openArchive() {
   const want = S.wantedOn(today());
   const next = S.PLATING[plate];
   archiveEl.innerHTML = `<button class="x">✕</button><h2>ARCHIVE ${archive.length}/${S.RELICS.length}</h2>
-    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage. Each relic has two readings, the humans' and the Visitors': get it out as each side to read both. Tap a relic to read it.</p>
+    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage. Each relic is a human thing or a Visitor thing, and only its owners know its story: get it out for them to hear it. Tap a relic to read it.</p>
     <p class="want">WANTED TODAY: ${esc(want)} (+${S.DUPE_PAY * S.WANTED_PAY} salvage)</p>
     <p>Stash ${stash} salvage${streakNow() ? ` · ${streakNow()}-day streak` : ''}${bonusDay !== today() ? ' · first extraction today pays double' : ''}</p>
     ${S.ARCHIVE.map(a => { const n = a.relics.filter(r => archive.includes(r)).length, done = n === 4;

@@ -10,7 +10,7 @@ Each side believes a story about how this happened. Both stories are honest, and
 
 The player is the keeper of a relay mast on the city wall: a pilot for hire who runs rigs for both sides, and the only person who hears both stories.
 
-This file is the source for everything the game says about its world. The relic readings, voice lines and operator logs below are copied word for word into `shared/lore.js`: change them here first, then there.
+This file is the source for everything the game says about its world. The relic stories, voice lines and operator logs below are copied word for word into `shared/lore.js`: change them here first, then there.
 
 ---
 
@@ -18,7 +18,7 @@ This file is the source for everything the game says about its world. The relic 
 
 **Two sides, no villain.** Every cruel thing one side did has a mirror on the other side. Every document is true from where its writer stands. Nobody in the game ever has the whole story.
 
-**The player learns the truth backwards.** You start believing your side's story. Each relic you bring home adds a piece. A relic read by the humans and the same relic read by the Visitors often mean opposite things, and the gap between the two readings is where the truth is.
+**The player learns the truth backwards.** You start believing your side's story. Each relic you bring home adds a piece. Every human relic has a Visitor twin that tells the other half of the same event, and the gap between the two halves is where the truth is.
 
 **Nothing happens because the plot needs it.** Everything in the world happens because people were afraid, or poor, or tired, or because a machine kept doing what it was built to do. Nobody is stupid, and nothing is magic.
 
@@ -162,7 +162,7 @@ Every rule in the game should either have a real reason in the world or be hones
 - **Crates.** Stores, lockers and wrecks nobody has emptied yet.
 - **Salvage.** Copper, wire, filters, cells, panels, motors: whatever keeps purifiers running at Nine, keeps the Ember's thrusters firing, and builds the Visitors' camp in the hills.
 - **Swapping gear drops what you had.** A rig has room for one of each.
-- **Vaults are bank vaults.** People kept what mattered to them in safe-deposit boxes: rings, letters, photos, keys. The vaults are on the city's security map, which the relay shows everyone.
+- **Vaults are bank vaults.** Before the Night, people kept what mattered to them in safe-deposit boxes: photos, letters, keys. Through the war, both sides cached things in them too, because the security robots guard a vault against everyone, and some rigs on autopilot still do (see Secrets). The vaults are on the city's security map, which the relay shows everyone.
 - **Cracking a vault takes four seconds, and everyone is told.** Forcing a vault trips its alarm, and the alarm goes out on the city's security network.
 - **Relics.** Nobody needs them to survive, and both sides want them anyway. In the settlements, people pay well for a piece of the world before: something to hold, something to trade, something to pin to the wall. On the Ember, the Visitors study every human thing they can get, to understand what humans care about, because one day they have to come down among them and not get shot.
 - **The bag: eight slots, each 50 salvage or one relic.** The rig's cargo racks.
@@ -203,7 +203,7 @@ Every rule in the game should either have a real reason in the world or be hones
 - **The gear you get out with is your next kit.** A rig that comes home comes back with its gear fitted, and it goes on your next rig whichever side you work for.
 - **Builds cost salvage each launch.** You rebuild every rig in your workshop from war-surplus frames, with parts from your own stash. The scavenger is a bare frame the client sends you.
 - **Plating.** Armor you fit to every rig you build.
-- **The archive shows the reading of the side you worked for.** When a relic comes home, the client tells you what it means to them. To hear the other side's reading, bring the same relic home for them.
+- **The archive is your record of what you've brought home.** The relic itself goes to your client. Each relic belongs to one side, and only they know what it is: bring it home for them and they tell you its story. Bring it home for the other side and they pay for it, but they can't tell you anything.
 - **The day's wanted relic.** One of your clients is asking for it today.
 - **You can take either side's job at any launch, and your stash, plating and archive carry across both.** They're yours, not theirs.
 
@@ -215,7 +215,7 @@ These are how the game is played. Don't write a reason for them into the world:
 - how long the countdowns between matches last, and how bots are tuned against people;
 - the stats of each piece of gear, and the special effects of Visitor gear;
 - which relic sets unlock which builds and perks, and what things cost;
-- a relic you already have paying salvage, the first extraction of the day paying double, and the streak;
+- finding the same relic more than once, a relic you already have paying salvage, the first extraction of the day paying double, and the streak;
 - the bonus for the last rig standing;
 - 300 salvage to start with.
 
@@ -307,19 +307,19 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 
 *What nobody in the game knows in full. Each one only comes clear when pieces from both sides are put together.*
 
-1. **Every weapon that fell on the cities was human, and the first was fired at the ship.** One power's defenses fired at the Ember; its rivals' defenses saw the launches and answered. Nine's council knows, from launch records it recovered, and keeps it sealed. *Humans:* the council memo, the dog tag. *Visitors:* Ixil's testimony, the bent medal.
+1. **Every weapon that fell on the cities was human, and the first was fired at the ship.** One power's defenses fired at the Ember; its rivals' defenses saw the launches and answered. Nine's council knows, from launch records it recovered, and keeps it sealed. *Humans:* the council memo, the dog tag, the bent medal. *Visitors:* Ixil's testimony, the watch log, the woven name.
 2. **The Ember never fired a shot.** It had nothing to fire. *Humans:* Kade's report, the council memo. *Visitors:* Ixil's testimony.
-3. **The Ember answered.** It told Earth who it was and why its drive was pointed at them. The powers that decoded it kept it secret, and couldn't agree whether to believe it. *Humans:* the decoded transmission, the star chart. *Visitors:* the pocket radio, the visitor letter.
-4. **The flowers are the Visitors' pioneer plants, and they're cleaning the ground.** The Visitors know. The humans don't. *Humans:* Kade's report, the weather vane, the log about the beans. *Visitors:* the seed packet, the weather vane.
+3. **The Ember answered.** It told Earth who it was and why its drive was pointed at them. The powers that decoded it kept it secret, and couldn't agree whether to believe it. *Humans:* the decoded transmission, the pocket radio. *Visitors:* the visitor letter, the message float.
+4. **The flowers are the Visitors' pioneer plants, and they're cleaning the ground.** The Visitors know. The humans don't. *Humans:* Kade's report, the weather vane, the log about the beans. *Visitors:* the seed case.
 5. **The Seal belongs to no one.** It's a dead government's machines, still doing their jobs: keeping the city sealed, standing down for crews who never come, and guarding stores from looters. Both sides use it, and it can't tell them apart. *Both:* the maintenance notice, the logs about the lifts and the yellow drones.
-6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, piloting rigs in double shifts. *Visitors:* the star-lamp, Thessa's log. *Humans:* nothing. The humans have no way to know.
-7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been running on their own for years, and a few of them are still running orders from the war. *Both:* the logs about rigs that kept going, the cold star-lamp.
+6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, piloting rigs in double shifts. *Visitors:* the family cord, the deck three key, the shuttle list, Thessa's log. *Humans:* nothing. The humans have no way to know.
+7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been running on their own for years, and a few of them are still running orders from the war. *Both:* the logs about rigs that kept going. *Humans:* the headset. *Visitors:* the cold star-lamp.
 8. **The two clocks.** Even with the thrusters, the Ember's orbit will give out in about forty years, sooner if the parts stop coming. Nine's purifiers will fail in about the same time. When they do, Nine will need clean ground, and the only clean ground is where the flowers grow, in the hills, where the Visitors are building their camp. Neither side knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the orbit logs.
 9. **Neither side knows the keeper works for the other.** Nine thinks you're a human from another settlement, working for parts. The Ember knows you're human and hires you anyway. Ixil suspects you work for Nine, and hasn't asked. The player knows from the first launch; the characters may never know.
-10. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. *Humans:* the Exit Four field note, the log about Grandpa. *Visitors:* the landing party, Ixil's line about the six, the greeting horn.
+10. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. *Humans:* the field note, the log about Grandpa. *Visitors:* the landing party, the landing lamp, Ixil's line about the six, the greeting horn.
 11. **The Visitors are building a place to land.** For eight years their rigs have been building a second camp in the hills east of the city, hidden this time, out of parts from the city. Nine has no idea. *Humans:* the log about lights in the hills. *Visitors:* the log about the camp, the voice line about the hills.
 
-12. **The war started over a farm.** Nine teaches that the Visitors landed machines in the hills to build a base. They were clearing ground and planting, the way the colony was planned. *Humans:* Kade's report, the war order. *Visitors:* the field log, the seed packet.
+12. **The war started over a farm.** Nine teaches that the Visitors landed machines in the hills to build a base. They were clearing ground and planting, the way the colony was planned. *Humans:* Kade's report, the war order. *Visitors:* the field log, the seed case.
 
 ### The open question
 
@@ -446,151 +446,124 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 ## Relics
 
-The archive holds 32 relics in 8 sets of 4. Every relic has two readings: what the humans make of it, and what the Visitors make of it. A Visitor reading a human thing often gets it half right. A human reading a Visitor thing almost always gets it wrong. Each reading is three sentences at most.
+The archive holds 32 relics in 8 sets of 4. Each relic is one real thing with one true story, and it belongs to one side: 16 are human things and 16 are Visitor things. Only the owners know what a relic is. Bring a Visitor thing home to Nine and they'll pay for it as salvage, but nobody at Nine can tell you what it is; the same goes the other way.
+
+Every relic has a twin on the other side: the other half of the same event. Each set holds two pairs. A player who reads both halves of a pair sees what neither side can.
+
+Every story says how the thing ended up in a vault. Before the Night, people kept what mattered in safe-deposit boxes. Through the war, both sides cached things in the vaults too, because the security robots guard a vault against everyone. Each story is three sentences at most.
 
 ### HOME
 
-**A FAMILY PHOTO**
-- *Humans:* Five people on a porch, squinting into the sun. On the back: "Summer, before." Nobody in Nine knows who they are, but someone pinned it up in the mess hall anyway.
-- *Visitors:* Paper and dye that does nothing. We find them in almost every ruined home, on a wall where everyone would see. Five of them standing close, kept still, so they could look at each other after.
+**A FAMILY PHOTO** (human)
+- Five people on a porch, squinting into the sun. It was in a safe-deposit box with the deed to a house that isn't there anymore. Hale knew the girl on the end at once: Hale's mother, at nine.
 
-**A WEDDING RING**
-- *Humans:* Gold, worn thin on one side. There are two names engraved inside.
-- *Visitors:* A circle of gold, found still on a finger bone. Ixil thought it marked rank. Thessa says it is a promise you wear on the hand you hold things with.
+**A FAMILY CORD** (Visitor)
+- A cord with a knot for every generation of one family since home, thirty-six of them, the last tied the year we arrived. That family lived on Deck Three, and nobody is left to tie the next one. We tied the cord into a rig, as we do for our dead, and the rig was hit and cached it in a vault before it could bring it home.
 
-**A CHILD'S DRAWING**
-- *Humans:* Crayon: a house, a sun, and a second, smaller sun with a smiling face. It's dated the day before the Night.
-- *Visitors:* A child drew our braking light and gave it a happy face. Ixil asked to keep it. Ixil was on watch that night.
+**A MUSIC BOX** (human)
+- It plays eleven notes, then catches. A jeweler kept it in his own safe-deposit box, with a note: "For Ana, when she's old enough." Hale played it over Nine's radio every night of the war, for the children.
 
-**A MUSIC BOX**
-- *Humans:* It plays eleven notes, then catches. The children in Nine fall asleep to it.
-- *Visitors:* A song kept in bumps of metal, so it can be held. We keep ours by singing them. There are fewer of us to sing them every year.
+**A KNOTTED SONG** (Visitor)
+- A lullaby tied in thread, so it can ride in a rig. It's eleven notes, and it stops where it does because the humans' music box catches there: we learned it off their radio, in the war. A parent tied it into their child's rig, and the rig went down and cached it in a vault.
 
 ### SIGNALS
 
-**A POCKET RADIO**
-- *Humans:* Tuned to the emergency band. Out in the city there's only static. Nobody broadcasts anymore.
-- *Visitors:* We learned their words from radios like this, for thirty years, and then we used them to answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too.
+**A POCKET RADIO** (human)
+- Kept on the emergency band at the shelter doors for the whole first year. In the first week, the woman who carried it wrote down a voice reading a letter in careful English, at the same hour every day, and the army told her it was a trick. When she died, Nine locked the radio and her notebook in a vault with the shelter's records, and the notebook has never turned up.
 
-**A LIBRARY CARD**
-- *Humans:* The library was eleven blocks from the first impact. One book is still checked out, due the day after the Night.
-- *Visitors:* Their libraries lent knowledge to anyone and trusted them to bring it back. On the Ember, the old ones keep what we know. Every year some of it dies with them.
+**A VISITOR LETTER** (Visitor)
+- The first letter: who we are, why our drive pointed at them, and that we never fired. We read it on their emergency band every day for a year, and nobody answered. In the war every rig carried a copy in thread, in case one ever got close enough to hand it over, and this one was cached in a vault when its rig was hit.
 
-**A PAPER CRANE**
-- *Humans:* Folded from a page of evacuation instructions by someone waiting in line at the shelter doors. There's a story about folding a thousand of these. Nine has made four hundred and twelve.
-- *Visitors:* A bird that cannot fly, folded from instructions that did not help. They make these while they wait. We have started making them too.
+**A PAPER CRANE** (human)
+- Folded from a page of evacuation instructions by someone waiting at the shelter doors on the Night. There's a story about folding a thousand of these, and Nine has made four hundred and twelve. Nine's crews hid the first one in a vault in the war, with the other things they couldn't risk losing.
 
-**A SEED PACKET**
-- *Humans:* Sunflowers. They expired before the Night, and the seeds are still inside. Nothing planted in Nine's ground comes up, so nobody has tried.
-- *Visitors:* Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. Some of them fell with our ship, and they are growing in their ground now.
+**A THREAD CRANE** (Visitor)
+- A paper crane copied in thread by an operator who found one in a wreck and couldn't work out what it was for. Ixil looked at it a long time and said it looks like waiting. Our children fold them now, every rig carries one, and this one was cached in a vault with a downed rig's cargo.
 
 ### THE SEA
 
-**A SINGING SHELL**
-- *Humans:* Hold it to your ear and you hear the sea. The old ones say it's only your own blood.
-- *Visitors:* A shell from their sea, shaped like the reefs in our oldest pictures of home. The old ones hold it to their ears the way the humans do. None of us has ever heard a real sea.
+**A GLASS FEATHER** (human)
+- Beach sand melted into the shape of a feather, where something hit the shore on the Night. Nine says it was a warhead meant for the port that missed. A diver sold pieces of it as charms in the war and kept this one in a vault.
 
-**A GLASS FEATHER**
-- *Humans:* Sand from a beach where something came down on the Night, melted into the shape of a feather. It's pretty. Try not to think about it.
-- *Visitors:* A piece of our ship came down on their beach and turned the sand to glass. This is the shape it left.
+**A HULL TILE** (Visitor)
+- From the part of the Ember the warhead tore away. Fourteen people were in that section when it came down on the beach and turned the sand to glass. One of our rigs dug this tile out of the glass in the war and cached it in a vault, meaning to bring it home.
 
-**A MESSAGE BOTTLE**
-- *Humans:* The note inside says: "If you find this, the water is still good at the north pier. Tell everyone." There's no date, so nobody knows if it's from before or after.
-- *Visitors:* They put words in glass and give them to the water. We tie ours into the wrecks, where the right hands might find them. Both are ways of talking to someone you'll never meet.
+**A MESSAGE BOTTLE** (human)
+- The note inside says: "If you find this, the water is still good at the north pier. Tell everyone." It washed up in the first spring, and by the time anyone went, the north pier's water had gone bad too. Whoever found it locked it in a vault, as if it might still matter.
 
-**A TIDE CLOCK**
-- *Humans:* It tells you when the sea comes in, not what time it is. It's still right, because the sea hasn't stopped.
-- *Visitors:* Home had no moon, and no tides. From orbit we watch their sea come in under the ash, twice a day. It's the only thing down there that hasn't changed.
+**A MESSAGE FLOAT** (Visitor)
+- We couldn't land, so in the first year we dropped forty floats into their sea, each with the letter tied inside. Most sank. This is the only one we know reached land: one of our rigs found it in a bank vault, where a human had locked it away as evidence.
 
 ### THE NIGHT
 
-**A DOG TAG**
-- *Humans:* A name, a number and a blood type. Scratched into the back with a knife: "IT WASN'T THEM." The council took the original, but operators keep making copies.
-- *Visitors:* They wore their names on metal, so their bodies could be named afterward. We tie ours in thread. Theirs survive fire better.
+**A DOG TAG** (human)
+- A name, a number and a blood type, and scratched into the back: "IT WASN'T THEM." It belonged to an officer at the battery that fired first, who read the launch records in the fourth year, walked into the city unarmed to tell the Visitors, and was shot by a sentry. The crew who found the body kept the tag in a vault and told nobody what it said.
 
-**A CEASEFIRE FLAG**
-- *Humans:* A white sheet on a pipe. In the third year, someone carried it out toward a Visitor rig in the city. Only the flag came back.
-- *Visitors:* A human rig came toward one of ours carrying a white cloth. The operator didn't know what it meant, and fired. We have a rule for white cloth now.
+**A WOVEN NAME** (Visitor)
+- A human's name, tied in thread. In the fourth year, a human on foot walked toward one of our rigs by the river with empty hands, and a sentry shot them before they reached it; our operator copied the name off the tag around their neck. We tie the names of our dead into our rigs, and this rig went down and cached it in a vault before it could bring the name home.
 
-**A BENT MEDAL**
-- *Humans:* For Valor in the Defense of the Upper Districts. It's bent double, as if someone tried to snap it.
-- *Visitors:* They gave metal to the ones who fired on the Ember that night. Afterward, someone tried to break this one. We would like to know who.
+**A BENT MEDAL** (human)
+- For Valor in the Defense of the Upper Districts, given to every crew at the battery that fired first. This one is bent double. Its owner bent it the night they read the launch records, and put it in a bank vault rather than keep it at home.
 
-**A FIELD RATION**
-- *Humans:* Still sealed, and probably still edible. The label says VICTORY.
-- *Visitors:* Food packed for a war that lasted one night. They ate it through the twelve years of the next one, and they are still eating it.
+**A WATCH LOG** (Visitor)
+- Ixil's watch log for the Night. It shows the first launch coming from one place, at us, then the others answering each other, and on every line, in Ixil's hand: we did not fire. Ixil had a copy tied into every rig in the war, in case a human ever asked, and this one was cached in a vault.
 
 ### THE CITY
 
-**A BUS PASS**
-- *Humans:* Good for the month of the Night, on Route 9, the one that ran out to the interchange where Nine is now.
-- *Visitors:* A pass for a long machine that carried many of them together on a fixed path. Thessa says it was like the Ember, except that it stopped, and people got off.
+**A BUS PASS** (human)
+- Good for the month of the Night, on Route 9. That night, the driver of the last Route 9 bus kept going to the end of the line, with forty people on board, and stopped under the interchange. That was the start of Nine, and in the war Nine kept the driver's pass in a vault in the city, with its records.
 
-**A DOOR KEY**
-- *Humans:* No tag, and it fits nothing anyone has found. Operators try it in doors anyway.
-- *Visitors:* They locked their rooms away from each other. There are no locks on the Ember. There has never been anywhere else to go.
+**A SHUTTLE LIST** (Visitor)
+- The forty names for the first shuttle down, chosen by lot after nine hundred years. The warhead destroyed every shuttle we had, so none of them ever went. Thessa's grandmother was on it, and Thessa tied the list into her rig; when the rig went down, it cached the list in a vault.
 
-**A NEON LETTER**
-- *Humans:* An "O" from a sign. The rest of the word is gone. In Nine they still argue about what it said.
-- *Visitors:* From orbit, the night we arrived, their cities were covered in words made of light. We could read some of them. By morning they were all dark.
+**A DOOR KEY** (human)
+- To apartment 4C, 31 Alder Street, which isn't standing anymore. Its owner left a spare in a safe-deposit box before going to stay with a sister for a week, the week of the Night. Operators try it in doors anyway.
 
-**A SUBWAY MAP**
-- *Humans:* The red line ran forty meters down. On the Night, people sheltered in its stations, and came up a year later. The oldest in Nine can still name every stop.
-- *Visitors:* A map of the tunnels under the city. They were already going underground every day, long before the Night. It may be why any of them are still alive.
+**A DECK THREE KEY** (Visitor)
+- The Ember was built without locks, because there was never anywhere else to go. When Deck Three's air began to fail, we sealed it and made a key, the first lock in nine hundred years, so nobody would go back for their things. Someone who had lived there carried a copy in their rig, and the rig cached it in a vault in the war.
 
 ### THE ROAD
 
-**A ROAD ATLAS**
-- *Humans:* A route is highlighted in yellow to somewhere called Lake Ellery, and there's a coffee ring on page 40.
-- *Visitors:* They drew their whole world on paper so they could leave home and find their way back. We left home. There is no way back.
+**A ROAD ATLAS** (human)
+- A route highlighted in yellow to Lake Ellery, and a coffee ring on page 40. A family meant to drive there the morning after the Night, and kept the atlas in their box at the bank with their passports. Nobody from Nine has been that far.
 
-**A LICENSE PLATE**
-- *Humans:* From a state that, as far as Nine knows, doesn't exist anymore. The motto still says THE OPEN ROAD.
-- *Visitors:* They named everything, even their machines. Ours had numbers. Since the Night, we have started giving the rigs names.
+**A VOYAGE MAP** (Visitor)
+- The Ember's route, nine hundred years long, with the landing site marked at the end: the hills east of the city. Every child on the Ember learns it by heart. We tied a copy into the first rigs we built, and this one was cached in a vault in the first year of the war.
 
-**A CASSETTE TAPE**
-- *Humans:* The label says "ROAD TRIP MIX — DON'T TAPE OVER." Nobody had made tapes for a hundred years before the Night. Somebody made this one anyway.
-- *Visitors:* Voices kept on a ribbon of tape. The old ones play it at night on a repaired machine and won't say what the words mean. One of the voices is laughing.
+**A FIELD NOTE** (human)
+- A page from the notebook of the soldier who gave the order at Exit Four: "Six of them. No weapons that we could see. They were blowing a horn, over and over, like they wanted us to hear." Four's council locked it in a vault and taught the day as the one Four drove off an invasion.
 
-**A MOTEL KEY**
-- *Humans:* Room 12. The plastic tag says "Drop in any mailbox. Postage guaranteed."
-- *Visitors:* It promises to find its way home if anyone carries it, so Thessa carries it.
+**A LANDING LAMP** (Visitor)
+- The lamp the six carried at Four, lit, so the humans would see them coming openly. Four's people took it from the field and locked it in a vault with the rest of the six's things. It's the only thing of theirs that has come back to us.
 
-### VISITORS
+### THE WAR
 
-**A VISITOR LETTER**
-- *Humans:* Thread knotted in patterns across a flat frame. Kade says it's targeting data.
-- *Visitors:* A letter to the humans, written in the first week after the Night, to explain. We broadcast it every day for a year, and nobody answered. After Four, we stopped sending them, but we are still writing them.
+**A CEASEFIRE FLAG** (human)
+- A white sheet on a pipe. In the fifth year, a Nine operator sent their rig toward a Visitor rig by the river carrying it, and the Visitor rig fired. Nine's crews pulled the flag out of the wreck and cached it in a vault, and nobody tried again.
 
-**A COLD STAR-LAMP**
-- *Humans:* A dead Visitor light. Crews pried these off downed rigs, and they kept glowing for a long time afterward.
-- *Visitors:* Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was found in a rig that was still walking. Its operator had been dead for a year.
+**A WHITE RAG** (Visitor)
+- In the fifth year, a human rig came toward one of ours carrying a white sheet, and our operator, who didn't know what it meant, fired. When we learned what white cloth means to them, we made a rule: no rig fires on it, and every rig carries a white rag tied to one limb. The humans have never noticed, and this one was cached in a vault with a downed rig's cargo.
 
-**A WOVEN NAME**
-- *Humans:* A strip of fine knotted cloth from the hull of a Visitor wreck. It looks like decoration.
-- *Visitors:* It is a name. We tie the names of our dead into the rigs that carry them home. Some rigs now carry human names, too.
+**A HEADSET** (human)
+- An operator's headset, still wired into a Nine rig that has been walking on its own since its operator died. Under a war order nobody cancelled, the rig caches what it loots in a bank vault, and it has for six years. This was in its vault.
 
-**A WORN AIR FILTER**
-- *Humans:* From a Visitor rig's intake, clogged with our ash. Whatever they breathe up there, they're breathing this.
-- *Visitors:* Ours are worse. The last clean ones are in a warehouse by the river, still in their wrappers. This is why we go down.
+**A COLD STAR-LAMP** (Visitor)
+- Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was in a rig that kept walking for a year after its operator died, caching what it found in a vault the way it was told to. Their lamp on the Ember had been hung in the corridor for a year by then.
 
 ### THE SKY
 
-**A STAR CHART**
-- *Humans:* Someone's hand-drawn backyard astronomy. After the Night, they drew one line across it in red: the path of the ship, which crosses the sky every ninety minutes now.
-- *Visitors:* A year before we arrived, one of them marked a new star on this with a question mark. It was us. Someone down there saw us coming and wondered who we were.
+**A RED KITE** (human)
+- A twelve-year-old flew it off a bank roof in the first spring, while the sky was still brown, so anyone else alive would see where people were. Nobody came. That family slept in the bank's vault that year, and the kite stayed there when they left for Nine.
 
-**A MOON ROCK**
-- *Humans:* From a museum. The plaque says people flew to the moon, two hundred years before the Night, and brought it back. The kids in Nine don't believe it.
-- *Visitors:* They flew to their moon, picked up a stone, and flew home. We have been flying for nine hundred years. We have never picked anything up.
+**A SIGNAL MIRROR** (Visitor)
+- We saw the kite from orbit, the only red thing for a thousand kilometers, and flashed sunlight back at it with this mirror from a window, every pass, for a month. Nobody saw. Years later we fitted it to a rig so it could finally flash at someone close, and it was cached in a vault when the rig went down.
 
-**A RED KITE**
-- *Humans:* Someone flew it off a roof in the first spring after the Night, while the sky was still brown. The line was cut.
-- *Visitors:* We saw it from orbit, the only red thing for a thousand kilometers, and thought someone was signaling us. We flashed our lights back. Nobody saw.
+**A WEATHER VANE** (human)
+- An iron rooster a family took down from their farm east of the city in the first year and kept in a bank vault, meaning to put it back up. When the wind comes from the hills now, it carries a pollen nobody can name. The beans at Nine come up best where it lands.
 
-**A WEATHER VANE**
-- *Humans:* An iron rooster that points where the wind comes from. Lately the wind carries a pollen nobody can name.
-- *Visitors:* From orbit, the green over their city spreads a little every year, along the line where our ship came down. It is our seed, doing what it was bred to do. The ground under it is coming clean, and they don't know.
+**A SEED CASE** (Visitor)
+- From one of the colony robots we sent down in the third year to clear ground in the hills and plant it, the way the colony was planned. The humans saw machines digging and called it a beachhead, and that was the war. Nine's people took the case from the wreck and locked it in a vault, and the flowers from the seed it spilled clean the ground they grow in.
+
 
 ---
 
@@ -721,7 +694,7 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
 
 The story moves in seasons. A season is a few months in the world. Each one brings:
 
-- one new relic set of four, with both readings;
+- one new relic set of four: two human things and their two Visitor twins;
 - a few new logs and voice lines;
 - one step on each clock: Nine's purifiers lose a percent, the Ember's orbit drops a kilometer, the keeper's panels lose a little;
 - one step in one or two characters' arcs;
@@ -757,9 +730,9 @@ Threads that are set up and not paid off. Seasons move them, one at a time, and 
 - **Real reasons only.** People act out of fear, need, loyalty, grief and habit. Machines do what they were built to do. If an event needs someone to be stupid or a device to exist just so the plot works, rewrite the event.
 - **No devices to explain rules.** If a game rule has no honest reason in the world, list it under game rules instead of inventing tech for it.
 - **Never confirm a secret in one piece of text.** Each one should only come clear when pieces from both sides are put together.
-- **Objects, not speeches.** A relic reading is about the thing in your hand. Three sentences at most.
+- **Objects, not speeches.** A relic story is about the thing in your hand: what it is, whose it was, and how it ended up in a vault. Three sentences at most.
 - **Small, specific and ordinary.** A coffee ring on page 40 does more than a paragraph about the end of the world.
 - **Plain words.** No made-up words where a real one works. The Visitors aren't mystical: they're tired, practical people who learned English off the radio. If a sentence needs reading twice, rewrite it.
-- **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest readings do it.
+- **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest halves do it.
 - **The keeper never speaks, and is never described.** Write what the keeper hears, not what the keeper thinks.
 - **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the war", "the Seal", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the camp". Nobody says "aliens".

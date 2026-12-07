@@ -1,133 +1,133 @@
 // What the game says about its world, taken word for word from LORE.md (the source: change it there first).
-// Every relic has two readings, the humans' and the Visitors'; each side's operators log their own lines.
+// Every relic belongs to one side, and only that side knows its story; each side's operators log their own lines.
 const RELIC_NOTES = {
  "A FAMILY PHOTO": {
-  "human": "Five people on a porch, squinting into the sun. On the back: \"Summer, before.\" Nobody in Nine knows who they are, but someone pinned it up in the mess hall anyway.",
-  "visitor": "Paper and dye that does nothing. We find them in almost every ruined home, on a wall where everyone would see. Five of them standing close, kept still, so they could look at each other after."
+  "side": "human",
+  "story": "Five people on a porch, squinting into the sun. It was in a safe-deposit box with the deed to a house that isn't there anymore. Hale knew the girl on the end at once: Hale's mother, at nine."
  },
- "A WEDDING RING": {
-  "human": "Gold, worn thin on one side. There are two names engraved inside.",
-  "visitor": "A circle of gold, found still on a finger bone. Ixil thought it marked rank. Thessa says it is a promise you wear on the hand you hold things with."
- },
- "A CHILD'S DRAWING": {
-  "human": "Crayon: a house, a sun, and a second, smaller sun with a smiling face. It's dated the day before the Night.",
-  "visitor": "A child drew our braking light and gave it a happy face. Ixil asked to keep it. Ixil was on watch that night."
+ "A FAMILY CORD": {
+  "side": "visitor",
+  "story": "A cord with a knot for every generation of one family since home, thirty-six of them, the last tied the year we arrived. That family lived on Deck Three, and nobody is left to tie the next one. We tied the cord into a rig, as we do for our dead, and the rig was hit and cached it in a vault before it could bring it home."
  },
  "A MUSIC BOX": {
-  "human": "It plays eleven notes, then catches. The children in Nine fall asleep to it.",
-  "visitor": "A song kept in bumps of metal, so it can be held. We keep ours by singing them. There are fewer of us to sing them every year."
+  "side": "human",
+  "story": "It plays eleven notes, then catches. A jeweler kept it in his own safe-deposit box, with a note: \"For Ana, when she's old enough.\" Hale played it over Nine's radio every night of the war, for the children."
+ },
+ "A KNOTTED SONG": {
+  "side": "visitor",
+  "story": "A lullaby tied in thread, so it can ride in a rig. It's eleven notes, and it stops where it does because the humans' music box catches there: we learned it off their radio, in the war. A parent tied it into their child's rig, and the rig went down and cached it in a vault."
  },
  "A POCKET RADIO": {
-  "human": "Tuned to the emergency band. Out in the city there's only static. Nobody broadcasts anymore.",
-  "visitor": "We learned their words from radios like this, for thirty years, and then we used them to answer. This one is still tuned to the band that went quiet first. Whoever carried it was waiting for someone too."
- },
- "A LIBRARY CARD": {
-  "human": "The library was eleven blocks from the first impact. One book is still checked out, due the day after the Night.",
-  "visitor": "Their libraries lent knowledge to anyone and trusted them to bring it back. On the Ember, the old ones keep what we know. Every year some of it dies with them."
- },
- "A PAPER CRANE": {
-  "human": "Folded from a page of evacuation instructions by someone waiting in line at the shelter doors. There's a story about folding a thousand of these. Nine has made four hundred and twelve.",
-  "visitor": "A bird that cannot fly, folded from instructions that did not help. They make these while they wait. We have started making them too."
- },
- "A SEED PACKET": {
-  "human": "Sunflowers. They expired before the Night, and the seeds are still inside. Nothing planted in Nine's ground comes up, so nobody has tried.",
-  "visitor": "Seeds in a paper envelope, kept for a spring that didn't come. We carried ours for nine hundred years for the same reason. Some of them fell with our ship, and they are growing in their ground now."
- },
- "A SINGING SHELL": {
-  "human": "Hold it to your ear and you hear the sea. The old ones say it's only your own blood.",
-  "visitor": "A shell from their sea, shaped like the reefs in our oldest pictures of home. The old ones hold it to their ears the way the humans do. None of us has ever heard a real sea."
- },
- "A GLASS FEATHER": {
-  "human": "Sand from a beach where something came down on the Night, melted into the shape of a feather. It's pretty. Try not to think about it.",
-  "visitor": "A piece of our ship came down on their beach and turned the sand to glass. This is the shape it left."
- },
- "A MESSAGE BOTTLE": {
-  "human": "The note inside says: \"If you find this, the water is still good at the north pier. Tell everyone.\" There's no date, so nobody knows if it's from before or after.",
-  "visitor": "They put words in glass and give them to the water. We tie ours into the wrecks, where the right hands might find them. Both are ways of talking to someone you'll never meet."
- },
- "A TIDE CLOCK": {
-  "human": "It tells you when the sea comes in, not what time it is. It's still right, because the sea hasn't stopped.",
-  "visitor": "Home had no moon, and no tides. From orbit we watch their sea come in under the ash, twice a day. It's the only thing down there that hasn't changed."
- },
- "A DOG TAG": {
-  "human": "A name, a number and a blood type. Scratched into the back with a knife: \"IT WASN'T THEM.\" The council took the original, but operators keep making copies.",
-  "visitor": "They wore their names on metal, so their bodies could be named afterward. We tie ours in thread. Theirs survive fire better."
- },
- "A CEASEFIRE FLAG": {
-  "human": "A white sheet on a pipe. In the third year, someone carried it out toward a Visitor rig in the city. Only the flag came back.",
-  "visitor": "A human rig came toward one of ours carrying a white cloth. The operator didn't know what it meant, and fired. We have a rule for white cloth now."
- },
- "A BENT MEDAL": {
-  "human": "For Valor in the Defense of the Upper Districts. It's bent double, as if someone tried to snap it.",
-  "visitor": "They gave metal to the ones who fired on the Ember that night. Afterward, someone tried to break this one. We would like to know who."
- },
- "A FIELD RATION": {
-  "human": "Still sealed, and probably still edible. The label says VICTORY.",
-  "visitor": "Food packed for a war that lasted one night. They ate it through the twelve years of the next one, and they are still eating it."
- },
- "A BUS PASS": {
-  "human": "Good for the month of the Night, on Route 9, the one that ran out to the interchange where Nine is now.",
-  "visitor": "A pass for a long machine that carried many of them together on a fixed path. Thessa says it was like the Ember, except that it stopped, and people got off."
- },
- "A DOOR KEY": {
-  "human": "No tag, and it fits nothing anyone has found. Operators try it in doors anyway.",
-  "visitor": "They locked their rooms away from each other. There are no locks on the Ember. There has never been anywhere else to go."
- },
- "A NEON LETTER": {
-  "human": "An \"O\" from a sign. The rest of the word is gone. In Nine they still argue about what it said.",
-  "visitor": "From orbit, the night we arrived, their cities were covered in words made of light. We could read some of them. By morning they were all dark."
- },
- "A SUBWAY MAP": {
-  "human": "The red line ran forty meters down. On the Night, people sheltered in its stations, and came up a year later. The oldest in Nine can still name every stop.",
-  "visitor": "A map of the tunnels under the city. They were already going underground every day, long before the Night. It may be why any of them are still alive."
- },
- "A ROAD ATLAS": {
-  "human": "A route is highlighted in yellow to somewhere called Lake Ellery, and there's a coffee ring on page 40.",
-  "visitor": "They drew their whole world on paper so they could leave home and find their way back. We left home. There is no way back."
- },
- "A LICENSE PLATE": {
-  "human": "From a state that, as far as Nine knows, doesn't exist anymore. The motto still says THE OPEN ROAD.",
-  "visitor": "They named everything, even their machines. Ours had numbers. Since the Night, we have started giving the rigs names."
- },
- "A CASSETTE TAPE": {
-  "human": "The label says \"ROAD TRIP MIX — DON'T TAPE OVER.\" Nobody had made tapes for a hundred years before the Night. Somebody made this one anyway.",
-  "visitor": "Voices kept on a ribbon of tape. The old ones play it at night on a repaired machine and won't say what the words mean. One of the voices is laughing."
- },
- "A MOTEL KEY": {
-  "human": "Room 12. The plastic tag says \"Drop in any mailbox. Postage guaranteed.\"",
-  "visitor": "It promises to find its way home if anyone carries it, so Thessa carries it."
+  "side": "human",
+  "story": "Kept on the emergency band at the shelter doors for the whole first year. In the first week, the woman who carried it wrote down a voice reading a letter in careful English, at the same hour every day, and the army told her it was a trick. When she died, Nine locked the radio and her notebook in a vault with the shelter's records, and the notebook has never turned up."
  },
  "A VISITOR LETTER": {
-  "human": "Thread knotted in patterns across a flat frame. Kade says it's targeting data.",
-  "visitor": "A letter to the humans, written in the first week after the Night, to explain. We broadcast it every day for a year, and nobody answered. After Four, we stopped sending them, but we are still writing them."
+  "side": "visitor",
+  "story": "The first letter: who we are, why our drive pointed at them, and that we never fired. We read it on their emergency band every day for a year, and nobody answered. In the war every rig carried a copy in thread, in case one ever got close enough to hand it over, and this one was cached in a vault when its rig was hit."
  },
- "A COLD STAR-LAMP": {
-  "human": "A dead Visitor light. Crews pried these off downed rigs, and they kept glowing for a long time afterward.",
-  "visitor": "Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was found in a rig that was still walking. Its operator had been dead for a year."
+ "A PAPER CRANE": {
+  "side": "human",
+  "story": "Folded from a page of evacuation instructions by someone waiting at the shelter doors on the Night. There's a story about folding a thousand of these, and Nine has made four hundred and twelve. Nine's crews hid the first one in a vault in the war, with the other things they couldn't risk losing."
+ },
+ "A THREAD CRANE": {
+  "side": "visitor",
+  "story": "A paper crane copied in thread by an operator who found one in a wreck and couldn't work out what it was for. Ixil looked at it a long time and said it looks like waiting. Our children fold them now, every rig carries one, and this one was cached in a vault with a downed rig's cargo."
+ },
+ "A GLASS FEATHER": {
+  "side": "human",
+  "story": "Beach sand melted into the shape of a feather, where something hit the shore on the Night. Nine says it was a warhead meant for the port that missed. A diver sold pieces of it as charms in the war and kept this one in a vault."
+ },
+ "A HULL TILE": {
+  "side": "visitor",
+  "story": "From the part of the Ember the warhead tore away. Fourteen people were in that section when it came down on the beach and turned the sand to glass. One of our rigs dug this tile out of the glass in the war and cached it in a vault, meaning to bring it home."
+ },
+ "A MESSAGE BOTTLE": {
+  "side": "human",
+  "story": "The note inside says: \"If you find this, the water is still good at the north pier. Tell everyone.\" It washed up in the first spring, and by the time anyone went, the north pier's water had gone bad too. Whoever found it locked it in a vault, as if it might still matter."
+ },
+ "A MESSAGE FLOAT": {
+  "side": "visitor",
+  "story": "We couldn't land, so in the first year we dropped forty floats into their sea, each with the letter tied inside. Most sank. This is the only one we know reached land: one of our rigs found it in a bank vault, where a human had locked it away as evidence."
+ },
+ "A DOG TAG": {
+  "side": "human",
+  "story": "A name, a number and a blood type, and scratched into the back: \"IT WASN'T THEM.\" It belonged to an officer at the battery that fired first, who read the launch records in the fourth year, walked into the city unarmed to tell the Visitors, and was shot by a sentry. The crew who found the body kept the tag in a vault and told nobody what it said."
  },
  "A WOVEN NAME": {
-  "human": "A strip of fine knotted cloth from the hull of a Visitor wreck. It looks like decoration.",
-  "visitor": "It is a name. We tie the names of our dead into the rigs that carry them home. Some rigs now carry human names, too."
+  "side": "visitor",
+  "story": "A human's name, tied in thread. In the fourth year, a human on foot walked toward one of our rigs by the river with empty hands, and a sentry shot them before they reached it; our operator copied the name off the tag around their neck. We tie the names of our dead into our rigs, and this rig went down and cached it in a vault before it could bring the name home."
  },
- "A WORN AIR FILTER": {
-  "human": "From a Visitor rig's intake, clogged with our ash. Whatever they breathe up there, they're breathing this.",
-  "visitor": "Ours are worse. The last clean ones are in a warehouse by the river, still in their wrappers. This is why we go down."
+ "A BENT MEDAL": {
+  "side": "human",
+  "story": "For Valor in the Defense of the Upper Districts, given to every crew at the battery that fired first. This one is bent double. Its owner bent it the night they read the launch records, and put it in a bank vault rather than keep it at home."
  },
- "A STAR CHART": {
-  "human": "Someone's hand-drawn backyard astronomy. After the Night, they drew one line across it in red: the path of the ship, which crosses the sky every ninety minutes now.",
-  "visitor": "A year before we arrived, one of them marked a new star on this with a question mark. It was us. Someone down there saw us coming and wondered who we were."
+ "A WATCH LOG": {
+  "side": "visitor",
+  "story": "Ixil's watch log for the Night. It shows the first launch coming from one place, at us, then the others answering each other, and on every line, in Ixil's hand: we did not fire. Ixil had a copy tied into every rig in the war, in case a human ever asked, and this one was cached in a vault."
  },
- "A MOON ROCK": {
-  "human": "From a museum. The plaque says people flew to the moon, two hundred years before the Night, and brought it back. The kids in Nine don't believe it.",
-  "visitor": "They flew to their moon, picked up a stone, and flew home. We have been flying for nine hundred years. We have never picked anything up."
+ "A BUS PASS": {
+  "side": "human",
+  "story": "Good for the month of the Night, on Route 9. That night, the driver of the last Route 9 bus kept going to the end of the line, with forty people on board, and stopped under the interchange. That was the start of Nine, and in the war Nine kept the driver's pass in a vault in the city, with its records."
+ },
+ "A SHUTTLE LIST": {
+  "side": "visitor",
+  "story": "The forty names for the first shuttle down, chosen by lot after nine hundred years. The warhead destroyed every shuttle we had, so none of them ever went. Thessa's grandmother was on it, and Thessa tied the list into her rig; when the rig went down, it cached the list in a vault."
+ },
+ "A DOOR KEY": {
+  "side": "human",
+  "story": "To apartment 4C, 31 Alder Street, which isn't standing anymore. Its owner left a spare in a safe-deposit box before going to stay with a sister for a week, the week of the Night. Operators try it in doors anyway."
+ },
+ "A DECK THREE KEY": {
+  "side": "visitor",
+  "story": "The Ember was built without locks, because there was never anywhere else to go. When Deck Three's air began to fail, we sealed it and made a key, the first lock in nine hundred years, so nobody would go back for their things. Someone who had lived there carried a copy in their rig, and the rig cached it in a vault in the war."
+ },
+ "A ROAD ATLAS": {
+  "side": "human",
+  "story": "A route highlighted in yellow to Lake Ellery, and a coffee ring on page 40. A family meant to drive there the morning after the Night, and kept the atlas in their box at the bank with their passports. Nobody from Nine has been that far."
+ },
+ "A VOYAGE MAP": {
+  "side": "visitor",
+  "story": "The Ember's route, nine hundred years long, with the landing site marked at the end: the hills east of the city. Every child on the Ember learns it by heart. We tied a copy into the first rigs we built, and this one was cached in a vault in the first year of the war."
+ },
+ "A FIELD NOTE": {
+  "side": "human",
+  "story": "A page from the notebook of the soldier who gave the order at Exit Four: \"Six of them. No weapons that we could see. They were blowing a horn, over and over, like they wanted us to hear.\" Four's council locked it in a vault and taught the day as the one Four drove off an invasion."
+ },
+ "A LANDING LAMP": {
+  "side": "visitor",
+  "story": "The lamp the six carried at Four, lit, so the humans would see them coming openly. Four's people took it from the field and locked it in a vault with the rest of the six's things. It's the only thing of theirs that has come back to us."
+ },
+ "A CEASEFIRE FLAG": {
+  "side": "human",
+  "story": "A white sheet on a pipe. In the fifth year, a Nine operator sent their rig toward a Visitor rig by the river carrying it, and the Visitor rig fired. Nine's crews pulled the flag out of the wreck and cached it in a vault, and nobody tried again."
+ },
+ "A WHITE RAG": {
+  "side": "visitor",
+  "story": "In the fifth year, a human rig came toward one of ours carrying a white sheet, and our operator, who didn't know what it meant, fired. When we learned what white cloth means to them, we made a rule: no rig fires on it, and every rig carries a white rag tied to one limb. The humans have never noticed, and this one was cached in a vault with a downed rig's cargo."
+ },
+ "A HEADSET": {
+  "side": "human",
+  "story": "An operator's headset, still wired into a Nine rig that has been walking on its own since its operator died. Under a war order nobody cancelled, the rig caches what it loots in a bank vault, and it has for six years. This was in its vault."
+ },
+ "A COLD STAR-LAMP": {
+  "side": "visitor",
+  "story": "Every cabin on the Ember has a lamp, and when someone dies, theirs is hung in the corridor with the others. This one was in a rig that kept walking for a year after its operator died, caching what it found in a vault the way it was told to. Their lamp on the Ember had been hung in the corridor for a year by then."
  },
  "A RED KITE": {
-  "human": "Someone flew it off a roof in the first spring after the Night, while the sky was still brown. The line was cut.",
-  "visitor": "We saw it from orbit, the only red thing for a thousand kilometers, and thought someone was signaling us. We flashed our lights back. Nobody saw."
+  "side": "human",
+  "story": "A twelve-year-old flew it off a bank roof in the first spring, while the sky was still brown, so anyone else alive would see where people were. Nobody came. That family slept in the bank's vault that year, and the kite stayed there when they left for Nine."
+ },
+ "A SIGNAL MIRROR": {
+  "side": "visitor",
+  "story": "We saw the kite from orbit, the only red thing for a thousand kilometers, and flashed sunlight back at it with this mirror from a window, every pass, for a month. Nobody saw. Years later we fitted it to a rig so it could finally flash at someone close, and it was cached in a vault when the rig went down."
  },
  "A WEATHER VANE": {
-  "human": "An iron rooster that points where the wind comes from. Lately the wind carries a pollen nobody can name.",
-  "visitor": "From orbit, the green over their city spreads a little every year, along the line where our ship came down. It is our seed, doing what it was bred to do. The ground under it is coming clean, and they don't know."
+  "side": "human",
+  "story": "An iron rooster a family took down from their farm east of the city in the first year and kept in a bank vault, meaning to put it back up. When the wind comes from the hills now, it carries a pollen nobody can name. The beans at Nine come up best where it lands."
+ },
+ "A SEED CASE": {
+  "side": "visitor",
+  "story": "From one of the colony robots we sent down in the third year to clear ground in the hills and plant it, the way the colony was planned. The humans saw machines digging and called it a beachhead, and that was the war. Nine's people took the case from the wreck and locked it in a vault, and the flowers from the seed it spilled clean the ground they grow in."
  }
 };
 // operator logs on the launch screen: your own side's, and now and then a line that reads either way

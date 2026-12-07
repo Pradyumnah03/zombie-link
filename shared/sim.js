@@ -68,15 +68,15 @@ const bagRoom = (salvage, relics) => Math.max(0, (BAG - relics) * STACK - salvag
 const KILL_BOUNTY = 25;
 // relics: things from before the war, found only in vaults (a few per map, slow and loud to crack open). Each one you
 // get out goes in your archive; a full set of four unlocks something for good. One you already have pays salvage.
-const ARCHIVE = [
-  { name: 'HOME', reward: 'scout', relics: ['A FAMILY PHOTO', 'A WEDDING RING', "A CHILD'S DRAWING", 'A MUSIC BOX'] },
-  { name: 'SIGNALS', reward: 'mechanic', relics: ['A POCKET RADIO', 'A LIBRARY CARD', 'A PAPER CRANE', 'A SEED PACKET'] },
-  { name: 'THE SEA', reward: 'brawler', relics: ['A SINGING SHELL', 'A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A TIDE CLOCK'] },
-  { name: 'THE NIGHT', reward: 'assault', relics: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'] },
-  { name: 'THE CITY', reward: 'demolisher', relics: ['A BUS PASS', 'A DOOR KEY', 'A NEON LETTER', 'A SUBWAY MAP'] },
-  { name: 'THE ROAD', reward: 'trickshot', relics: ['A ROAD ATLAS', 'A LICENSE PLATE', 'A CASSETTE TAPE', 'A MOTEL KEY'] },
-  { name: 'VISITORS', reward: 'quick', relics: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A WORN AIR FILTER'] },
-  { name: 'THE SKY', reward: 'pockets', relics: ['A STAR CHART', 'A MOON ROCK', 'A RED KITE', 'A WEATHER VANE'] },
+const ARCHIVE = [   // each set: two human relics and their Visitor twins (LORE.md)
+  { name: 'HOME', reward: 'scout', relics: ['A FAMILY PHOTO', 'A MUSIC BOX', 'A FAMILY CORD', 'A KNOTTED SONG'] },
+  { name: 'SIGNALS', reward: 'mechanic', relics: ['A POCKET RADIO', 'A PAPER CRANE', 'A VISITOR LETTER', 'A THREAD CRANE'] },
+  { name: 'THE SEA', reward: 'brawler', relics: ['A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A HULL TILE', 'A MESSAGE FLOAT'] },
+  { name: 'THE NIGHT', reward: 'assault', relics: ['A DOG TAG', 'A BENT MEDAL', 'A WOVEN NAME', 'A WATCH LOG'] },
+  { name: 'THE CITY', reward: 'demolisher', relics: ['A BUS PASS', 'A DOOR KEY', 'A SHUTTLE LIST', 'A DECK THREE KEY'] },
+  { name: 'THE ROAD', reward: 'trickshot', relics: ['A ROAD ATLAS', 'A FIELD NOTE', 'A VOYAGE MAP', 'A LANDING LAMP'] },
+  { name: 'THE WAR', reward: 'quick', relics: ['A CEASEFIRE FLAG', 'A HEADSET', 'A WHITE RAG', 'A COLD STAR-LAMP'] },
+  { name: 'THE SKY', reward: 'pockets', relics: ['A RED KITE', 'A WEATHER VANE', 'A SIGNAL MIRROR', 'A SEED CASE'] },
 ];
 const RELICS = ARCHIVE.flatMap(s => s.relics);
 // rewards that aren't builds: QUICK HANDS (crates and vaults open faster), DEEP POCKETS (extracting pays more)
