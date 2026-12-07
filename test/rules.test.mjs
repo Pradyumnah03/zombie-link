@@ -210,7 +210,7 @@ const S = (await import('../shared/sim.js')).default;
     `with no person left the match ends and the bots still up leave tied (places ${[...places]})`);
   g5.dispose();
 }
-{ // bots don't get stuck: none stands still for 3 s unless it's searching a crate, on a pad or in a fight
+{ // bots don't get stuck: none stands still for 3 s unless it's searching a crate, on a pad, in a fight or camping
   const stuck = [];
   for (const seed of [4, 10, 12, 23]) {
     const m = G.createMatch({ seed }); m.syncBots(); m.newMatch();
@@ -220,7 +220,7 @@ const S = (await import('../shared/sim.js')).default;
       if (i % 15) continue;   // every half second; stuck: within 20 of where it was, the whole of the last 3 s
       for (const b of Object.values(m.players)) {
         const h = (seen[b.id] ??= []); h.push({ x: b.x, y: b.y, act: b.act }); if (h.length > 7) h.shift();
-        const onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R), busy = h.some(s => ['search', 'fight'].includes(s.act));
+        const onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R), busy = h.some(s => ['search', 'fight', 'camp'].includes(s.act));
         if (b.state === 'in' && h.length === 7 && !onPad && !busy && h.every(s => Math.hypot(s.x - b.x, s.y - b.y) < 20)) stuck.push(`seed ${seed} ${b.name} @${m.time | 0}s ${b.act}`);
       }
     }

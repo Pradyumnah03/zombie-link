@@ -578,6 +578,8 @@ class Battle extends Phaser.Scene {
         if (this.lastShot[who] !== this.time.now) {   // once a shot (a scatter blast is several pellets)
           this.lastShot[who] = this.time.now;
           if (sh && near(x, y)) sfx(SFX[sh.weapon] ? sh.weapon : SND[sh.weapon] || 'pistol', who === me ? 1 : 0.4);
+          // what you can hear you can see: a shot out of view flashes at the screen edge, toward it (the bots hear them too)
+          if (sh && who !== me && near(x, y)) (this.heard ||= []).push({ x, y, t: this.time.now });
           // your own shot jolts your view back, harder for heavier guns (only your screen: nobody else's view moves)
           if (who === me && sh) this.kick(-Math.cos(a), -Math.sin(a), SHAKE[sh.weapon] || 1, 110);
           // a spent shell flips out of the side of the gun and stays where it lands (Visitor guns fire beams: no shells)
@@ -939,6 +941,17 @@ class Battle extends Phaser.Scene {
       const at = edge(X, Y, 4, 5); if (!at) continue;
       const [mx, my] = at;
       rect(mx - 3, my - 3, 7, 7, blink ? 0xff3a2a : 0x7a1a10); rect(mx - 1, my - 1, 3, 3, hex(p.color));
+    }
+
+    if (self.s === 'in' && this.heard?.length) {   // gunshots heard out of view: a flash at the edge, fading
+      this.heard = this.heard.filter(n => now - n.t < 900);
+      for (const n of this.heard) {
+        const at = edge(P(n.x) + ox, P(n.y) + oy, 4, 5); if (!at) continue;
+        const [mx, my] = at, k = 1 - (now - n.t) / 900, a = Math.atan2(P(n.y) + oy - my, P(n.x) + ox - mx);
+        const c = Math.cos(a), s = Math.sin(a);
+        for (let i = -2; i <= 2; i++) rect(Math.round(mx + c * 2 - s * i * 1.5), Math.round(my + s * 2 + c * i * 1.5), 2, 2, 0xffb03a, 0.9 * k);   // an arc facing the shot
+        rect(Math.round(mx + c * 4) - 1, Math.round(my + s * 4) - 1, 3, 3, 0xfff3cf, k);
+      }
     }
 
     // the loot card: every piece of gear in reach, against what you have (from where your rig shows: it's predicted)

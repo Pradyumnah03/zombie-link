@@ -24,6 +24,15 @@ const T = {
   // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
   // and back off once hurt. After that they hunt.
   BOT_CALM: [140, 190], CALM: { sight: 140, reach: 120, flee: 70 }, HUNT: { sight: 300, flee: 45 },
+  // each bot plays one way. w: how many bots are like this (relative); calm, greed: times its calm time and greed; flee: hp+armor it
+  // runs at once it's hunting; chase: seconds it follows a rig it lost sight of (or a gunshot it heard, within
+  // hear); camp: once a pad is open it waits near it, in cover, for rigs coming to extract
+  STYLES: {
+    hunter: { w: 3, calm: 0.5, flee: 35, chase: 6, hear: 600, greed: 1.4 },
+    looter: { w: 4, calm: 1, flee: 60, chase: 0, hear: 0 },
+    camper: { w: 2, calm: 0.8, flee: 45, chase: 2, hear: 350, camp: true },
+  },
+  COVER_AT: 60,   // in a fight, a bot below this hp+armor (or between shots of a slow gun) ducks behind something
   // against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
   // while calm they only notice a person who comes close or shoots them
   VS_HUMAN: { acquire: 0.75, spread: 0.1, calmSight: 90 },
@@ -48,7 +57,7 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, GATES, GATE_WARN, PADS,
-  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL, CRATE_AREA } = T;
+  LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL, CRATE_AREA, STYLES, COVER_AT } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
@@ -90,6 +99,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], pads = [];
+  let noise = [];   // recent gunshots ({x, y, t, who}): bots hear them
   let lives = [];   // how each person's life in the field went, for the server's log (drained there)
   let districtsOf = [];   // the city's district centres ({x, y, k}); a point belongs to the nearest
   const districtAt = pt => districtsOf.length ? districtsOf.reduce((m, c) => (dist(c, pt) < dist(m, pt) ? c : m)).k : '';
@@ -289,7 +299,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
-    if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); p.leave = rand(35, 60); }   // leave: how long before the gates close it heads out
+    if (p.bot) {
+      const ws = Object.entries(STYLES); let r = random() * ws.reduce((t, [, st]) => t + st.w, 0);
+      p.style = ws.find(([, st]) => (r -= st.w) < 0)?.[0] || ws[0][0];
+      const st = STYLES[p.style];
+      p.calm = rand(...BOT_CALM) * st.calm; p.greed = rand(...BOT_GREED) * (st.greed || 1); p.leave = rand(35, 60);
+      Object.assign(p, { seen: null, hold: null, cover: null, camp: null });
+    }   // leave: how long before the gates close it heads out
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
@@ -394,7 +410,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       crates.push({ x: c.x, y: c.y, open: false, t: 0, claim: 0, claimT: 0 });
     }
     pickVaults(half);
-    bullets = []; items = []; pads = []; time = 0; phase = 'live'; overT = 0; doneT = null;
+    bullets = []; items = []; pads = []; noise = []; time = 0; phase = 'live'; overT = 0; doneT = null;
     onWalls(walls);
     for (const p of Object.values(players)) deploy(p);
   }
@@ -461,19 +477,30 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // the bot's brain, as a behavior tree: look around, then the first of these that applies
-  //   flee -> back off when badly hurt      extract -> get to a pad
-  //   fight -> keep at range and strafe     search -> wait at a crate   loot -> go get something
+  //   flee -> back off when badly hurt      extract -> get to a pad        fight -> keep at range, strafe, duck into cover
+  //   hunt -> go where a rig was last seen, or a shot was heard            camp -> wait in cover near an open pad
+  //   search -> wait at a crate             loot -> go get something
+  // Once an action starts it holds for a moment (hold, seconds): nothing but fleeing can cut in, so a bot doesn't
+  // flip between two things every tick (toward a pad, away from a rig, toward the pad...). A rig in sight cuts short
+  // a hunt or a camp, and a rig shooting at us cuts short the walk to a pad.
   let brain = null;
   function makeBrain() {
     const { BehaviorTree, Sequence, Selector, Action, SUCCESS, FAILURE } = BT;
     class Do extends Action {   // an action from a function: true is success, false is failure
-      constructor(name, fn) { super({ name }); this.fn = fn; }
-      tick(t) { if (!this.fn(t.target)) return FAILURE; t.target.act = this.name; return SUCCESS; }   // act: what it's doing, for debugging
+      constructor(name, fn, hold = 0, urgent = false) { super({ name }); Object.assign(this, { fn, hold, urgent }); }
+      tick(t) {
+        const b = t.target, h = b.hold && time < b.hold.until ? b.hold : null;
+        if (h && h.name !== this.name && !(this.urgent === true || this.urgent?.includes(h.name))) return FAILURE;   // something else has the floor
+        if (!this.fn(b)) { if (h) b.hold = null; return FAILURE; }
+        if (this.hold && (!h || h.name !== this.name)) b.hold = { name: this.name, until: time + this.hold };
+        b.act = this.name; return SUCCESS;   // act: what it's doing, for debugging
+      }
     }
     const tree = new BehaviorTree();
     tree.setRoot(new Sequence({ children: [
-      new Do('look', look),
-      new Selector({ children: [new Do('flee', flee), new Do('extract', goExtract), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
+      new Do('look', look, 0, true),
+      new Selector({ children: [new Do('flee', flee, 1.5, true), new Do('extract', goExtract, 2.5), new Do('fight', fight, 0.8, ['hunt', 'camp']), new Do('hunt', hunt, 1.5),
+        new Do('camp', camp, 2), new Do('search', search), new Do('loot', loot)] }),
     ] }));
     return tree;
   }
@@ -481,18 +508,59 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function look(b) {   // a few times a second: who's the threat?
     if (time <= b.think) return true;
     b.think = time + 0.25;
-    const keep = b.foe && b.foe.state === 'in' && time - b.hurtT < 3 ? b.foe : null;   // whoever just shot us stays the target
+    const keep = b.foe && b.foe.state === 'in' && (time - b.hurtT < 3 || b.seen?.who === b.foe && time - b.seen.t < 1.5) ? b.foe : null;   // whoever just shot us (or slipped out of sight a moment ago) stays the target
     const sight = time < b.calm ? CALM.sight : HUNT.sight;
     b.foe = keep; let fd = keep ? dist(b, keep) : Infinity;
     for (const o of raiders()) if (o !== b && dist(b, o) < (asBot(o) || time >= b.calm ? sight : VS_HUMAN.calmSight) && dist(b, o) < fd && !blocked(b, o)) { b.foe = o; fd = dist(b, o); }
     if (random() < 0.15) b.strafe = -b.strafe;
+    // memory: where the rig we're after was last seen; and once hunting, a gunshot within earshot is worth a look
+    const st = STYLES[b.style] || STYLES.looter;
+    if (b.foe && !blocked(b, b.foe)) b.seen = { x: b.foe.x, y: b.foe.y, t: time, who: b.foe };
+    else if (st.hear && (!b.seen || time - b.seen.t > 2)) {   // (while calm, only a bot's shots: a person new to it isn't run down)
+      const shot = noise.filter(n => n.who !== b && n.who.state === 'in' && (time >= b.calm || asBot(n.who)) && time - n.t < 1 && dist(n, b) < st.hear).sort((x, y) => dist(b, x) - dist(b, y))[0];
+      if (shot) b.seen = { x: shot.x, y: shot.y, t: time, who: shot.who };
+    }
     return true;
+  }
+  function hunt(b) {   // no one in sight, but we know (or heard) where someone was: go there, for a while
+    const st = STYLES[b.style] || STYLES.looter, s = b.seen;
+    if (!st.chase || !s || time - s.t > st.chase || s.who.state !== 'in' || time < b.calm && !asBot(s.who) && time - b.hurtT > 3) return false;
+    if (dist(b, s) < 30) { b.seen = null; return false; }   // got there: nobody
+    navTo(b, s); return true;
+  }
+  function camp(b) {   // a camper, with a pad open and nothing to do: wait behind something near it, for rigs coming to extract
+    if (!STYLES[b.style]?.camp || time < 60 || gatesLeft() < b.leave + 15) return false;
+    const d = pads.filter(p => p.open).sort((x, y) => dist(b, x) - dist(b, y))[0];
+    if (!d) { b.camp = null; return false; }
+    if (!b.camp || b.camp.pad !== d) {   // a spot 110-200 from the pad, with something solid next to it
+      let best = null;
+      for (let i = 0; i < 16; i++) {
+        const a = random() * Math.PI * 2, r = rand(110, 200), pt = { x: d.x + Math.cos(a) * r, y: d.y + Math.sin(a) * r };
+        if (inWall(pt.x, pt.y, RAIDER_R + 4) || blocked(pt, d) || !inWall(pt.x, pt.y, 40)) continue;   // sees the pad, a wall right by
+        if (!best || dist(b, pt) < dist(b, best)) best = pt;
+      }
+      b.camp = { pad: d, at: best || freeSpot(d.x + 150, d.y, 20, H) };
+    }
+    if (dist(b, b.camp.at) > 12) navTo(b, b.camp.at); else { b.dx = b.dy = 0; b.path = null; b.aim = Math.atan2(d.y - b.y, d.x - b.x); }
+    return true;
+  }
+  // somewhere close that a wall hides from f (and we can walk straight to), or null
+  function coverFrom(b, f) {
+    if (b.cover && time < b.cover.t + 0.5 && b.cover.from === f) return b.cover.at;
+    let best = null;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2, r = 45 + (i % 3) * 30, pt = { x: b.x + Math.cos(a) * r, y: b.y + Math.sin(a) * r };
+      if (inWall(pt.x, pt.y, RAIDER_R + 2) || !blocked(pt, f) || S.walkBlocked(phys, b, pt)) continue;
+      if (!best || dist(b, pt) < dist(b, best)) best = pt;
+    }
+    b.cover = { at: best, from: f, t: time };
+    return best;
   }
   function flee(b) {
     const f = b.foe;
     // badly hurt and losing, or (early on, while still looting) hurt at all: get out of there
     if (!f || f.state !== 'in') return false;
-    const mine = b.hp + b.ar, losing = mine < HUNT.flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
+    const mine = b.hp + b.ar, losing = mine < (STYLES[b.style] || HUNT).flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
     if (!losing && !early) return false;
     const d = dist(b, f) || 1;
     b.fled = { x: f.x, y: f.y, t: time };   // for a while, a pad that way isn't worth it
@@ -506,7 +574,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const near = pads.filter(d => (d.open || d.at - time < 8) && !shy(d)).sort((x, y) => dist(b, x) - dist(b, y))[0];
     if (!near) return false;
     const want = b.salvage >= b.greed || gatesLeft() < b.leave || (b.salvage > 0 && b.hp + b.ar < 50);
-    const busy = b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150 && b.ext < 1;   // a fight right here comes first
+    const going = b.hold?.name === 'extract' && time < b.hold.until && time - b.hurtT > 1;   // set on it, and not being shot this second
+    const busy = !going && b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150 && b.ext < 1;   // a fight right here comes first
     if (!want || busy) return false;
     if (dist(b, near) > PAD_R * 0.5) navTo(b, near); else { b.dx = b.dy = 0; b.path = null; }
     return true;
@@ -515,6 +584,12 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const f = b.foe;
     if (!f || f.state !== 'in') return false;
     const W = weaponOf(b), d = dist(b, f), ux = (f.x - b.x) / (d || 1), uy = (f.y - b.y) / (d || 1);
+    if (blocked(b, f) && b.seen?.who === f && time - b.hurtT > 0.5) { navTo(b, b.seen); return true; }   // it ducked out of sight: go round after it
+    // hurt, or between shots of a slow gun: duck behind something, then step back out to shoot
+    if ((b.hp + b.ar < COVER_AT || (W.rate < 1.5 && b.cool > 0.3)) && d < W.range * 1.2) {
+      const c = coverFrom(b, f);
+      if (c) { navTo(b, c); return true; }
+    }
     const outgunned = weaponOf(f).range > W.range;   // they out-range us: rush them instead of trading shots at their range
     const want = W.range * (outgunned ? 0.4 : W.hold || 0.7), radial = clamp((d - want) / 60, -1, 1);
     const mx = ux * radial - uy * b.strafe * 0.8, my = uy * radial + ux * b.strafe * 0.8;
@@ -564,6 +639,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         bounce: W.bounce || 0, blast: W.blast || 0, pierce: !!W.pierce, hit: null });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
+    noise.push({ x: p.x, y: p.y, t: time, who: p });
     if (p.log) p.log.shots++;
   }
   function playerFire(p) {
@@ -621,6 +697,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function update() {
     tick++;
     events = [];
+    if (noise.length) noise = noise.filter(n => time - n.t < 2);
     const all = Object.values(players);
     if (phase === 'over') { overT += DT; if (overT > BETWEEN) startLobby(); }
     else if (phase === 'lobby') { lobbyT += DT; if (lobbyT > LOBBY) newMatch(); }
