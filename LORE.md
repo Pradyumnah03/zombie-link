@@ -37,7 +37,7 @@ What anyone on either side could tell you:
 - The countryside is livable, barely. The ground water is poisoned and almost nothing planted in the soil comes up. People live on rainwater, beans grown in tubs of clean soil, and purifiers built from old machines.
 - The cities are dead zones. Their dust will kill a person in a week. The machines that guard them will kill a person sooner.
 - The humans live in small settlements, a few hundred to a thousand people each, built into whatever was left standing: an old factory, a hill town, a dam. Most are named after the highway exit they grew up around. The game's humans are from Exit Nine, a town built in and under a highway interchange half a day's drive from the city: overpasses for roofs, dead trucks for houses, a market in the old service station. There are other settlements along the highway. Some have gone quiet.
-- The Visitors live on their ship, the Ember, in orbit. A warhead crippled it on the Night. Most of the people aboard died. The survivors live in the decks that still hold air, and every year there are fewer of those. They can't come down.
+- The Visitors live on their ship, the Ember, in orbit. A warhead crippled it on the Night. Most of the people aboard died. The survivors live in the decks that still hold air, and every year there are fewer of those. They can't come down: twenty-three years without weight have left them too weak to stand on Earth.
 - There is only one place left to get parts: a city that was sealed off on the Night by an automatic quarantine system. Everyone calls it the Seal. It split the city into hundreds of walled sectors. Each one opens its gates for three minutes at a time, on its own schedule. Anything still inside when they shut is burned out.
 - So both sides fly rigs in by remote, strip what they can, and get out by lift before the gates shut. There isn't enough for everyone, so everyone fights everyone.
 
@@ -67,7 +67,7 @@ The keeper never speaks on screen, and has no face, name or past in the game. Bo
 
 **Their home.** The Visitors' home world died slowly. The forests failed, then the seas, then the air. They know it was their own doing, and they don't argue about whose fault it was.
 
-**The Ember.** They built one ship, with the best they could build at the time, and put everyone they could aboard it: about twelve thousand people. The voyage took about nine hundred years. Generations were born, lived and died on the ship. No Visitor alive has ever stood on ground.
+**The Ember.** They built one ship, with the best they could build at the time, and put everyone they could aboard it: about twelve thousand people. The voyage took about nine hundred years. Generations were born, lived and died on the ship. Its decks spun to make weight, about as much as Earth's, and the last generations trained for the landing: walking, carrying, standing up straight under it. No Visitor alive has ever stood on ground.
 
 **Earth, before.** By the 2180s, Earth was crowded, rich and run by machines. Cities managed themselves. Machines built, cleaned, guarded and fought. People had walked on the Moon two hundred years earlier and then mostly stopped going, because over the next century the rival powers filled orbit with armed satellites: the grid. Thousands of them, every power's watching every other power's, each set to answer an attack faster than a person could decide to.
 
@@ -79,13 +79,17 @@ For its last few months the Ember was visible from the ground. Its braking burn 
 
 **The Night of Two Suns.** On the night the Ember reached orbit, its braking burn lit the sky like a second sun, and the alert broke. One power's grid read the burn as cover for an attack and fired on another. The rest of the grid answered on its own, the way it was built to. It took a few hours. Every weapon that fell on a city that night was human.
 
-Some of the grid fired on the ship. One warhead got through. It didn't destroy the Ember. It killed the drive, opened decks to space, and started fires in a ship with nowhere to vent them. Most of the twelve thousand died that night, an hour from the end of a nine-hundred-year voyage. The Ember never fired back. It had nothing to fire.
+Some of the grid fired on the ship. One warhead got through. It didn't destroy the Ember. It killed the drive, stopped the decks spinning, opened them to space, and started fires in a ship with nowhere to vent them. Most of the twelve thousand died that night, an hour from the end of a nine-hundred-year voyage. The Ember never fired back. It had nothing to fire.
 
 **The seed drop.** The ship's cargo pods were full of seed stock from home: everything they'd hoped to plant. When the Ember was hit, pods broke loose and fell with the debris, across the city and the land around it. Most burned. Some broke open on the ground. Those seeds are the pale flowers, and the ground they grow in is coming clean.
 
 **After.** There was no war afterward. Nobody had anything left to fight it with. The humans who lived through the Night sheltered underground for the first year, while the rustfall came down. Then they came up, moved away from the dead cities, and built small settlements in whatever was left standing. The Visitors sealed the decks that still held air.
 
-What's left of the grid still watches. It doesn't fire at the ground anymore. It fires at anything large coming down out of orbit, because to the grid, that's what an attack looks like. So the Visitors stay in the sky. Only small cargo landers slip under it, and they're too small to carry a living person.
+Most of the grid destroyed itself that night, and what's left has been silent since.
+
+The Visitors have floated ever since. With the decks no longer spinning, there's no weight on the Ember, and twenty-three years without it have done what it does to a body: weak bones, a weak heart. The old ones couldn't stand up on Earth now. The children born since the Night have never felt weight at all. A cargo lander can carry a crate down and a load back up, because a crate doesn't care how heavy it is. A Visitor who rode one down couldn't stand up at the bottom, and wouldn't live long. They came nine hundred years to live on a world, and the Night left them unable to stand on it.
+
+The spin can be restarted. It needs motors, bearings, copper and power, and a lot of all of them. If it starts again soon enough, the children could grow strong enough to land.
 
 The city's quarantine had closed on the Night, sector by sector, and never opened again, except on its old schedule. Both sides found out, separately, that the city was the last place with parts, and both started sending rigs in. Sometimes two rigs wanted the same part. That's the whole conflict. It isn't a war. It's two dying crews in the same salvage yard.
 
@@ -208,7 +212,7 @@ Nine trades with the other settlements along the highway, when they're still ans
 
 **What they believe.** The ship came, and the cities burned. Every child in Nine is taught that the Visitors attacked first. The adults who were alive on the Night remember launches on the news, and many of them aren't sure anymore who launched first. The council knows. It has kept that sealed for twenty years, because Nine holds together around an enemy in the sky.
 
-**What they're wrong about.** Almost everything about the Visitors. They imagine a fleet up there: patient, armed, watching, choosing not to come down. They think the grid died on the Night. They think the pale flowers are something the poison did.
+**What they're wrong about.** Almost everything about the Visitors. They imagine a fleet up there: patient, armed, watching, choosing not to come down. They think the pale flowers are something the poison did.
 
 **How they talk.** Short and practical. Logs, memos, cards, transcripts. They say "the Visitors", "the ship", "the Night".
 
@@ -216,7 +220,7 @@ Nine trades with the other settlements along the highway, when they're still ans
 
 Fewer than four hundred people survived the Night aboard the Ember. There are a lot fewer now. They live in the decks that still hold heat and air, and they seal another one every year or two. Anyone old enough flies rigs. Each cabin has a lamp; when someone dies, their lamp is hung in the corridor with the others. The corridor is long.
 
-**Why they don't come down.** They can't. What's left of the humans' grid fires on anything large coming down out of orbit. Only small cargo landers slip under it, and none of them can keep a person alive. The Visitors can see the green coming back in places, from orbit. They can't reach it.
+**Why they don't come down.** They can't. The Ember's decks stopped spinning on the Night, and with no weight for twenty-three years, their bodies have grown too weak for Earth's. Cargo can ride the landers; people can't. Every load they bring up goes to keeping them alive, and whatever is left goes to the spin. If it turns again, the children might grow strong enough to stand on the ground they can see turning green from orbit.
 
 **What they believe.** The humans' fire reached them before they reached the ground. They don't call it an attack. They saw the humans' cities burn the same night, from orbit, and understood that the humans did it to themselves, too. They don't hate the humans. They're afraid of them: they knew from the radio, long before they arrived, that the humans' sky was full of guns, and that the Ember had nothing to answer them with. They want what's in the city.
 
@@ -287,9 +291,9 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Wren, Sable,
 5. **The Seal belongs to no one.** It's an old quarantine still waiting for convoys, opening one sector after another for trucks that will never come. Both sides use its gates and lifts, and it can't tell them apart. *Both:* the convoy order, the logs about lifts and the yellow drones.
 6. **There are almost no Visitors left.** The humans imagine a fleet. It's a few hundred people in a dying ship, flying rigs in double shifts. *Visitors:* the star-lamp, Thessa's log. *Humans:* nothing. The humans have no way to know.
 7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been flying themselves for years: looting, fighting, heading for the lifts, with no one in the chair. *Both:* the logs about rigs that kept going, the cold star-lamp.
-8. **The two clocks.** The Ember's orbit is decaying, and it will come down in about forty years. Nine's purifiers will fail in about the same time. Both sides will need the same clean ground, the ground where the flowers grow, at around the same time, and neither knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the orbit logs.
+8. **The two clocks.** The Ember's orbit is decaying, and it will come down in about forty years. Before then, the Visitors have to restart the spin and raise children strong enough to land. Nine's purifiers will fail in about the same time. Both sides will need the same clean ground, the ground where the flowers grow, at around the same time, and neither knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the orbit logs.
 9. **Neither side knows the keeper works for the other.** Nine thinks you're a human from another settlement, working for parts. The Ember knows you're human and hires you anyway. Ixil suspects you fly for Nine, and hasn't asked. The player knows from the first launch; the characters may never know.
-10. **The humans' own grid keeps the Visitors in the sky.** Nine thinks the Visitors stay up there by choice, watching. They stay up because the human grid still shoots down anything large that tries to land. Nine thinks the grid died on the Night. *Humans:* the log about the flash in the sky. *Visitors:* the log about the satellites, the voice lines about the landers.
+10. **The Visitors can't come down.** Nine thinks the Visitors stay up there by choice, watching and waiting. They stay up because the warhead stopped their ship's spin, and their bodies can no longer take Earth's weight. *Humans:* the log about pieces falling from the sky. *Visitors:* the logs and voice lines about the spin and the children.
 
 ### The open question
 
@@ -586,7 +590,7 @@ These lines are copied word for word into `shared/lore.js`, like the logs.
     IXIL: DECK SEVEN IS COLDER. WE NEED COPPER.
     IXIL: IF A RIG CARRIES WHITE CLOTH, DO NOT FIRE.
     IXIL: MY HANDS ARE TOO SLOW NOW. YOU FLY.
-    IXIL: THE BIG LANDER STAYS UP. THE SATELLITES STILL WATCH.
+    IXIL: THE CHILDREN TRIED TO STAND IN THE SPIN ROOM. NOT YET.
     IXIL: THE YELLOW WATCHERS ARE NOT ANGRY. DO NOT BE ANGRY BACK.
     IXIL: BRING BACK WHAT THEY LEFT. WE WILL KEEP IT WELL.
     IXIL: THESSA IS FLYING TODAY. YOU WILL NOT KNOW WHICH ONE.
@@ -645,7 +649,7 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
     LOG: THE PALE FLOWERS LOOK LIKE THE ONES IN THE OLD PICTURES.
     LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.
     LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.
-    LOG: THE SATELLITES TOOK ANOTHER SHUTTLE. WE STAY UP.
+    LOG: SEVEN MOTORS FOR THE SPIN. WE HAVE TWO.
 
 **Either side**
 
@@ -675,7 +679,7 @@ The two clocks are the whole run. When they run out, both sides have to come up 
 1. **Exit Four.** Rigs marked with Exit Four's number come back onto the relay. Nobody answers on Four's channel. Hale asks the keeper to look. The question: is anyone flying them? *Relic set: things from Four.*
 2. **The amendment.** A sentry is downed and its second card turns up. Ixil asks what "north wall" means. The keeper's own station is the answer, and that's all the season says. *Relic set: things from the quarantine.*
 3. **The river.** Deck Seven is sealed and Thessa moves to Deck Four. Juno ties Thessa's name into a wreck. Neither knows the other has seen it. *Relic set: things from the river.*
-4. **The lost lander.** One of the Ember's last landers doesn't come back. Ixil's loads come home slower, and the orbit is lower. Hale hears a song on the relay that no one at Nine is playing. *Relic set: things that fell from the sky.*
+4. **The lost lander.** One of the Ember's last landers doesn't come back. Ixil's loads come home slower, the orbit is lower, and the spin is no closer. Hale hears a song on the relay that no one at Nine is playing. *Relic set: things that fell from the sky.*
 
 ## Open threads
 
@@ -701,4 +705,4 @@ Threads that are set up and not paid off. Seasons move them, one at a time, and 
 - **Plain words.** No made-up words where a real one works. The Visitors aren't mystical: they're tired, practical people who learned English off the radio. If a sentence needs reading twice, rewrite it.
 - **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest readings do it.
 - **The keeper never speaks, and is never described.** Write what the keeper hears, not what the keeper thinks.
-- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the Seal", "the grid", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the satellites". Nobody says "aliens".
+- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the Seal", "the grid", "Nine". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the spin". Nobody says "aliens".
