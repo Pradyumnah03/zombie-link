@@ -13,7 +13,7 @@ const { Server, Room, validate } = require('colyseus');
 const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t, StateView } = require('@colyseus/schema');
 const { init, createMatch, TICK, EXTRACT, armorOf } = require('./game');
-const { BUILDS } = require('./shared/sim');
+const { BUILDS, PLATING } = require('./shared/sim');
 
 const PORT = +process.env.PORT || 3000;
 
@@ -29,7 +29,8 @@ const Player = schema({
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
 const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0) }, 'Pad');   // in: seconds until it opens
 const Wall = schema({ x: t.int16().default(0), y: t.int16().default(0), w: t.int16().default(0), h: t.int16().default(0), k: t.string().default('w') }, 'Wall');
-const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0) }, 'Crate');
+const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0), v: t.boolean().default(false) }, 'Crate');   // t: how far through opening (0-1); v: a vault
+const Vault = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.uint8().default(0) }, 'Vault');   // every vault, for the map (t: 0-100 cracked)
 const Zone = schema({
   x: t.int16().default(0), y: t.int16().default(0), r: t.int16().default(0),   // the storm's edge now
   tx: t.int16().default(0), ty: t.int16().default(0), tr: t.int16().default(0), // where it closes to next
@@ -38,7 +39,7 @@ const Zone = schema({
 const State = schema({
   phase: t.string().default('live'), t: t.uint16().default(0), size: t.uint16().default(0), match: t.uint16().default(0),
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
-  zone: Zone, pads: t.array(Pad), feed: t.array('string'),
+  zone: Zone, pads: t.array(Pad), vaults: t.array(Vault), feed: t.array('string'),
   walls: t.array(Wall),   // the city: set once a match (state.match changes with it)
   // each phone is sent only the drones, loot and crates near it (Colyseus state views, see views() below):
   // no seeing through the fog of the screen edge, and fewer bytes when the map is busy
@@ -56,6 +57,8 @@ const Equip = z.object({ id: z.number().int().positive() });
 const Name = z.object({ name: z.string().max(40) });
 const Build = z.object({ id: z.enum(Object.keys(BUILDS)) });
 const Side = z.object({ id: z.enum(['human', 'visitor']) });
+const Have = z.object({ relics: z.array(z.string().max(40)).max(64) });   // the relics in the phone's archive
+const Plate = z.object({ lvl: z.number().int().min(0).max(PLATING.length) });   // the plating it has bought
 
 // copy the plain match objects into the synced state; Colyseus only sends what changed.
 // Each synced type has a table: field -> how to read it from the match. Every schema field must have one
@@ -73,18 +76,19 @@ const PLAYER = {
   weapon: p => p.kit.weapon, armor: p => p.kit.armor, gadget: p => p.kit.gadget, offer: p => (p.offer ? p.offer.id : 0),
   kills: p => p.kills, score: p => (p.bounty || 0) + (p.banked || 0), place: p => p.place,   // score: bounties plus what you got out
    killer: p => p.killer || '', build: p => p.build, side: p => p.side, bot: p => !!p.bot,
-  salvage: p => Math.min(65535, p.salvage || 0), relics: p => Math.min(255, p.relics || 0), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
+  salvage: p => Math.min(65535, p.salvage || 0), relics: p => Math.min(255, (p.relics || []).length), ext: p => Math.min(100, Math.round(100 * (p.ext || 0) / EXTRACT)),
 };
 const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v) };   // loot never moves: set once
-const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.round(c.t * 10) / 10 };
+const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.round(c.t * 20) / 20, v: c => !!c.vault };
+const VAULT = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.min(100, Math.round(c.t * 100)) };
 const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) => Math.max(0, Math.ceil(d.at - m.time)) };
 const WALL = { x: w => w.x, y: w => w.y, w: w => w.w, h: w => w.h, k: w => w.k };
 const STATE = {   // the room's own fields (zone, walls and the collections are filled below)
   phase: m => m.phase, t: m => m.time | 0, size: m => m.size, alive: m => m.info().alive, join: m => m.info().join,
   next: m => Math.max(0, m.info().next), over: m => m.info().over,
 };
-for (const [S, table, own] of [[Zone, ZONE], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Pad, PAD], [Wall, WALL],
-  [State, STATE, ['zone', 'players', 'items', 'crates', 'pads', 'feed', 'walls', 'match']]]) {
+for (const [S, table, own] of [[Zone, ZONE], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
+  [State, STATE, ['zone', 'players', 'items', 'crates', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
   const missing = Object.keys(new S().toJSON()).filter(k => !(k in table) && !(own || []).includes(k));
   if (missing.length) throw new Error(`server.js: no sync rule for ${S.name || 'a schema'} field(s) ${missing.join(', ')}`);
 }
@@ -108,6 +112,14 @@ function mirror(m, st) {
     let s = st.crates.get(String(i));
     if (!s) { s = new Crate(); st.crates.set(String(i), s); }
     copy(s, CRATE, c, m);
+  });
+
+  const vs = m.crates.filter(c => c.vault);
+  if (st.vaults.length !== vs.length) st.vaults.clear();
+  vs.forEach((c, i) => {
+    let s = st.vaults[i];
+    if (!s) { s = new Vault(); st.vaults.push(s); }
+    copy(s, VAULT, c, m);
   });
 
   if (st.pads.length !== m.pads.length) st.pads.clear();
@@ -143,6 +155,8 @@ class BattleRoom extends Room {
     name: validate(Name, (client, d) => this.match.input(client.userData.p, 'name', d)),
     build: validate(Build, (client, d) => this.match.input(client.userData.p, 'build', d)),   // the starter build for your next launch
     side: validate(Side, (client, d) => this.match.input(client.userData.p, 'side', d)),      // human or Visitor drone (its look)
+    have: validate(Have, (client, d) => this.match.input(client.userData.p, 'have', d)),      // the archive, after it changes
+    plate: validate(Plate, (client, d) => this.match.input(client.userData.p, 'plate', d)),   // plating, after buying more
   };
 
   onCreate() {
@@ -200,7 +214,7 @@ class BattleRoom extends Room {
   onJoin(client, options) {
     // the join's options are the phone's name, build and side: the messages they stand for, checked the same way
     const o = options || {};
-    const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }]]
+    const join = [['name', Name, { name: o.name }], ['build', Build, { id: o.build }], ['side', Side, { id: o.side }], ['have', Have, { relics: o.have }], ['plate', Plate, { lvl: o.plate }]]
       .filter(([, schema, d]) => schema.safeParse(d).success).map(([type, , d]) => [type, d]);
     const p = this.match.addPlayer('Raider', false, join);
     this.match.syncBots();

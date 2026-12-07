@@ -37,7 +37,9 @@ const T = {
   // The last drone standing extracts too, with a bonus.
   PADS: [[45, 60], [95, 110], [145, 160]],   // [announced at, opens at] seconds into the match
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
-  CRATE_RELIC: 0.22, BOT_RELIC: 0.3,   // the chance a crate holds a relic, and that a bot drops in carrying one
+  // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
+  // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
+  VAULTS: [2, 3], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
   PEOPLE: false,
 };
@@ -45,16 +47,16 @@ const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
 const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
-  LAST_BONUS, CRATE_SALVAGE, CRATE_RELIC, BOT_RELIC, BOT_GREED, PEOPLE } = T;
+  LAST_BONUS, CRATE_SALVAGE, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
-const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS } = S, SEARCH_TIME = 1;
+const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS } = S, SEARCH_TIME = 1;
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
 const PAID = Object.keys(BUILDS).filter(k => BUILDS[k].cost);   // bots pick from these, free
-const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => (GEAR[p.kit.armor] || {}).ar || 0;
+const weaponOf = p => GEAR[p.kit.weapon], armorOf = p => ((GEAR[p.kit.armor] || {}).ar || 0) + S.platingAr(p.plate || 0);   // armor gear plus the rig's own plating
 const worth = (p, key) => (key ? GEAR[key].score + ((p.likes && p.likes[key]) || 0) : 0);   // bots each have their own taste in gear
 const better = (p, key) => worth(p, key) > worth(p, p.kit[GEAR[key].slot]);
 const sizeFor = n => Math.min(3300, 1500 + 200 * Math.max(RAIDERS, n));
@@ -206,8 +208,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); }
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
-    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: (GEAR[kit.armor] || {}).ar || 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: p.bot && random() < BOT_RELIC ? 1 : 0, ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
+    Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
+    p.ar = armorOf(p);
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   function damageRaider(p, d, src) {
@@ -224,13 +227,27 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
-    for (let i = 0; i < p.relics; i++) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', pick(RELICS));   // and its relics
-    p.salvage = p.relics = 0;
+    for (const r of p.relics) addItem(p.x + rand(-24, 24), p.y + rand(-24, 24), 'r', r);   // and its relics
+    p.salvage = 0; p.relics = [];
     events.push(['x', p.x | 0, p.y | 0, src ? src.id : 0, p.id]);
     say(`${by} DOWNED ${p.name}`);
     if (src) { src.kills++; src.bounty += S.KILL_BOUNTY; events.push(['p', src.id, `+${S.KILL_BOUNTY} BOUNTY`, '#e8b830']); }
     Object.assign(p, { state: 'dead', killer: by, ar: 0, hp: 0, trig: false, pull: false });
     dropDrone(p);
+  }
+
+  // a fresh relic out of a vault: usually one this person is still missing, so a collection doesn't stall on the last few
+  function relicFor(p) {
+    const missing = p.have ? RELICS.filter(r => !p.have.includes(r) && !p.relics.includes(r)) : [];
+    return missing.length && random() < VAULT_BIAS ? pick(missing) : pick(RELICS);
+  }
+  // a few of the crates are vaults, spread out: each as far as it can be from the others
+  function pickVaults(half) {
+    const n = Math.min(crates.length, half > 1600 ? VAULTS[1] : VAULTS[0]);
+    if (!n) return;
+    const vs = [pick(crates)];
+    while (vs.length < n) vs.push(crates.filter(c => !vs.includes(c)).sort((a, b) => Math.min(...vs.map(v => dist(v, b))) - Math.min(...vs.map(v => dist(v, a))))[0]);
+    for (const v of vs) v.vault = true;
   }
 
   // ---------- the storm ----------
@@ -273,6 +290,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (inWall(c.x, c.y, 14) || Math.abs(c.x) > half - 30 || Math.abs(c.y) > half - 30 || crates.some(o => dist(o, c) < 100)) continue;
       crates.push({ x: c.x, y: c.y, open: false, t: 0, claim: 0, claimT: 0 });
     }
+    pickVaults(half);
     bullets = []; items = []; pads = []; time = 0; phase = 'live'; overT = 0; doneT = null;
     zone = { x: 0, y: 0, r: half * 1.45 }; startStage(0); updateZone();
     onWalls(walls);
@@ -286,9 +304,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
   // a drone leaves the city with what it carries
   function extract(p, bonus = 0) {
-    p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics;
+    p.salvage += bonus; p.banked = p.salvage; p.bankedRelics = p.relics.length;
     if (!p.place) p.place = raiders().length;
-    events.push(['e', p.id, p.banked, p.relics]);
+    events.push(['e', p.id, p.banked, p.relics]);   // the relics by name, for the phone's archive
     say(`${p.name} EXTRACTED${p.banked ? ' WITH ' + p.banked + ' SALVAGE' : ''}`);
     leaveField(p);
   }
@@ -424,7 +442,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       }
       for (const c of crates) {
         if (c.open || !ok(c) || (c.claim && c.claim !== b.id && time < c.claimT)) continue;
-        const s = dist(b, c); if (s < bs) { bs = s; best = c; }
+        const s = dist(b, c) - (c.vault ? 250 : 0); if (s < bs) { bs = s; best = c; }
       }
       if (best && best.open === false) { best.claim = b.id; best.claimT = time + 8; }
       const roam = Math.max(40, safe.r * 0.7);
@@ -494,7 +512,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     p.kit[g.slot] = it.v;
     items.splice(items.indexOf(it), 1);
     if (old) { addItem(it.x, it.y, 'g', old); p.ignore = items[items.length - 1]; }   // don't offer back what you just put down
-    if (g.slot === 'armor') p.ar = g.ar;
+    if (g.slot === 'armor') p.ar = armorOf(p);
     if (g.slot === 'weapon') { p.tgt = null; p.cool = 0.3; }
     if (g.slot === 'gadget') p.stimCd = 0;
     events.push(['p', p.id, g.name, g.color]);
@@ -550,16 +568,19 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
     rs.splice(0, rs.length, ...rs.filter(p => p.state === 'in'));   // anyone killed this tick can't loot
     // crates: stand at one for a second to search it
+    // (t: how far through, 0 to 1; a vault takes longer, and QUICK HANDS is faster)
     for (const c of crates) {
       if (c.open) continue;
-      const by = rs.find(p => dist(p, c) < 26);
-      c.t = by ? c.t + DT : Math.max(0, c.t - DT);
-      if (by && c.t >= SEARCH_TIME) {
+      const by = rs.find(p => dist(p, c) < 26), base = c.vault ? VAULT_TIME : SEARCH_TIME;
+      c.t = by ? c.t + DT / (base * (by.perks && by.perks.has('quick') ? PERKS.quick.search : 1)) : Math.max(0, c.t - DT / base);
+      if (by && c.vault && !c.loud) { c.loud = true; say(`${by.name} IS CRACKING A VAULT`); }   // everyone hears it (and sees it on the map)
+      if (!by) c.loud = false;
+      if (by && c.t >= 1) {
         c.open = true;
-        const sv = Math.round(rand(...CRATE_SALVAGE)); by.salvage += sv; events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE))); by.salvage += sv; events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
         drop('g', lootBag.next());
-        if (random() < CRATE_RELIC) drop('r', pick(RELICS));
+        if (c.vault) drop('r', '?');   // named when it's picked up
         if (random() < 0.35) drop('g', lootBag.next());
         if (random() < 0.4) drop('m', 50);
       }
@@ -570,7 +591,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const it of [...items]) {
       for (const p of rs) {
         if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? 30 : 22)) continue;
-        if (it.k === 'r') { p.relics++; events.push(['p', p.id, `RELIC: ${it.v}`, '#bfe8ff']); items.splice(items.indexOf(it), 1); }
+        if (it.k === 'r') {
+          const name = it.v === '?' ? relicFor(p) : it.v, fresh = p.have && !p.have.includes(name) && !p.relics.includes(name);
+          p.relics.push(name); events.push(['p', p.id, `RELIC: ${name}${fresh ? ' (NEW)' : ''}`, '#bfe8ff']); items.splice(items.indexOf(it), 1);
+        }
         else if (it.k === 's') { p.salvage += it.v; events.push(['p', p.id, `+${it.v} SALVAGE`, '#e8b830']); items.splice(items.indexOf(it), 1); }
         else if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }
         else if (it.k === 'g' && it.v !== p.kit[GEAR[it.v].slot]) {
@@ -619,6 +643,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
+    if (type === 'have') { p.have = d.relics.filter(r => RELICS.includes(r)); p.perks = S.rewardsOf(p.have); }   // the phone's archive: which relics it has
+    if (type === 'plate') p.plate = d.lvl;   // plating bought with salvage: armor from the next launch
     if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't

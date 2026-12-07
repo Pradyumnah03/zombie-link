@@ -76,7 +76,7 @@ async function phone(browser, n, results) {
     let up = 0; st.players.forEach(o => { if (o.s === 'in') up++; });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open })), goals, kit: kit.filter(Boolean).join('+'), s: me.s, hp: me.hp, ar: me.ar,
       kills: me.kills, place: me.place, salvage: me.salvage, relics: me.relics, ext: me.ext, ph: st.phase, t: st.t, x: me.x, y: me.y,
-      zx: z.x, zy: z.y, zr: z.r, up, stash: +localStorage.rstash || 0, bank: +localStorage.rrelics || 0, build: me.build, ...pt };
+      zx: z.x, zy: z.y, zr: z.r, up, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, build: me.build, ...pt };
   }, [SCORE, SLOT]);
   let left = false, i = 0, trail = [], detour = 0, side = 1;
   for (let m = 0; m < MATCHES; m++) {

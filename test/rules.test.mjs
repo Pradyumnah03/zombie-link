@@ -155,13 +155,43 @@ const S = (await import('../shared/sim.js')).default;
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
   g4.items.push({ id: 9100, x: 0, y: 0, k: 'r', v: 'A PAPER CRANE' }); step(0.2, () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); });
-  ok(A.relics === 1 && !g4.items.length, 'walking over a relic picks it up');
+  ok(A.relics.length === 1 && A.relics[0] === 'A PAPER CRANE' && !g4.items.length, 'walking over a relic picks it up');
   g4.damageRaider(A, 999, B); g4.update();
-  ok(A.relics === 0 && g4.items.filter(i => i.k === 'r').length === 1, 'a downed drone drops its relics');
+  ok(A.relics.length === 0 && g4.items.filter(i => i.k === 'r' && i.v === 'A PAPER CRANE').length === 1, 'a downed drone drops its relics, by name');
   const r = g4.items.find(i => i.k === 'r'); step(0.2, () => { at(B, r.x, r.y); at(C, -600, 0); });
   g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
   step(G.EXTRACT + 0.5, () => { at(B, bx, by); at(C, -600, 0); });
   ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
+}
+{ // vaults: the only relics; slow to crack, loud, and they hand out what you're missing; the archive's sets unlock things
+  const g7 = G.createMatch({ seed: 8 }), A = g7.addPlayer('A', false, [['have', { relics: S.RELICS.slice(0, 23) }]]), B = g7.addPlayer('B', false);
+  g7.syncBots(); g7.newMatch();
+  const vaults = g7.crates.filter(c => c.vault);
+  ok(vaults.length >= 2 && vaults.length <= 3, `each map has 2 or 3 vaults (${vaults.length})`);
+  ok(Object.values(g7.players).every(p => p.relics.length === 0), 'nobody drops in carrying a relic');
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const others = Object.values(g7.players).filter(p => p !== A);
+  const hold = () => others.forEach((p, i) => at(p, -1400 + i * 40, -1400));
+  const crate = g7.crates.find(c => !c.vault && c !== vaults[0]);
+  for (let i = 0; i < 30 * 1.2; i++) { at(A, crate.x, crate.y); hold(); g7.update(); }
+  ok(crate.open && !g7.items.some(i => i.k === 'r'), 'an ordinary crate opens in about a second and holds no relic');
+  const v = vaults[0]; let loud = false;
+  for (let i = 0; i < 30 * 2; i++) { at(A, v.x, v.y); hold(); g7.update(); loud = loud || g7.feed.some(f => /CRACKING A VAULT/.test(f.text)); }
+  ok(!v.open && loud, 'a vault takes longer, and everyone hears it being cracked');
+  for (let i = 0; i < 30 * 2.5 && !v.open; i++) { at(A, v.x, v.y); hold(); g7.update(); }
+  const r = g7.items.find(i => i.k === 'r');   // (it lands at the vault's foot: A may have picked it up already)
+  if (r) for (let i = 0; i < 3; i++) { at(A, r.x, r.y); hold(); g7.update(); }
+  ok(v.open && A.relics.length === 1 && S.RELICS.includes(A.relics[0]), `a cracked vault drops a relic, named when it's picked up (${A.relics[0]})`);
+  // with 23 of 24, the one still missing turns up far more often than chance (1 in 24)
+  let hits = 0; for (let i = 0; i < 200; i++) { A.relics = []; g7.items.push({ id: 9900 + i, x: A.x, y: A.y, k: 'r', v: '?' }); g7.update(); hits += A.relics[0] === S.RELICS[23]; }
+  ok(hits > 100, `a vault relic is usually one you're missing (${hits}/200)`);
+  ok(S.rewardsOf(S.RELICS.slice(0, 4)).has('scout') && !S.rewardsOf(S.RELICS.slice(0, 3)).size, 'a full set of four unlocks its reward');
+  g7.input(A, 'have', { relics: S.ARCHIVE[4].relics });
+  ok(A.perks.has('quick'), 'the VISITORS set gives QUICK HANDS');
+  g7.input(A, 'plate', { lvl: 2 }); g7.deploy(A);
+  ok(A.ar === S.PLATING[1].ar && G.armorOf(A) === S.PLATING[1].ar, `plating: the rig starts with armor (${A.ar})`);
+  ok(S.wantedOn('2026-12-07') === S.wantedOn('2026-12-07') && S.RELICS.includes(S.wantedOn('2027-01-01')), 'each day has one wanted relic');
+  g7.dispose();
 }
 { // a kill pays a bounty at once, kept if the killer goes down; the score adds what you extract
   const g6 = G.createMatch({ seed: 6 }), A = g6.addPlayer('A', false), B = g6.addPlayer('B', false), C = g6.addPlayer('C', false); g6.newMatch();

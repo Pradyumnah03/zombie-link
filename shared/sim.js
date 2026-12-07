@@ -24,19 +24,38 @@ const GEAR = {
 const PAD_R = 50, EXTRACT = 5;
 // a kill pays this much salvage at once, kept even if you go down later; your match score is that plus what you extract
 const KILL_BOUNTY = 25;
-// relics: things from before the war, found in the ruins. Get them out and they pay for builds.
-const RELICS = ['A MUSIC BOX', "A CHILD'S DRAWING", 'A WEDDING RING', 'A PAPER CRANE', 'A FAMILY PHOTO', 'A POCKET RADIO', 'A SEED PACKET',
-  'A LIBRARY CARD', 'A SINGING SHELL', 'A GLASS FEATHER', 'A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'];
-// starter builds: unlocked once with relics (unlock), then paid for in salvage from your stash each launch (cost).
-// Bots don't pay.
-// Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
+// relics: things from before the war, found only in vaults (a few per map, slow and loud to crack open). Each one you
+// get out goes in your archive; a full set of four unlocks something for good. One you already have pays salvage.
+const ARCHIVE = [
+  { name: 'HOME', reward: 'scout', relics: ['A FAMILY PHOTO', 'A WEDDING RING', "A CHILD'S DRAWING", 'A MUSIC BOX'] },
+  { name: 'SIGNALS', reward: 'mechanic', relics: ['A POCKET RADIO', 'A LIBRARY CARD', 'A PAPER CRANE', 'A SEED PACKET'] },
+  { name: 'THE SEA', reward: 'brawler', relics: ['A SINGING SHELL', 'A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A TIDE CLOCK'] },
+  { name: 'THE WAR', reward: 'assault', relics: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'] },
+  { name: 'VISITORS', reward: 'quick', relics: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'] },
+  { name: 'THE SKY', reward: 'pockets', relics: ['A STAR CHART', 'A MOON ROCK', 'A RED KITE', 'A WEATHER VANE'] },
+];
+const RELICS = ARCHIVE.flatMap(s => s.relics);
+// rewards that aren't builds: QUICK HANDS (crates and vaults open faster), DEEP POCKETS (extracting pays more)
+const PERKS = { quick: { name: 'QUICK HANDS', desc: 'CRATES OPEN 30% FASTER', search: 0.7 }, pockets: { name: 'DEEP POCKETS', desc: '+25% SALVAGE WHEN YOU GET OUT', pay: 1.25 } };
+const DUPE_PAY = 75, WANTED_PAY = 3;   // a relic you already have pays this much salvage; the day's wanted relic pays 3x that on top
+// the sets you've finished, from the relics you have; and what they've unlocked
+const setsDone = have => ARCHIVE.filter(s => s.relics.every(r => have.includes(r)));
+const rewardsOf = have => new Set(setsDone(have).map(s => s.reward));
+// one relic each day is wanted (the same for everyone: day is the local date, YYYY-MM-DD)
+const wantedOn = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return RELICS[(h >>> 0) % RELICS.length]; };
+// plating: bought with salvage, for good. Each level is armor your rig always starts with (on top of any armor gear)
+const PLATING = [{ cost: 300, ar: 10 }, { cost: 700, ar: 20 }, { cost: 1500, ar: 30 }];
+const platingAr = lvl => lvl > 0 ? PLATING[Math.min(lvl, PLATING.length) - 1].ar : 0;
+// starter builds: unlocked for good by a set in the archive (set), then paid for in salvage from your stash each
+// launch (cost). Bots don't pay. Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
   scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
-  assault: { name: 'ASSAULT', unlock: 2, cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
-  brawler: { name: 'BRAWLER', unlock: 2, cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', unlock: 1, cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
-  mechanic: { name: 'MECHANIC', unlock: 1, cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  scout:   { name: 'SCOUT', cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  mechanic: { name: 'MECHANIC', cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
+  brawler: { name: 'BRAWLER', cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  assault: { name: 'ASSAULT', cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
 };
+for (const s of ARCHIVE) if (BUILDS[s.reward]) BUILDS[s.reward].set = s.name;
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })
 // firing slows you for RECOIL steps after each shot, by the gun's kick (heavier guns more), so standing
 // your ground and running away are different choices
@@ -132,4 +151,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };

@@ -91,6 +91,7 @@ function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
 const CRATE = ['kkkkkkkkk', 'kGGGGGGGk', 'kggyyyggk', 'kGGGGGGGk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const CRATE_OPEN = ['kkkkkkkkk', 'kdddddddk', 'kdddddddk', 'kgggggggk', 'kgggggggk', 'kgggggggk', 'kkkkkkkkk'];
 const crateSpr = open => sprite('crate' + open, open ? CRATE_OPEN : CRATE, { k: '#141008', G: '#6e7a44', g: '#56603a', y: '#e8b830', d: '#1e1a12' });
+const vaultSpr = open => sprite('vault' + open, open ? CRATE_OPEN : CRATE, { k: '#0a0e14', G: '#6a86a8', g: '#46607e', y: '#bfe8ff', d: '#121a24' });   // a vault: steel blue, a relic inside
 const ITEMS = {
   r: () => sprite('relic', ['..w..', '.wbw.', 'wbBbw', '.wbw.', '..w..'], { w: '#f0f4ff', b: '#7fc8ff', B: '#ffffff' }),   // a relic: something from before
   s: () => sprite('salv', ['.kkk.', 'kyoyk', 'koyok', 'kyoyk', '.kkk.'], { k: '#141008', y: '#e8b830', o: '#a8641e' }),   // salvage
@@ -171,17 +172,28 @@ function groundCanvas() {
   canvasText(g, 'RUSTFALL', 38, 6, 1, '#e8b830', 'center', '#2a1004');
   g.fillStyle = '#c8641e'; g.fillRect(19, 14, 38, 1);
 })();
-// kept on the phone: your wins, the salvage your drones have got out of the city (each launch's build costs some),
-// the relics (they unlock builds for good) and the builds you've unlocked
-let wins = 0, stash = 300, relics = 3, unlocked = new Set(['scavenger']);   // a new operator: enough for a first unlock and a few launches
+// kept on the phone: your wins, your salvage stash (each launch's build costs some), your archive of relics (a full
+// set unlocks a build or a perk for good), the plating you've bought, and your run of days with an extraction
+let wins = 0, stash = 300, archive = [], plate = 0, streak = 0, lastDay = '', bonusDay = '', unlocked = new Set(['scavenger']);
+const dayOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => dayOf(new Date()), yesterday = () => dayOf(new Date(Date.now() - 864e5));
 try {
   document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0;
   if (localStorage.rstash !== undefined) stash = +localStorage.rstash || 0;
-  if (localStorage.rrelics !== undefined) relics = +localStorage.rrelics || 0;
-  for (const id of JSON.parse(localStorage.runlocked || '[]')) if (S.BUILDS[id]) unlocked.add(id);
+  archive = JSON.parse(localStorage.rarchive || '[]').filter(r => S.RELICS.includes(r));
+  plate = Math.min(S.PLATING.length, +localStorage.rplate || 0);
+  streak = +localStorage.rstreak || 0; lastDay = localStorage.rday || ''; bonusDay = localStorage.rbonus || '';
+  for (const id of JSON.parse(localStorage.runlocked || '[]')) if (S.BUILDS[id]) unlocked.add(id);   // unlocked with relics before the archive: kept
+  if (+localStorage.rrelics > 0) stash += +localStorage.rrelics * S.DUPE_PAY;   // unnamed relics from before the archive: paid out as salvage, once
+  delete localStorage.rrelics;
 } catch {}
-const saveStash = () => { try { localStorage.rstash = stash; localStorage.rrelics = relics; localStorage.runlocked = JSON.stringify([...unlocked]); } catch {} };
-document.getElementById('stash').textContent = `Stash: ${stash} salvage, ${relics} ${relics === 1 ? 'relic' : 'relics'}` + (wins ? `  ·  Wins: ${wins}` : '');
+const rewards = () => S.rewardsOf(archive);
+const isOpen = id => unlocked.has(id) || rewards().has(id);
+const streakNow = () => (lastDay === today() || lastDay === yesterday() ? streak : 0);
+const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]) }); } catch {} };
+const stashLine = () => `Stash: ${stash} salvage  ·  Archive ${archive.length}/${S.RELICS.length}` + (streakNow() ? `  ·  ${streakNow()}-day streak` : '') + (wins ? `  ·  Wins: ${wins}` : '');
+document.getElementById('stash').textContent = stashLine();
+saveStash();
 
 // operator logs, one shown while waiting for each launch: the world the drones fight over
 const LOGS = [
@@ -339,25 +351,29 @@ for (const [id, b] of Object.entries(S.BUILDS)) {
   const btn = document.createElement('button'); btn.dataset.id = id; if (!b.cost) btn.className = 'scav';
   const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
   btn.innerHTML = `<b>${b.name}<i></i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}`;
-  btn.addEventListener('pointerdown', e => {   // a locked build you have the relics for unlocks on a tap (for good), then it's picked
+  btn.addEventListener('pointerdown', e => {   // a locked build shows the archive set that unlocks it
     e.preventDefault();
-    if (!unlocked.has(id) && relics >= b.unlock) { relics -= b.unlock; unlocked.add(id); saveStash(); }
-    pickBuild(id);
+    if (!isOpen(id)) openArchive(); else pickBuild(id);
   });
   buildBar.appendChild(btn);
 }
-const canLaunch = id => unlocked.has(id) && S.BUILDS[id].cost <= stash;
+const canLaunch = id => isOpen(id) && S.BUILDS[id].cost <= stash;
+// the ARCHIVE button, under the builds
+const archiveBtn = document.createElement('button'); archiveBtn.className = 'scav';
+archiveBtn.addEventListener('pointerdown', e => { e.preventDefault(); openArchive(); });
+buildBar.appendChild(archiveBtn);
 // each card shows its price (or what unlocking it takes); one you can't use yet is dimmed, and picking it keeps your current pick
 function pickBuild(id) {
   if (!canLaunch(id)) id = canLaunch(build) ? build : 'scavenger';
   build = id; try { localStorage.rbuild = id; } catch {}
   for (const b of buildBar.children) if (b.dataset.id) {
-    const d = S.BUILDS[b.dataset.id], open = unlocked.has(b.dataset.id);
-    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `UNLOCK: ${d.unlock} ${d.unlock === 1 ? 'RELIC' : 'RELICS'}`;
+    const d = S.BUILDS[b.dataset.id], open = isOpen(b.dataset.id), set = S.ARCHIVE.find(a => a.name === d.set);
+    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `SET ${d.set} ${set.relics.filter(r => archive.includes(r)).length}/4`;
     b.classList.toggle('on', b.dataset.id === id);
     b.classList.toggle('locked', !open);
-    b.classList.toggle('poor', open ? d.cost > stash : relics < d.unlock);
+    b.classList.toggle('poor', open && d.cost > stash);
   }
+  archiveBtn.innerHTML = `<b>ARCHIVE ${archive.length}/${S.RELICS.length}</b>WANTED TODAY: ${S.wantedOn(today())}`;
   if (room) room.send('build', { id });
 }
 pickBuild(build);
@@ -503,8 +519,9 @@ class Battle extends Phaser.Scene {
         if (e[4] === me) this.kickFrom(e[3], 4, 320);
       } else if (k === 'p' && e[1] === me) { this.floater(e[2], e[3]); sfx('pickup'); }
       else if (k === 'l' && e[1] === me) { stash = Math.max(0, stash - (S.BUILDS[e[2]] || { cost: 0 }).cost); saveStash(); pickBuild(build); }   // launched: pay for the build
-      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics]
-        stash += e[2]; relics += e[3] || 0; saveStash(); pickBuild(build);
+      else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics by name]
+        payout = bank(e[2], e[3] || []);
+        for (const [t, c] of payout.notes) this.floater(t, c);
         this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
       }
     }
@@ -631,7 +648,7 @@ class Battle extends Phaser.Scene {
     }
     if (this.prevS === 'in' && self.s !== 'in') this.leftT = now;   // downed or extracted: the big message shows a moment, then gets out of the way
     if (this.prevS === 'in' && self.s === 'dead') { this.cut(0.9, '', 1); sfx('lost'); }
-    if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; }
+    if (this.prevS && this.prevS !== 'in' && self.s === 'in') { this.cut(0.45, 'FEED ONLINE', 0.8); watchId = 0; payout = null; }
     this.prevS = self.s;
     const kk = fade(now, this.kickT, this.kickLen) ** 2;   // the recoil, easing out
     this.cameras.main.centerOn(Math.round(this.camX / U + this.kickX * kk), Math.round(this.camY / U + this.kickY * kk));
@@ -666,8 +683,9 @@ class Battle extends Phaser.Scene {
 
     // crates and raiders sort by depth with the walls, so nearer things overlap farther ones
     st.crates.forEach(c => {
-      const cs = crateSpr(c.open); this.img(cs.key, cs, P(c.x), P(c.y) + 3, c.y / U);
-      if (!c.open && c.t > 0) { top.fillStyle(0x0b0a08, 1); top.fillRect(P(c.x) - 5, P(c.y) - 8, 11, 3); top.fillStyle(0xe8b830, 1); top.fillRect(P(c.x) - 4, P(c.y) - 7, Math.round(9 * Math.min(1, c.t)), 1); }
+      const cs = (c.v ? vaultSpr : crateSpr)(c.open); this.img(cs.key, cs, P(c.x), P(c.y) + 3, c.y / U);
+      if (!c.open && c.t > 0) { top.fillStyle(0x0b0a08, 1); top.fillRect(P(c.x) - 5, P(c.y) - 8, 11, 3); top.fillStyle(c.v ? 0xbfe8ff : 0xe8b830, 1); top.fillRect(P(c.x) - 4, P(c.y) - 7, Math.round(9 * Math.min(1, c.t)), 1); }
+      if (c.v && !c.open) this.text('w', 'VAULT', P(c.x), P(c.y) + 6, 1, '#bfe8ff', 'center');
     });
     for (const p of players) if (p.s === 'in') {
       const s = pos(p), X = Math.round(s.rx / U), Y = Math.round(s.ry / U);
@@ -791,6 +809,13 @@ class Battle extends Phaser.Scene {
         this.text('h', d.open ? 'EXTRACT' : `PAD ${d.in}`, Math.max(14, Math.min(LW - 14, mx)) * PX, (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.open ? '#8ce36a' : '#c8bca0', 'center');
       }
     }
+    if (self.s === 'in') st.vaults.forEach(v => {   // vaults not yet cracked, at the screen edge; one being cracked blinks
+      if (v.open) return;
+      const at = edge(P(v.x) + ox, P(v.y) + oy, 5, 6); if (!at) return;
+      const [mx, my] = at, hot = v.t > 0;
+      rect(mx - 3, my - 3, 7, 7, 0x0b0a08); rect(mx - 2, my - 2, 5, 5, hot && blink ? 0xff5a3a : 0x6a86a8); rect(mx, my - 1, 1, 3, 0xbfe8ff);
+      if (hot) this.text('h', 'VAULT!', Math.max(12, Math.min(LW - 12, mx)) * PX, (my < LH / 2 ? my + 6 : my - 11) * PX, PX, '#ff7a5a', 'center');   // the label only while someone's at it
+    });
     if (self.s === 'in' && self.gadget === 'scanner') for (const p of players) {   // scanner: raiders nearby but out of view show at the edge
       if (p.s !== 'in' || p.id === me || Math.hypot(p.x - self.x, p.y - self.y) > 700) continue;
       const X = P(p.x) + ox, Y = P(p.y) + oy;
@@ -869,7 +894,7 @@ class Battle extends Phaser.Scene {
     };
     const settled = st.phase === 'live' && self.s !== 'in' && (self.s === 'spec' || now - (this.leftT ?? -1e9) > 2500);
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING RIG FEEDS', 1, '#a89f8e']];
-    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ${relics} ${relics === 1 ? 'RELIC' : 'RELICS'}`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
+    if (st.phase === 'lobby') msg([['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ARCHIVE ${archive.length}/${S.RELICS.length}`, 1, '#bfe8ff'], [LOGS[st.match % LOGS.length], 1, '#a89f8e']]);
     else if (st.phase === 'over') {
       // as many rows as fit above the build picker; you're always on it
       const lines = Math.floor(((this.barTop ?? h) - bandY - 24) / 24), fit = Math.max(2, Math.min(8, lines - 2));   // less the title and footer
@@ -882,7 +907,8 @@ class Battle extends Phaser.Scene {
       msg([[top && top.id === me ? 'TOP SCORE!' : top ? `${clean(top.name)} TOPS IT` : 'MATCH OVER', 3, top && top.id === me ? '#8ce36a' : '#e8b830'], ...rows, [`NEXT LAUNCH IN ${st.over}`, 2, '#a89f8e']]);
     } else if (settled) strip(self.s === 'dead' ? `SIGNAL LOST  SCORE ${self.score}` : self.s === 'out' ? `EXTRACTED  +${self.salvage}` : 'RIGS IN THE FIELD', self.s === 'dead' ? '#ff5a3a' : self.s === 'out' ? '#8ce36a' : '#e8b830');
     else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
-    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${self.salvage} SALVAGE` + (self.relics ? `  +${self.relics} ${self.relics === 1 ? 'RELIC' : 'RELICS'}` : ''), 2, '#e8b830'],
+    else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${payout ? payout.pay : self.salvage} TO STASH`, 2, '#e8b830'],
+      ...(payout ? payout.notes.map(([t, c]) => [t, 1, c]) : []),
       [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['RIGS IN THE FIELD', 3, '#e8b830'], ...soon]);
 
@@ -936,6 +962,56 @@ class Sticks extends Phaser.Scene {
   }
 }
 
+// ---------- the archive: what you got out, what it pays, what it unlocks ----------
+let payout = null;   // what your last extraction paid, for the EXTRACTED screen
+// you got out with salvage and relics: into the stash and the archive. A relic you have pays salvage instead, the
+// day's wanted relic pays extra, the first extraction each day pays double, and DEEP POCKETS pays a quarter more
+function bank(salvage, got) {
+  const notes = [], had = rewards(); let pay = salvage;
+  if (had.has('pockets')) pay = Math.round(pay * S.PERKS.pockets.pay);
+  if (bonusDay !== today() && pay) { bonusDay = today(); pay *= 2; notes.push(['FIRST OUT TODAY: SALVAGE X2', '#ffd27a']); }
+  for (const r of got) {
+    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([`${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
+    else {
+      archive.push(r); notes.push([`NEW IN ARCHIVE: ${r}`, '#bfe8ff']);
+      const set = S.ARCHIVE.find(a => a.relics.includes(r));
+      if (set.relics.every(x => archive.includes(x))) notes.push([`SET ${set.name} DONE: ${rewardName(set.reward)} UNLOCKED`, '#8ce36a']);
+    }
+    if (r === S.wantedOn(today())) { pay += S.DUPE_PAY * S.WANTED_PAY; notes.push([`WANTED TODAY! +${S.DUPE_PAY * S.WANTED_PAY}`, '#ffd27a']); }
+  }
+  if (lastDay !== today()) { streak = lastDay === yesterday() ? streak + 1 : 1; lastDay = today(); if (streak > 1) notes.push([`${streak}-DAY STREAK`, '#e8b830']); }
+  stash += pay; saveStash(); pickBuild(build);
+  if (room && got.length) room.send('have', { relics: archive });
+  return { pay, notes };
+}
+const rewardName = id => (S.BUILDS[id] || S.PERKS[id]).name;
+const archiveEl = document.getElementById('archive');
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function openArchive() {
+  const want = S.wantedOn(today());
+  const next = S.PLATING[plate];
+  archiveEl.innerHTML = `<button class="x">✕</button><h2>ARCHIVE ${archive.length}/${S.RELICS.length}</h2>
+    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage.</p>
+    <p class="want">WANTED TODAY: ${esc(want)} (+${S.DUPE_PAY * S.WANTED_PAY} salvage)</p>
+    <p>Stash ${stash} salvage${streakNow() ? ` · ${streakNow()}-day streak` : ''}${bonusDay !== today() ? ' · first extraction today pays double' : ''}</p>
+    ${S.ARCHIVE.map(a => { const n = a.relics.filter(r => archive.includes(r)).length, done = n === 4;
+      return `<div class="set${done ? ' done' : ''}"><b>${a.name} ${n}/4</b><i>${done ? 'UNLOCKED' : 'UNLOCKS'}: ${rewardName(a.reward)}${S.PERKS[a.reward] ? ' (' + S.PERKS[a.reward].desc + ')' : ''}</i>
+        ${a.relics.map(r => archive.includes(r) ? `<span>${esc(r)}</span>` : '<span class="no">? ? ?</span>').join('')}</div>`; }).join('')}
+    <div class="set"><b>PLATING ${plate}/${S.PLATING.length}</b><i>YOUR RIG STARTS WITH ${S.platingAr(plate)} ARMOR</i>
+      ${next ? `<button class="buy"${stash < next.cost ? ' disabled' : ''}>+${next.ar - S.platingAr(plate)} ARMOR: ${next.cost} SALVAGE</button>` : '<span>FULLY PLATED</span>'}</div>`;
+  archiveEl.style.display = 'block';
+  archiveEl.querySelector('.x').addEventListener('pointerdown', e => { e.preventDefault(); archiveEl.style.display = 'none'; });
+  const buy = archiveEl.querySelector('.buy');
+  if (buy) buy.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!next || stash < next.cost) return;
+    stash -= next.cost; plate++; saveStash(); pickBuild(build);
+    if (room) room.send('plate', { lvl: plate });
+    openArchive();
+  });
+}
+document.getElementById('open-archive').addEventListener('click', openArchive);
+
 // leaving: out of the room and back to the join screen (the page reloads when the room is gone)
 const leaveBtn = document.getElementById('leave');
 let leaving = false;
@@ -958,7 +1034,7 @@ document.getElementById('go').onclick = async () => {
     ZZFX.audioContext.resume();   // sound can start now: this is a tap
     await S.initPhysics();
     const client = new Client(location.origin);
-    room = await client.joinOrCreate('battle', { name, build, side });   // your picks come with you, in case you drop straight in
+    room = await client.joinOrCreate('battle', { name, build, side, have: archive, plate });   // your picks come with you, in case you drop straight in
     startPrediction();
   } catch (e) { console.error(e); setTimeout(() => location.reload(), 2000); return; }
   const scene = () => game.scene.getScene('battle');
