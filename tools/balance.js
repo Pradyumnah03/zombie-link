@@ -13,13 +13,13 @@ const HZ = Math.round(1000 / G.TICK);   // steps a second (TICK is ms per step)
 const S = require('../shared/sim');
 const NEAR = Math.min(S.VIEW.short, S.VIEW.long) / 2;   // a rig this close is on screen on every device
 const REACH = Math.max(...Object.values(G.GEAR).filter(g => g.slot === 'weapon').map(g => g.range));   // the longest gun
-const STORM = G.STAGES.reduce((t, [hold, shrink]) => t + hold + shrink, 0);   // seconds until the storm has closed completely
+const GATES = G.TUNE.GATES;   // seconds until the gates close and the match is over
 
 G.init().then(() => {
-  const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [], stageAtEnd = [];
+  const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
   const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] };   // the space scorecard
-  const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, storm: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
+  const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, gates: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
     const g = G.createMatch({ seed: SEED + m }); g.syncBots(); g.newMatch();
     let fk = null, ticks = 0;
@@ -33,17 +33,17 @@ G.init().then(() => {
       }
     }
     const met = {}, near = {}, fight = {};   // fight: victim -> [first hit, last hit] of the current exchange, by anyone
-    while (g.phase === 'live' && g.time < STORM + 60) {
+    while (g.phase === 'live' && g.time < GATES + 5) {
       g.update(); ticks++;
       for (const e of g.events) if (e[0] === 'h' && e[3]) {   // a hit: a new exchange if nobody had hit this victim for 3 s
         const k = e[4], f = fight[k];
         if (!f || g.time - f[1] > 3) fight[k] = [g.time, g.time]; else f[1] = g.time;
       }
       for (const e of g.events) if (e[0] === 'x') {
-        if (e[3] && fight[e[4]]) card.ttk.push(g.time - fight[e[4]][0]);   // first hit to downed   // a drone went down: e[3] is who shot it (0 for the storm)
+        if (e[3] && fight[e[4]]) card.ttk.push(g.time - fight[e[4]][0]);   // first hit to downed   // a drone went down: e[3] is who shot it (0 for the gates)
         const killer = e[3] && g.players[e[3]];
         if (g.pads.some(d => d.open && Math.hypot(d.x - e[1], d.y - e[2]) < G.PAD_R * 2)) atPad.downed++;   // on or next to an open pad
-        if (killer) { how.gun++; inc(byWeapon, killer.kit.weapon); fk ??= g.time; } else how.storm++;
+        if (killer) { how.gun++; inc(byWeapon, killer.kit.weapon); fk ??= g.time; } else how.gates++;
       }
       if (ticks % 6 === 0) {   // every 6 steps: who has company, and who has nothing to do
         const rs = Object.values(g.players).filter(p => p.state === 'in');
@@ -59,7 +59,7 @@ G.init().then(() => {
     }
     for (const t of checks) if (aliveAt[t].length <= m) aliveAt[t].push(t <= g.time ? g.info().alive : 0);   // the match ended before then
     for (const id in g.players) { card.first.push(met[id] ?? g.time); card.contact.push(near[id] || 0); }
-    lens.push(g.time); firstKill.push(fk ?? g.time); stageAtEnd.push(g.zone.stage);
+    lens.push(g.time); firstKill.push(fk ?? g.time);
     for (const p of Object.values(g.players)) if (p.place) for (const k of [p.kit.weapon, p.kit.armor || 'no armor', p.kit.gadget || 'no gadget']) (placeBy[k] ??= []).push(p.place);
     for (const p of Object.values(g.players)) {   // how each drone's match ended
       if (p.state === 'out' && p.place !== 1) atPad.out++;
@@ -77,8 +77,7 @@ G.init().then(() => {
   console.log(`at the pads     ${atPad.out} drones got out, ${atPad.downed} went down on or next to an open pad`);
   console.log(`first kill     median ${fmt(pct(firstKill, 0.5))}`);
   console.log(`still up       ` + checks.map(t => `${fmt(t)}: ${avg(aliveAt[t]).toFixed(1)}`).join('   '));
-  console.log(`storm stage at the end (0-${G.STAGES.length - 1}): median ${pct(stageAtEnd, 0.5)}`);
-  console.log(`downed by      guns ${(100 * how.gun / (how.gun + how.storm)).toFixed(0)}%, storm ${(100 * how.storm / (how.gun + how.storm)).toFixed(0)}%`);
+  console.log(`downed by      guns ${(100 * how.gun / (how.gun + how.gates)).toFixed(0)}%, caught when the gates closed ${(100 * how.gates / (how.gun + how.gates)).toFixed(0)}%`);
   console.log(`gun kills by   ` + top(byWeapon, v => `${(100 * v / how.gun).toFixed(0)}%`));
   console.log(`winner's gun   ` + top(held, v => v));
   console.log(`winner's kit   ` + top(wins, v => v, 6));

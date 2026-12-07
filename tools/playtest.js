@@ -1,5 +1,5 @@
 // Play test: scripted phones (iPhone 13, real touch on the Rex move stick) play real matches against the server,
-// the way a person would: pick a build in the lobby, loot what beats their kit, keep to the safe circle,
+// the way a person would: pick a build in the lobby, loot what beats their kit, head for a pad before the gates close,
 // shoot the nearest drone in range, and walk to an open pad to extract.
 // It starts its own server (so TUNE and SEED apply), then prints one line per phone per match and a summary.
 //
@@ -68,7 +68,7 @@ async function phone(browser, n, results) {
   const L = await p.evaluate(() => rustfall.sticks.move), shot = async name => { if (SHOTS && n === 1) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i + 1 })) });
   const read = () => p.evaluate(([SCORE, SLOT]) => {
-    const st = rustfall.room.state, me = st.players.get(String(rustfall.me)), z = st.zone, goals = [];
+    const st = rustfall.room.state, me = st.players.get(String(rustfall.me)), goals = [];
     const kit = [me.weapon, me.armor, me.gadget], better = v => SCORE[v] > (SCORE[kit[SLOT[v]]] || 0);
     st.crates.forEach(cr => { if (!cr.open) goals.push({ x: cr.x, y: cr.y }); });
     st.items.forEach(it => { if (it.k !== 'g' || better(it.v)) goals.push({ x: it.x, y: it.y }); });
@@ -77,7 +77,7 @@ async function phone(browser, n, results) {
     let up = 0; st.players.forEach(o => { if (o.s === 'in') up++; });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open })), goals, kit: kit.filter(Boolean).join('+'), s: me.s, hp: me.hp, ar: me.ar,
       kills: me.kills, place: me.place, salvage: me.salvage, relics: me.relics, ext: me.ext, ph: st.phase, t: st.t, x: me.x, y: me.y,
-      zx: z.x, zy: z.y, zr: z.r, up, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, build: me.build, ...pt };
+      gates: st.gates, up, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, build: me.build, ...pt };
   }, [SCORE, SLOT]);
   let left = false, i = 0, trail = [], detour = 0, side = 1;
   for (let m = 0; m < MATCHES; m++) {
@@ -91,14 +91,14 @@ async function phone(browser, n, results) {
     while (r.ph === 'live' && r.s === 'in' && Date.now() - t0 < 10 * 60e3) {
       for (const s of [60, 120, 180]) if (r.t >= s && !shots[s]) { shots[s] = 1; await shot(`p1-m${m + 1}-${s / 60}min`); }
       const open = r.pads.filter(d => d.open).sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y))[0];
-      const leave = open && (r.salvage >= GREED || r.hp < 50 || r.up <= 3);
+      const leave = open && (r.salvage >= GREED || r.hp < 50 || r.up <= 3 || r.gates < 45);   // (or the gates are closing)
       let g = null, gd = 600;
-      if (leave) g = open; else for (const o of r.goals) { const d = Math.hypot(o.x - r.x, o.y - r.y); if (d < gd && Math.hypot(o.x - r.zx, o.y - r.zy) < r.zr) { gd = d; g = o; } }
+      if (leave) g = open; else for (const o of r.goals) { const d = Math.hypot(o.x - r.x, o.y - r.y); if (d < gd) { gd = d; g = o; } }
       const dg = g ? Math.hypot(g.x - r.x, g.y - r.y) : 0, onPad = leave && dg < 26;
-      if (VERBOSE && i % 16 === 0) console.log(`  p${n} t ${r.t.toFixed(1)} at ${r.x | 0},${r.y | 0} hp ${r.hp | 0}+${r.ar | 0} salvage ${r.salvage} ${leave ? 'to pad' : g ? 'to loot' : 'to circle'} ${g ? `${dg | 0} away` : ''} ext ${r.ext}% up ${r.up}${detour ? ' (unsticking)' : ''}`);
+      if (VERBOSE && i % 16 === 0) console.log(`  p${n} t ${r.t.toFixed(1)} at ${r.x | 0},${r.y | 0} hp ${r.hp | 0}+${r.ar | 0} salvage ${r.salvage} ${leave ? 'to pad' : g ? 'to loot' : 'wandering'} ${g ? `${dg | 0} away` : ''} ext ${r.ext}% up ${r.up}${detour ? ' (unsticking)' : ''}`);
       if (onPad && !shots.pad) { shots.pad = 1; await shot(`p1-m${m + 1}-pad`); }
       const mv = g ? Math.atan2(g.y - r.y, g.x - r.x) + (leave ? 0 : Math.sin(i / 6) * 0.4)
-        : Math.atan2(r.zy - r.y, r.zx - r.x) + Math.sin(i / 25) * 1.2 + (Math.hypot(r.zx - r.x, r.zy - r.y) < r.zr * 0.4 && i % 40 > 25 ? Math.PI : 0);
+        : Math.atan2(-r.y, -r.x) + Math.sin(i / 25) * 1.2 + (Math.hypot(r.x, r.y) < 500 && i % 40 > 25 ? Math.PI : 0);   // nothing near: wander, drifting toward the middle
       // stuck on a wall (barely moved in the last second): sidestep along it for a while
       trail.push({ x: r.x, y: r.y }); if (trail.length > 8) trail.shift();
       if (!detour && !onPad && trail.length === 8 && Math.hypot(trail[0].x - r.x, trail[0].y - r.y) < 12) { detour = 12; side = -side; }

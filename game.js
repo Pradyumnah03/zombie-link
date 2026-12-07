@@ -1,11 +1,10 @@
-// Rustfall game rules: one battle royale match. The Colyseus room (server.js) runs one of these
+// Rustfall game rules: one extraction match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
 // The lore: a war between people and the Visitors (aliens) ended with no winner. People live in shelters
 // underground, the Visitors' fleet drifts broken in orbit, and neither can survive on the surface, so both
 // send drones into the ruined city to strip it for salvage, every operator for their own. Loot crates
 // for better parts and salvage, shoot down the other drones (some operated, some running on their own),
-// stay inside the rust storm (what's left of the war's last weapon, it scrambles the signal), and get
-// out on an extraction pad. In the code a drone is still called a raider.
+// and get out on an extraction pad before the gates close: anyone still in the city then goes down. In the code a drone is still called a raider.
 // Libraries: Rapier does collision (shared/sim.js, also run on the phone for prediction), Recast
 // builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
@@ -20,7 +19,7 @@ const T = {
   LOBBY: 12,            // then this many seconds of matchmaking (pick a build) before everyone drops in together
   DONE_GRACE: 4,        // once every human is out of the match, it ends this many seconds later
   JOIN_WINDOW: 20,      // a person who arrives this early in a match drops straight in, and a bot makes room
-  LATE_JOIN: 100,       // up to this far in they still drop in (inside the safe circle, as an extra drone); later, they wait
+  LATE_JOIN: 100,       // up to this far in they still drop in (as an extra drone); later, they wait
   BOT_LEAD: 0.5, BOT_ACQUIRE: 0.4, BOT_SPREAD: 0.06,   // bots aim like a decent human, not a machine
   // for their first few minutes (each bot's own calm time) bots mostly loot: they see less, only open fire up close,
   // and back off once hurt. After that they hunt.
@@ -28,14 +27,12 @@ const T = {
   // against people, bots are slower to react and less accurate (a thumb on glass can't match a machine), and
   // while calm they only notice a person who comes close or shoots them
   VS_HUMAN: { acquire: 0.75, spread: 0.1, calmSight: 90 },
-  // the storm: each stage holds, then shrinks to a smaller circle inside the last one. Outside it you lose hp per second
-  STAGES: [   // [hold s, shrink s, radius as a fraction of the half-map, damage per second]
-    [50, 25, 0.75, 2], [35, 22, 0.52, 4], [40, 20, 0.32, 7], [20, 15, 0.14, 12], [12, 12, 0, 20],
-  ],
-  // extraction: pads open inside the safe circle on a schedule, announced ahead. Stand on an open one for
+  // extraction: pads open around the city on a schedule, announced ahead, and stay open. Stand on an open one for
   // EXTRACT seconds (shared/sim.js) without being hit and your drone leaves with the salvage it carries (to your stash).
   // The last drone standing extracts too, with a bonus.
   PADS: [[38, 60], [88, 110], [138, 160]],   // [announced at, opens at] seconds into the match
+  // the gates: at GATES seconds every pad closes for good, and every rig still in the city goes down with what it carries
+  GATES: 180, GATE_WARN: [60, 30, 10],   // warnings this many seconds before
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
@@ -49,7 +46,7 @@ const T = {
 const tune = JSON.parse(process.env.TUNE || '{}');
 for (const k of Object.keys(tune)) if (!(k in T)) throw new Error(`TUNE: unknown key ${k} (known: ${Object.keys(T).join(' ')})`);
 Object.assign(T, tune);
-const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, STAGES, PADS,
+const { BETWEEN, LOBBY, DONE_GRACE, JOIN_WINDOW, LATE_JOIN, BOT_LEAD, BOT_ACQUIRE, BOT_SPREAD, BOT_CALM, CALM, HUNT, VS_HUMAN, GATES, GATE_WARN, PADS,
   LAST_BONUS, CRATE_SALVAGE, DMG, VAULTS, VAULT_TIME, VAULT_SALVAGE, VAULT_BIAS, BOT_GREED, PEOPLE, COVER, FILL } = T;
 const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
@@ -91,7 +88,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   let nextItem = 1;
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
-  let players = {}, bullets = [], items = [], crates = [], walls = [], zone = null, pads = [];
+  let players = {}, bullets = [], items = [], crates = [], walls = [], pads = [];
   let lives = [];   // how each person's life in the field went, for the server's log (drained there)
   let nextId = 1, time = 0, phase = 'lobby', overT = 0, lobbyT = 0, tick = 0, size = sizeFor(1), matchNo = 0;
   let events = [], feed = [], doneT = null;
@@ -259,7 +256,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     players[p.id] = p;
     for (const [type, d] of join) input(p, type, d);
     // people play together, and play at once: during most of a match you drop straight in (early on a bot makes
-    // room; later you're one drone more, inside the safe circle). Only near the end do you wait for the next launch,
+    // room; later you're one drone more). Only near the end do you wait for the next launch,
     // and if only bots are left in it then, a new one starts right away.
     if (!bot && phase === 'live') {
       if (time < JOIN_WINDOW) { syncBots(); deploy(p); }
@@ -282,20 +279,17 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   // drop in somewhere in the city, as far as possible from everyone else, with your build
   function deploy(p) {
     const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
-    // at the launch anywhere in the city; once the storm is moving, inside the circle that will be safe
-    const late = phase === 'live' && time > 1, a0 = rand(0, Math.PI * 2);
     let best = null, bestD = -1;
     for (let i = 0; i < 24; i++) {
-      const r = Math.sqrt(random()) * zone.to.r * 0.8, a = a0 + i * 2.4;
-      const s = late ? freeSpot(zone.to.x + Math.cos(a) * r, zone.to.y + Math.sin(a) * r, 20, half) : freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
+      const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
       const d = Math.min(9999, ...others.map(o => dist(o, s)));
       if (d > bestD) { bestD = d; best = s; }
     }
-    if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); }
+    if (p.bot) { p.calm = rand(...BOT_CALM); p.greed = rand(...BOT_GREED); p.leave = rand(35, 60); }   // leave: how long before the gates close it heads out
     if (!p.bot) events.push(['l', p.id, p.build]);   // launched with this build: the phone pays for it
     const kit = { ...(BUILDS[p.build] ? BUILDS[p.build].kit : STARTER) };
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0,
-      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, safeSpot: null, stormy: false, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
+      cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
     if (!p.bot) p.log = { t0: time, shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
@@ -305,7 +299,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const soak = Math.min(p.ar, d); p.ar -= soak; p.hp -= d - soak;
     if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); }
     if (src && src.log && src !== p) { src.log.dealt += d; src.log.hits++; }
-    p.hurtT = p.hitT = time; p.ext = 0;   // a hit breaks off an extraction (hitT: the white flash, which the storm doesn't give)
+    p.hurtT = p.hitT = time; p.ext = 0;   // a hit breaks off an extraction (hitT: the white flash)
     if (p.kit.gadget === 'stim' && p.stimCd <= 0) { p.stimT = 2.5; p.stimCd = 12; }
     if (p.bot && src && src.state === 'in') { p.tgt = p.tgt || src; p.foe = p.foe || src; }   // shoot back
     if (p.hp <= 0) killRaider(p, src);
@@ -319,9 +313,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo });
   }
   function killRaider(p, src) {
-    const by = src ? src.name : 'THE STORM';
+    const by = src ? src.name : 'THE GATES';
     p.place = raiders().length;   // 1 + how many are still standing after you
-    endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'storm');
+    endLife(p, 'down', src ? (src.bot ? 'bot' : 'person') : 'gates');
     for (const sl of SLOTS) if (p.kit[sl] && p.kit[sl] !== STARTER[sl]) addItem(p.x + rand(-34, 34), p.y + rand(-34, 34), 'g', p.kit[sl]);   // your gear spills out
     addItem(p.x, p.y, 'm', 40);
     if (p.salvage > 0) addItem(p.x + rand(-20, 20), p.y + rand(-20, 20), 's', p.salvage);   // and the salvage it carried
@@ -359,26 +353,19 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (const v of vs) v.vault = true;
   }
 
-  // ---------- the storm ----------
-  function startStage(i) {
-    const half = size / 2, [, , frac] = STAGES[i], from = { x: zone.x, y: zone.y, r: zone.r }, nr = frac * half;
-    const room = Math.max(0, from.r - nr) * 0.9, a = rand(0, Math.PI * 2), d = Math.sqrt(random()) * room;   // the next circle sits inside this one
-    const to = { x: clamp(from.x + Math.cos(a) * d, -half + nr, half - nr), y: clamp(from.y + Math.sin(a) * d, -half + nr, half - nr), r: nr };
-    Object.assign(zone, { stage: i, t0: time, from, to });
+  // ---------- the gates: when they close, every pad shuts and anyone still in the city goes down ----------
+  const gatesLeft = () => Math.max(0, GATES - time);
+  function closeGates() {
+    say('THE GATES ARE CLOSED');
+    for (const d of pads) d.open = false;
+    const left = raiders(), place = left.length;
+    for (const p of left) killRaider(p, null);
+    for (const p of left) p.place = place;   // everyone caught out ties
   }
-  function updateZone() {
-    const [hold, shrink] = STAGES[zone.stage], s = time - zone.t0;
-    const k = clamp((s - hold) / shrink, 0, 1);
-    zone.x = lerp(zone.from.x, zone.to.x, k); zone.y = lerp(zone.from.y, zone.to.y, k); zone.r = lerp(zone.from.r, zone.to.r, k);
-    zone.shrinking = s >= hold && k < 1;
-    zone.left = Math.max(0, s < hold ? hold - s : hold + shrink - s);
-    if (k >= 1 && zone.stage + 1 < STAGES.length) startStage(zone.stage + 1);
-  }
-  const outside = p => dist(p, zone) > zone.r;
-  // the point pulled in to at least pad inside the storm and the map (so running away never runs out into it)
+  // the point pulled in to at least pad inside the map
   function inside(pt, pad) {
-    const half = size / 2 - pad, d = dist(pt, zone), r = Math.max(0, zone.r - pad), k = d > r ? r / d : 1;
-    return { x: clamp(zone.x + (pt.x - zone.x) * k, -half, half), y: clamp(zone.y + (pt.y - zone.y) * k, -half, half) };
+    const half = size / 2 - pad;
+    return { x: clamp(pt.x, -half, half), y: clamp(pt.y, -half, half) };
   }
 
   // ---------- a new match: fresh ruins and crates, everyone drops in ----------
@@ -401,7 +388,6 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     pickVaults(half);
     bullets = []; items = []; pads = []; time = 0; phase = 'live'; overT = 0; doneT = null;
-    zone = { x: 0, y: 0, r: half * 1.45 }; startStage(0); updateZone();
     onWalls(walls);
     for (const p of Object.values(players)) deploy(p);
   }
@@ -425,8 +411,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function updatePads() {
     PADS.forEach(([at, open], i) => {
       if (!pads[i] && time >= at) {
-        const a = rand(0, Math.PI * 2), r = Math.sqrt(random()) * zone.to.r * 0.6;
-        pads[i] = { ...freeSpot(zone.to.x + Math.cos(a) * r, zone.to.y + Math.sin(a) * r, PAD_R, size / 2), open: false, at: open };
+        // anywhere in the inner city, away from the pads already there
+        const lim = size / 2 * 0.75; let spot = null;
+        for (let k = 0; k < 20 && !spot; k++) { const s = freeSpot(rand(-lim, lim), rand(-lim, lim), PAD_R, size / 2); if (pads.every(d => !d || dist(d, s) > size * 0.3) || k === 19) spot = s; }
+        pads[i] = { ...spot, open: false, at: open };
         say(`EXTRACTION PAD OPENS IN ${open - at}`);
       }
       if (pads[i] && !pads[i].open && time >= open) { pads[i].open = true; say('EXTRACTION PAD OPEN'); }
@@ -444,12 +432,12 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
   // ---------- bot raiders ----------
   // Each bot loots crates and gear, fights what it sees (keeping at range and strafing, running when
-  // badly hurt), and keeps ahead of the storm. A behavior tree picks which of those to do each tick;
+  // badly hurt), and gets to a pad before the gates close. A behavior tree picks which of those to do each tick;
   // walking anywhere follows a Recast path around the ruins.
   function navTo(b, goal) {
     if (!goal) { b.dx = b.dy = 0; return; }
     let tgt = goal;
-    if (dist(b, goal) > 30 || blocked(b, goal)) {   // walk the Recast path (always, so the bot never flips between path and beeline)
+    if (dist(b, goal) > 30 || S.walkBlocked(phys, b, goal)) {   // walk the Recast path (always, so the bot never flips between path and beeline)
       // a new path when the goal moves, every 2 s, or when we've stopped getting closer to the next corner
       const stuck = b.path && time - b.progT > 0.6;
       if (!b.path || dist(b.pathGoal, goal) > 40 || time - b.pathT > 2 || stuck) {
@@ -466,7 +454,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // the bot's brain, as a behavior tree: look around, then the first of these that applies
-  //   storm -> head for the safe circle     flee -> back off when badly hurt
+  //   flee -> back off when badly hurt      extract -> get to a pad
   //   fight -> keep at range and strafe     search -> wait at a crate   loot -> go get something
   let brain = null;
   function makeBrain() {
@@ -478,7 +466,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const tree = new BehaviorTree();
     tree.setRoot(new Sequence({ children: [
       new Do('look', look),
-      new Selector({ children: [new Do('storm', stormRun), new Do('flee', flee), new Do('extract', goExtract), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
+      new Selector({ children: [new Do('flee', flee), new Do('extract', goExtract), new Do('fight', fight), new Do('search', search), new Do('loot', loot)] }),
     ] }));
     return tree;
   }
@@ -493,18 +481,6 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (random() < 0.15) b.strafe = -b.strafe;
     return true;
   }
-  function stormRun(b) {   // head for the next safe circle when it's about to close, or when it's already on us
-    const safe = zone.to, d = dist(b, safe), soon = zone.shrinking || zone.left < 12;
-    // with a gap between starting and stopping, so a bot on the line doesn't dither across it
-    // (stepping back inside isn't enough: it has to get well in, or a bot that flees outward dithers on the edge)
-    if (outside(b) || (soon && d > Math.max(30, safe.r * 0.8))) b.stormy = true;
-    else if ((!soon && dist(b, zone) < zone.r - 40) || d < Math.max(20, safe.r * 0.6)) b.stormy = false;
-    if (!b.stormy || (b.foe && b.foe.state === 'in' && dist(b, b.foe) <= 170)) return false;
-    if (!b.safeSpot || dist(b.safeSpot, safe) > safe.r * 0.5) b.safeSpot = freeSpot(safe.x, safe.y, 20, H);
-    if (b.goal) { b.shun = b.goal; b.shunT = time + 20; }   // its way there ran out into the storm: leave it a while, or we go back and forth
-    b.goal = null;   // pick loot afresh once we're safe
-    navTo(b, b.safeSpot); return true;
-  }
   function flee(b) {
     const f = b.foe;
     // badly hurt and losing, or (early on, while still looting) hurt at all: get out of there
@@ -512,13 +488,17 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const mine = b.hp + b.ar, losing = mine < HUNT.flee && f.hp + f.ar > mine, early = time < b.calm && mine < CALM.flee;
     if (!losing && !early) return false;
     const d = dist(b, f) || 1;
-    navTo(b, inside({ x: b.x - (f.x - b.x) / d * 200, y: b.y - (f.y - b.y) / d * 200 }, 60)); return true;
+    b.fled = { x: f.x, y: f.y, t: time };   // for a while, a pad that way isn't worth it
+    if (b.goal) { b.shun = b.goal; b.shunT = time + 10; b.goal = null; }   // nor whatever we were going for: it's that way too
+    const away = inside({ x: b.x - (f.x - b.x) / d * 200, y: b.y - (f.y - b.y) / d * 200 }, 60);
+    navTo(b, freeSpot(away.x, away.y, 20, H)); return true;   // open ground that way (not inside a wall we'd push against)
   }
-  function goExtract(b) {   // carrying enough (or it's late, or we're hurt and have something): get to a pad
-    // (a pad the storm has closed over isn't worth it: walking out to it, the storm rule pulls us straight back)
-    const near = pads.filter(d => (d.open || d.at - time < 8) && dist(d, zone) < zone.r - 20).sort((x, y) => dist(b, x) - dist(b, y))[0];
+  function goExtract(b) {   // carrying enough (or the gates are closing, or we're hurt and have something): get to a pad
+    // (not a pad the rig we just ran from is nearer to: we'd run back into it, then away, over and over)
+    const shy = d => b.fled && time - b.fled.t < 10 && dist(d, b.fled) < dist(d, b);
+    const near = pads.filter(d => (d.open || d.at - time < 8) && !shy(d)).sort((x, y) => dist(b, x) - dist(b, y))[0];
     if (!near) return false;
-    const want = b.salvage >= b.greed || zone.stage >= 3 || (b.salvage > 0 && b.hp + b.ar < 50);
+    const want = b.salvage >= b.greed || gatesLeft() < b.leave || (b.salvage > 0 && b.hp + b.ar < 50);
     const busy = b.foe && b.foe.state === 'in' && dist(b, b.foe) < 150 && b.ext < 1;   // a fight right here comes first
     if (!want || busy) return false;
     if (dist(b, near) > PAD_R * 0.5) navTo(b, near); else { b.dx = b.dy = 0; b.path = null; }
@@ -540,9 +520,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (!b.goal || b.goal.open !== false || dist(b, b.goal) >= 18) return false;
     b.dx = b.dy = 0; b.path = null; return true;
   }
-  function loot(b) {   // the nearest worthwhile thing that's safe from the storm, or a wander inside it
-    const safe = zone.to, soon = zone.shrinking || zone.left < 15;
-    const ok = t => (t !== b.shun || time > b.shunT) && (soon ? dist(t, safe) < safe.r * 0.7 : dist(t, zone) < zone.r - 30);   // well inside, or the storm rule pulls us straight back out
+  function loot(b) {   // the nearest worthwhile thing, or a wander
+    const ok = t => t !== b.shun || time > b.shunT;
     const there = b.goal && b.goal.open === undefined && !b.goal.k && dist(b, b.goal) < 16;   // reached a spot we were wandering to
     if (!b.goal || there || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
       let best = null, bs = 1100;
@@ -556,8 +535,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         const s = dist(b, c) - (c.vault ? 250 : 0); if (s < bs) { bs = s; best = c; }
       }
       if (best && best.open === false) { best.claim = b.id; best.claimT = time + 8; }
-      const roam = Math.max(40, safe.r * 0.7);
-      b.goal = best || freeSpot(safe.x + rand(-roam, roam), safe.y + rand(-roam, roam), 20, H);
+      const roam = H * 0.7;
+      b.goal = best || freeSpot(rand(-roam, roam), rand(-roam, roam), 20, H);
       b.goalT = time + (best ? 8 : 5);
     }
     navTo(b, b.goal); return true;
@@ -638,7 +617,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const all = Object.values(players);
     if (phase === 'over') { overT += DT; if (overT > BETWEEN) startLobby(); }
     else if (phase === 'lobby') { lobbyT += DT; if (lobbyT > LOBBY) newMatch(); }
-    else { time += DT; updateZone(); }
+    else time += DT;
     const half = size / 2;   // after newMatch, which can change the map's size
 
     const rs = raiders();
@@ -693,11 +672,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       b.x = nx; b.y = ny;
       return true;
     });
-    // the storm eats at anyone outside it (armor doesn't help)
-    if (phase === 'live') for (const p of rs) if (p.state === 'in' && outside(p)) {
-      p.hp -= STAGES[zone.stage][3] * DT; p.hurtT = time;
-      if (tick % 15 === 0) events.push(['s', p.x | 0, p.y | 0]);
-      if (p.hp <= 0) killRaider(p, null);
+    // the gates: warnings, then they close
+    if (phase === 'live') {
+      for (const w of GATE_WARN) if (time >= GATES - w && time - DT < GATES - w) say(`GATES CLOSE IN ${w}`);
+      if (time >= GATES) closeGates();
     }
 
     rs.splice(0, rs.length, ...rs.filter(p => p.state === 'in'));   // anyone killed this tick can't loot
@@ -744,7 +722,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
     // extraction: standing on an open pad
     if (phase === 'live') {
-      updatePads();
+      if (time < GATES) updatePads();   // (once the gates close, none opens again)
       for (const p of rs) if (p.state === 'in') { p.ext = padAt(p) ? p.ext + DT : 0; if (p.ext >= EXTRACT) extract(p); }
     }
 
@@ -796,11 +774,11 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
   return {
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
-    get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get zone() { return zone; }, get bullets() { return bullets; },
+    get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, get phys() { return phys; }, humans,
-    addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, startStage, input, info,
+    addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,
   };
 }
 
-module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, STAGES, LOBBY, BETWEEN, TICK, armorOf };
+module.exports = { init, createMatch, TUNE: T, JOIN_WINDOW, LATE_JOIN, EXTRACT, PADS, PAD_R, RAIDERS, GEAR, SLOTS, STARTER, GATES, LOBBY, BETWEEN, TICK, armorOf };

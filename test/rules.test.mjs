@@ -1,4 +1,4 @@
-// The match rules, driven directly: shooting, loot, the storm, winning, late joiners.
+// The match rules, driven directly: shooting, loot, the gates, winning, late joiners.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert';
@@ -12,7 +12,7 @@ ok(g.phase === 'lobby' && a.state === 'spec', 'a new room starts with matchmakin
 for (const p of [a, b, c]) p.build = '';   // no build: the plain arm pistol, for the shooting tests
 const park = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
 const run = (s, f) => { for (let i = 0; i < 30 * s; i++) { f && f(); g.update(); } };
-function fresh() { g.newMatch(); g.walls = []; g.crates = []; g.items = []; g.zone.x = 0; g.zone.y = 0; g.zone.r = 5000; g.zone.from = { x: 0, y: 0, r: 5000 }; g.zone.to = { x: 0, y: 0, r: 4000 }; }
+function fresh() { g.newMatch(); g.walls = []; g.crates = []; g.items = []; }
 fresh();
 ok([a, b, c].every(p => p.state === 'in' && p.kit.weapon === 'pistol' && p.ar === 0), 'a new match drops everyone in with a pistol');
 // shooting is manual
@@ -35,12 +35,9 @@ g.items = [{ id: 9001, x: 0, y: 0, k: 'g', v: 'plate' }]; g.update();
 ok(a.offer && a.offer.id === 9001 && a.kit.armor === '', 'standing on gear offers it without equipping it');
 g.equip(a, g.items[0]);
 ok(a.kit.armor === 'plate' && a.ar === 60, 'equipping bulwark plating gives 60 armor');
-// the storm
-Object.assign(g.zone, { x: 0, y: 0, r: 300 }); g.zone.from = { x: 0, y: 0, r: 300 }; g.zone.to = { x: 0, y: 0, r: 300 };
-b.hp = 100; b.ar = 50; run(2, () => { park(a, 0, 0); park(b, 900, 900); park(c, 0, 100); });
-ok(b.hp < 100 && b.ar === 50 && a.hp === 100, `the storm hurts you outside the circle, through armor (B hp ${b.hp | 0})`);
-b.hp = 1; run(1, () => { park(a, 0, 0); park(b, 900, 900); park(c, 0, 100); });
-ok(b.state === 'dead' && b.killer === 'THE STORM' && b.place === 3, `the storm can kill you; you placed #${b.place}`);
+// going down
+g.damageRaider(b, 999, c);
+ok(b.state === 'dead' && b.killer === 'C' && b.place === 3, `going down places you by how many are still up (#${b.place})`);
 // last one standing
 g.damageRaider(c, 999, a); g.update();
 ok(g.phase === 'over' && a.place === 1 && c.place === 2 && a.kills === 1, 'the last one standing wins');
@@ -56,7 +53,7 @@ ok(early.state === 'in' && g.phase === 'live', 'joining early in a match drops y
 g.removePlayer(early);
 run(G.JOIN_WINDOW + 1, () => { for (const p of [a, b, c]) { p.hp = 100; } });
 const mid = g.addPlayer('D', false);
-ok(mid.state === 'in' && g.phase === 'live' && Math.hypot(mid.x - g.zone.to.x, mid.y - g.zone.to.y) < g.zone.to.r, 'joining mid-match still drops you in, inside the safe circle');
+ok(mid.state === 'in' && g.phase === 'live', 'joining mid-match still drops you in');
 g.removePlayer(mid);
 run(G.LATE_JOIN - G.JOIN_WINDOW, () => { for (const p of [a, b, c]) { p.hp = 100; } });
 const late = g.addPlayer('D', false);
@@ -73,7 +70,7 @@ ok(g.phase === 'live' && solo.state === 'in', 'joining early in a match only bot
 const S = (await import('../shared/sim.js')).default;
 {
   const g2 = G.createMatch(), A = g2.addPlayer('A', false), B = g2.addPlayer('B', false);
-  const setup = () => { g2.newMatch(); g2.walls = []; g2.crates = []; g2.items = []; Object.assign(g2.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } }); };
+  const setup = () => { g2.newMatch(); g2.walls = []; g2.crates = []; g2.items = []; };
   const hold = () => { Object.assign(A, { x: 0, y: 0, dx: 0, dy: 0, lx: 0, ly: 0 }); Object.assign(B, { x: 150, y: 0, dx: 0, dy: 0, lx: 150, ly: 0 }); };
   const shoot = (aim, f = 1) => { setup(); hold(); B.hp = 100; B.ar = 0; g2.input(A, 'aim', { a: aim, f }); for (let i = 0; i < 30; i++) { hold(); g2.update(); } g2.input(A, 'aim', { a: null, f: 0 }); for (let i = 0; i < 20; i++) { hold(); g2.update(); } return B.hp; };
   ok(shoot(0.18) < 100, 'aiming 10 degrees off a drone still hits');
@@ -119,7 +116,7 @@ const S = (await import('../shared/sim.js')).default;
 {
   const g3 = G.createMatch(), A = g3.addPlayer('A', false), B = g3.addPlayer('B', false), C = g3.addPlayer('C', false);
   for (const p of [A, B, C]) p.build = '';
-  g3.newMatch(); g3.walls = []; g3.items = []; Object.assign(g3.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  g3.newMatch(); g3.walls = []; g3.items = [];
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const hold = () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); };
   const step = (s, f = hold) => { for (let i = 0; i < 30 * s; i++) { f(); g3.update(); } };
@@ -151,7 +148,7 @@ const S = (await import('../shared/sim.js')).default;
   g4.newMatch();
   const launched = g4.events.find(e => e[0] === 'l' && e[1] === A.id);
   ok(launched && launched[2] === 'scout' && A.kit.armor === 'rig', 'launching with a build is announced to the phone, which pays for it from its salvage stash');
-  g4.walls = []; g4.crates = []; g4.items = []; Object.assign(g4.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  g4.walls = []; g4.crates = []; g4.items = [];
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
   g4.items.push({ id: 9100, x: 0, y: 0, k: 'r', v: 'A PAPER CRANE' }); step(0.2, () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); });
@@ -213,23 +210,23 @@ const S = (await import('../shared/sim.js')).default;
     `with no person left the match ends and the bots still up leave tied (places ${[...places]})`);
   g5.dispose();
 }
-{ // bots don't get stuck on the storm's edge (hurt ones used to flee out of it and step straight back, over and over)
+{ // bots don't get stuck: none stands still for 3 s unless it's searching a crate, on a pad or in a fight
   const stuck = [];
   for (const seed of [4, 10, 12, 23]) {
     const m = G.createMatch({ seed }); m.syncBots(); m.newMatch();
     const seen = {};
     for (let i = 0; m.phase === 'live' && m.time < 300; i++) {
       m.update();
-      if (i % 30) continue;
+      if (i % 15) continue;   // every half second; stuck: within 20 of where it was, the whole of the last 3 s
       for (const b of Object.values(m.players)) {
-        const h = (seen[b.id] ??= []); h.push({ x: b.x, y: b.y }); if (h.length > 4) h.shift();
-        const edge = Math.abs(Math.hypot(b.x - m.zone.x, b.y - m.zone.y) - m.zone.r), onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R);
-        if (b.state === 'in' && h.length === 4 && edge < 40 && !onPad && Math.hypot(h[0].x - b.x, h[0].y - b.y) < 20) stuck.push(`seed ${seed} ${b.name} @${m.time | 0}s ${b.act}`);
+        const h = (seen[b.id] ??= []); h.push({ x: b.x, y: b.y, act: b.act }); if (h.length > 7) h.shift();
+        const onPad = m.pads.some(d => Math.hypot(d.x - b.x, d.y - b.y) < G.PAD_R), busy = h.some(s => ['search', 'fight'].includes(s.act));
+        if (b.state === 'in' && h.length === 7 && !onPad && !busy && h.every(s => Math.hypot(s.x - b.x, s.y - b.y) < 20)) stuck.push(`seed ${seed} ${b.name} @${m.time | 0}s ${b.act}`);
       }
     }
     m.dispose();
   }
-  ok(stuck.length === 0, `no bot stands still on the storm's edge for 3 s (${stuck.slice(0, 3).join(', ') || 'none'})`);
+  ok(stuck.length === 0, `no bot stands still for 3 s with nothing to do (${stuck.slice(0, 3).join(', ') || 'none'})`);
 }
 
 { // the guns with tricks: ricochets come off walls, nails go through a rig, frag shells blast an area (never the shooter)
@@ -237,7 +234,7 @@ const S = (await import('../shared/sim.js')).default;
   g8.newMatch();
   const wall = { x: 100, y: -200, w: 40, h: 400, k: 'w' };   // (a ricochet gun reaches 380: out 100, back 220)
   g8.walls = [wall]; g8.crates = []; g8.items = [];
-  Object.assign(g8.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+ 
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const kit = (p, w) => { p.kit.weapon = w; p.hp = 100; p.ar = 0; };
   const step = (sec, f) => { for (let i = 0; i < 30 * sec; i++) { f(); g8.update(); } };
@@ -255,4 +252,17 @@ const S = (await import('../shared/sim.js')).default;
   step(0.8, () => { at(A, 0, 400); at(B, 100, 400); at(C, 100, 440); at(D, -900, 900); });
   ok(B.hp < 100 && C.hp < 100 && A.hp === 100, `a frag shell blasts everyone near it but the shooter (A ${A.hp | 0}, B ${B.hp | 0}, C ${C.hp | 0})`);
   g8.dispose();
+}
+
+{ // the gates: every pad opens before they close; when they close every pad shuts and anyone still in the city goes down
+  const g9 = G.createMatch({ seed: 3 }), A = g9.addPlayer('A', false), B = g9.addPlayer('B', false);
+  g9.newMatch(); g9.crates = []; g9.items = [];
+  const hold = () => { for (const [p, x] of [[A, -300], [B, 300]]) Object.assign(p, { x, y: 0, dx: 0, dy: 0, lx: x, ly: 0 }); };
+  for (let i = 0; i < 30 * (G.PADS[G.PADS.length - 1][1] + 1); i++) { hold(); A.hp = B.hp = 100; g9.update(); }
+  ok(g9.pads.length === G.PADS.length && g9.pads.every(d => d.open), 'every pad is open before the gates close');
+  ok(g9.gates > 0 && g9.gates <= G.GATES - G.PADS[G.PADS.length - 1][1], `the gates count down (${g9.gates | 0} s left)`);
+  for (let i = 0; g9.phase === 'live' && i < 30 * G.GATES; i++) { hold(); A.hp = B.hp = 100; g9.update(); }
+  ok(A.state === 'dead' && B.state === 'dead' && A.killer === 'THE GATES' && A.place === B.place, 'when the gates close everyone still in the city goes down, tied');
+  ok(g9.pads.every(d => !d.open) && g9.phase === 'over', 'and every pad shuts');
+  g9.dispose();
 }

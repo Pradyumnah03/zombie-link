@@ -227,7 +227,7 @@ saveStash();
 // operator logs, one shown while waiting for each launch: the world the drones fight over
 const LOGS = [
   'LOG: THE BIRDS CAME BACK TO THE OVERPASS.', "LOG: NOBODY REMEMBERS WHO FIRED FIRST.", 'LOG: A VISITOR RIG STOOD BY THE RIVER ALL NIGHT.',
-  'LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.', "LOG: THE STORM SOUNDS LIKE RAIN IF YOU DON'T LISTEN.", 'LOG: THEIR SHIP STILL BLINKS ABOVE US. NOBODY ANSWERS.',
+  'LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.', 'LOG: THE GATES SOUND LIKE THUNDER WHEN THEY SHUT.', 'LOG: THEIR SHIP STILL BLINKS ABOVE US. NOBODY ANSWERS.',
   'LOG: THE SHELTER LIGHTS FLICKERED AGAIN.', 'LOG: SOME RIGS HUM WHEN THEY THINK NO ONE IS WATCHING.', 'LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.',
   'LOG: FLOWERS GROW BEST IN THE CRATERS.',
 ];
@@ -483,8 +483,7 @@ class Battle extends Phaser.Scene {
     this.edge = this.add.graphics().setDepth(-9e6); this.world.add(this.edge);
     this.decor = this.add.graphics().setDepth(-8e6); this.world.add(this.decor); // grass, flowers and old wrecks, drawn once per city
     this.low = this.add.graphics().setDepth(-5e6); this.world.add(this.low);     // shadows on the ground
-    this.top = this.add.graphics().setDepth(1e6); this.world.add(this.top);      // tracers, bars, storm edge
-    this.storm = this.add.graphics().setDepth(1e6 + 0.5); this.world.add(this.storm);
+    this.top = this.add.graphics().setDepth(1e6); this.world.add(this.top);      // tracers, bars
     this.screen = this.add.graphics().setDepth(-1); this.hud.add(this.screen);    // screen-space dust, haze, markers (art px)
     this.ui = this.add.graphics().setDepth(1); this.hud.add(this.ui);             // HUD bars, panels and sticks
     this.vignette = null;
@@ -499,7 +498,7 @@ class Battle extends Phaser.Scene {
     const em = (tints, speed, life, scale = 1) => { const e = this.add.particles(0, 0, 'dot', { speed: { min: speed * 0.3, max: speed }, angle: { min: 0, max: 360 },
       lifespan: { min: life * 500, max: life * 1000 }, tint: tints.map(hex), scale, alpha: { start: 1, end: 0.3 }, emitting: false }); e.setDepth(1e6 - 1); this.world.add(e); return e; };
     this.fx = {
-      h: em(['#fff4c0', '#ffb030', '#ff6a2a'], 40, 0.25), w: em(['#8a8278', '#5a544c'], 20, 0.3), s: em(['#ff8a3a', '#c0501a'], 17, 0.4),
+      h: em(['#fff4c0', '#ffb030', '#ff6a2a'], 40, 0.25), w: em(['#8a8278', '#5a544c'], 20, 0.3),
       x: em(['#c03028', '#6a1a14', '#3a2a20', '#8a7a5c'], 30, 0.7, 2), stim: em(['#ffd23f'], 2, 0.3),
     };
 
@@ -602,7 +601,6 @@ class Battle extends Phaser.Scene {
         this.fx.x.explode(18, x / U, y / U - 4); this.fx.h.explode(10, x / U, y / U - 4); this.shockwave(x, y); this.splat(x, y, 8, e[3] * 0.6);
         if (near(x, y)) { sfx('wreck', 0.7); const m = meState(); if (m && m.s === 'in' && Math.hypot(m.x - x, m.y - y) < 400) this.kick(m.x - x, m.y - y, 3, 220); }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
-      else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
         this.fx.x.explode(22, x / U, y / U - 4);
         this.splat(x, y, 10, 22); this.decals.push({ x, y, k: 'w' });   // a pool of oil and the wreck stay till the match ends
@@ -709,7 +707,7 @@ class Battle extends Phaser.Scene {
     this.ni = this.nw = this.nh = this.ng = 0;
     this.low.clear(); this.top.clear(); this.screen.clear(); this.ui.clear();
     if (room && predict) sendSteps();
-    if (room && room.state && room.state.zone && me) this.draw(now, dt);
+    if (room && room.state && room.state.pads && me) this.draw(now, dt);
     for (const o of this.pools.wimg.slice(this.ni)) o.setVisible(false);
     for (const o of this.pools.wtxt.slice(this.nw)) { o.sh.setVisible(false); o.tx.setVisible(false); }
     for (const o of this.pools.htxt.slice(this.nh)) { o.sh.setVisible(false); o.tx.setVisible(false); }
@@ -888,16 +886,6 @@ class Battle extends Phaser.Scene {
       top.fillStyle(p.hp < 30 && blink ? 0xff8a8a : 0xd8232e, 1); top.fillRect(X - 6, Y - 15, Math.max(1, Math.round(13 * p.hp / 100)), 2);
       if (p.ar) { top.fillStyle(0x7ab8ff, 1); top.fillRect(X - 6, Y - 15, Math.max(1, Math.round(13 * p.ar / 100)), 1); }
     }
-    // the storm: rust-red dust outside the circle (a very thick ring), and a dotted line where it will close to next
-    // one polygon: a big square with a circular hole cut in it through a seam on the right
-    const z = st.zone, B = Math.ceil(st.size / U) * 2 + LW + LH, cx = P(z.x), cy = P(z.y), zr = Math.max(0.5, z.r / U), ring = [];
-    for (let i = 0; i <= 96; i++) { const a = -(i / 96) * Math.PI * 2; ring.push({ x: cx + Math.cos(a) * zr, y: cy + Math.sin(a) * zr }); }
-    ring.push({ x: cx + B, y: cy }, { x: cx + B, y: cy + B }, { x: cx - B, y: cy + B }, { x: cx - B, y: cy - B }, { x: cx + B, y: cy - B }, { x: cx + B, y: cy });
-    this.storm.clear().fillStyle(0x963214, 0.42).fillPoints(ring, true);
-    top.fillStyle(0xff7a3a, 1);
-    for (let i = 0; i < 160; i++) { const a = (i / 160) * Math.PI * 2 + now / 4000; top.fillRect(Math.round(P(z.x) + Math.cos(a) * z.r / U), Math.round(P(z.y) + Math.sin(a) * z.r / U), 1, 1); }
-    if (z.tr < z.r - 2) { top.fillStyle(0xffffff, 0.7); for (let i = 0; i < 120; i += 2) { const a = (i / 120) * Math.PI * 2; top.fillRect(Math.round(P(z.tx) + Math.cos(a) * z.tr / U), Math.round(P(z.ty) + Math.sin(a) * z.tr / U), 1, 1); } }
-
     // ---------- screen space, in art pixels (drawn PX times bigger on the HUD camera) ----------
     const sc = this.screen, rect = (x, y, ww, hh, col, a = 1) => { sc.fillStyle(col, a); sc.fillRect(x * PX, y * PX, ww * PX, hh * PX); };
     // the crop: past S.VIEW.long world units the long side is dark, the same for everyone (art px)
@@ -906,15 +894,16 @@ class Battle extends Phaser.Scene {
     if (by) { rect(0, 0, LW, by, 0x0b0a08); rect(0, LH - by, LW, by, 0x0b0a08); rect(0, by, LW, 1, 0x3a342a); rect(0, LH - by - 1, LW, 1, 0x3a342a); }
     rect(0, 0, LW, LH, 0xff8c3c, 0.07);   // dusk haze and drifting dust
     for (let i = 0; i < 24; i++) { const sx = ((i * 97 + now / (40 + i)) % (LW + 20)) - 10, sy = (i * 53 + Math.sin(now / 900 + i) * 6 + now / 300) % LH; rect(Math.round(sx), Math.round(sy), 1, 1, 0xe8c896, 0.35); }
-    const inStorm = self.s === 'in' && Math.hypot(self.x - z.x, self.y - z.y) > z.r;
-    if (inStorm) for (let i = 0; i < 60; i++) rect(Math.round((i * 131 + now / 3) % LW), Math.round((i * 71 + now / 5 + i * i) % LH), 2, 1, i % 2 ? 0xff7832 : 0x78280f, i % 2 ? 0.5 : 0.6);
+    // the last seconds before the gates close: the feed starts to break up
+    const closing = st.phase === 'live' && self.s === 'in' && st.gates <= 10;
+    if (closing) for (let i = 0; i < 60; i++) rect(Math.round((i * 131 + now / 3) % LW), Math.round((i * 71 + now / 5 + i * i) % LH), 2, 1, i % 2 ? 0xff7832 : 0x78280f, i % 2 ? 0.5 : 0.6);
     { // hit: a red glow at the screen's edges that fades in a quarter second
       const hk = fade(now, this.hurtT, 260);
       if (hk > 0) for (let i = 0; i < 4; i++) { const t = 2 + i * 2, a = 0.22 * hk * (1 - i / 4);
         rect(0, 0, LW, t, 0xd8232e, a); rect(0, LH - t, LW, t, 0xd8232e, a); rect(0, t, t, LH - 2 * t, 0xd8232e, a); rect(LW - t, t, t, LH - 2 * t, 0xd8232e, a); }
     }
-    // static: a little while the storm scrambles your signal, a lot when the feed cuts
-    const cutK = fade(now, this.cutT, this.cutLen), amt = Math.max(inStorm ? 0.22 : 0, cutK * this.cutPow);
+    // static: a little as the gates close, a lot when the feed cuts
+    const cutK = fade(now, this.cutT, this.cutLen), amt = Math.max(closing ? 0.22 : 0, cutK * this.cutPow);
     if (amt > 0) {
       if (amt > 0.5) rect(0, 0, LW, LH, 0x0b0a08, (amt - 0.5) * 1.4);
       for (let i = 0; i < amt * 380; i++) { const v = 60 + ((Math.random() * 170) | 0); rect((Math.random() * LW) | 0, (Math.random() * LH) | 0, 1 + ((Math.random() * 5) | 0), 1, (v << 16) | (v << 8) | v, 0.3 + 0.5 * amt); }
@@ -927,15 +916,6 @@ class Battle extends Phaser.Scene {
     const edge = (X, Y, lo, hi) => (X > X0 + 3 && X < X1 - 3 && Y > Math.max(20, by + 3) && Y < Y1 - 3 ? null
       : [Math.round(Math.max(X0 + lo, Math.min(X1 - hi, X))), Math.round(Math.max(Math.max(30, by) + lo, Math.min(BOT - hi, Y)))]);
     const lab = (mx, m) => Math.max(X0 + m, Math.min(X1 - m, mx)) * PX;   // a marker's label, kept in view
-    { // when the safe circle is out of view, a marker at the screen edge points to it
-      const X = P(z.tx) + ox, Y = P(z.ty) + oy, d = Math.hypot(self.x - z.tx, self.y - z.ty);
-      const at = self.s === 'in' && d > z.tr * 0.9 && edge(X, Y, 6, 7);
-      if (at) {
-        const [mx, my] = at;
-        rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, inStorm && blink ? 0xff7a3a : 0xf0ece0); rect(mx - 1, my - 1, 3, 3, 0x0b0a08);
-        this.text('h', 'SAFE', lab(mx, 10), (my < LH / 2 ? my + 7 : my - 12) * PX, PX, '#f0ece0', 'center');
-      }
-    }
     { // the nearest extraction pad (announced or open), when it's out of view
       const d = self.s === 'in' && [...st.pads].sort((a, b) => Math.hypot(a.x - self.x, a.y - self.y) - Math.hypot(b.x - self.x, b.y - self.y))[0];
       const X = d && P(d.x) + ox, Y = d && P(d.y) + oy;
@@ -973,8 +953,10 @@ class Battle extends Phaser.Scene {
     const ui = this.ui, live = self.s === 'in';
     if (st.phase !== 'lobby') this.text('h', `${st.alive} ${st.alive === 1 ? 'RIG' : 'RIGS'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
     if (st.phase === 'live') {
-      const msg2 = inStorm ? 'SIGNAL FAILING: LEAVE THE STORM' : z.shrinking ? `STORM CLOSING ${z.left}` : z.tr < z.r - 2 ? `STORM MOVES IN ${z.left}` : '';
-      if (msg2) this.text('h', msg2, w / 2, 32, 2, inStorm ? (blink ? '#ff7a3a' : '#ffd27a') : z.shrinking ? '#ff9a5a' : '#c8bca0', 'center');
+      // the gates: always counting down; orange in the last minute, flashing red in the last 30 s
+      const g = st.gates, late = g <= 30;
+      this.text('h', g > 0 ? `GATES CLOSE ${Math.floor(g / 60)}:${String(g % 60).padStart(2, '0')}` : 'GATES CLOSED', w / 2, 32, 2,
+        late ? (blink ? '#ff5a3a' : '#ffd27a') : g <= 60 ? '#ff9a5a' : '#c8bca0', 'center');
     }
     if (live) {
       ui.fillStyle(0x0b0a08, 1); ui.fillRect(10, 10, 84, 10); ui.fillStyle(0x3a0c10, 1); ui.fillRect(12, 12, 80, 6);

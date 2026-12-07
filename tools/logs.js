@@ -71,7 +71,7 @@ console.log(`  quit mid-match  ${share(lives, l => l.outcome === 'left')} of liv
 
 // how lives end
 const O = k => share(lives, l => l.outcome === k);
-console.log(`  outcomes        extracted ${O('out')}, last standing ${O('won')}, downed ${O('down')} (by bots ${share(lives, l => l.by === 'bot')}, people ${share(lives, l => l.by === 'person')}, storm ${share(lives, l => l.by === 'storm')}), tied ${O('tied')}, left ${O('left')}`);
+console.log(`  outcomes        extracted ${O('out')}, last standing ${O('won')}, downed ${O('down')} (by bots ${share(lives, l => l.by === 'bot')}, people ${share(lives, l => l.by === 'person')}, caught by the gates ${share(lives, l => l.by === 'gates')}), tied ${O('tied')}, left ${O('left')}`);
 console.log(`  stomped         ${share(lives, l => l.outcome === 'down' && l.life < 30)} downed in their first 30 s`);
 console.log(`  close calls     ${share(lives.filter(l => l.outcome === 'out' || l.outcome === 'won'), l => l.low < 30)} of the ones who got out were under 30 hp`);
 const firsts = joins.filter(j => j.anon && (j.first || day(j.at)) === day(j.at)).map(j => lives.find(l => l.anon === j.anon && l.at >= j.at)).filter(Boolean);

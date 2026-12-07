@@ -31,15 +31,11 @@ const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.b
 const Wall = schema({ x: t.int16().default(0), y: t.int16().default(0), w: t.int16().default(0), h: t.int16().default(0), k: t.string().default('w') }, 'Wall');
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0), v: t.boolean().default(false) }, 'Crate');   // t: how far through opening (0-1); v: a vault
 const Vault = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.uint8().default(0) }, 'Vault');   // every vault, for the map (t: 0-100 cracked)
-const Zone = schema({
-  x: t.int16().default(0), y: t.int16().default(0), r: t.int16().default(0),   // the storm's edge now
-  tx: t.int16().default(0), ty: t.int16().default(0), tr: t.int16().default(0), // where it closes to next
-  left: t.uint8().default(0), shrinking: t.boolean().default(false),
-}, 'Zone');
 const State = schema({
   phase: t.string().default('live'), t: t.uint16().default(0), size: t.uint16().default(0), match: t.uint16().default(0),
   alive: t.uint8().default(0), join: t.boolean().default(true), next: t.uint8().default(0), over: t.uint8().default(0),
-  zone: Zone, pads: t.array(Pad), vaults: t.array(Vault), feed: t.array('string'),
+  gates: t.uint16().default(0),   // seconds until the gates close (every pad shuts; anyone still in the city goes down)
+  pads: t.array(Pad), vaults: t.array(Vault), feed: t.array('string'),
   walls: t.array(Wall),   // the city: set once a match (state.match changes with it)
   // each phone is sent only the drones, loot and crates near it (Colyseus state views, see views() below):
   // no seeing through the fog of the screen edge, and fewer bytes when the map is busy
@@ -67,10 +63,6 @@ const Plate = z.object({ lvl: z.number().int().min(0).max(PLATING.length) });   
 // (checked when the server starts), so a field added to a schema can't silently never sync.
 const set = (o, k, v) => { if (o[k] !== v) o[k] = v; };
 const copy = (s, table, src, m) => { for (const k in table) set(s, k, table[k](src, m)); };
-const ZONE = {
-  x: z => z.x | 0, y: z => z.y | 0, r: z => z.r | 0, tx: z => z.to.x | 0, ty: z => z.to.y | 0, tr: z => z.to.r | 0,
-  left: z => Math.ceil(z.left), shrinking: z => !!z.shrinking,
-};
 const PLAYER = {
   id: p => p.id, name: p => p.name, color: p => p.color, s: p => p.state,
   x: p => p.x, y: p => p.y, aim: p => Math.round(p.aim * 50) / 50, hurt: (p, m) => m.time - p.hitT < 0.15, stim: p => p.stimT > 0,
@@ -85,17 +77,17 @@ const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Mat
 const VAULT = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.min(100, Math.round(c.t * 100)) };
 const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) => Math.max(0, Math.ceil(d.at - m.time)) };
 const WALL = { x: w => w.x, y: w => w.y, w: w => w.w, h: w => w.h, k: w => w.k };
-const STATE = {   // the room's own fields (zone, walls and the collections are filled below)
+const STATE = {   // the room's own fields (walls and the collections are filled below)
   phase: m => m.phase, t: m => m.time | 0, size: m => m.size, alive: m => m.info().alive, join: m => m.info().join,
-  next: m => Math.max(0, m.info().next), over: m => m.info().over,
+  next: m => Math.max(0, m.info().next), over: m => m.info().over, gates: m => Math.ceil(m.gates),
 };
-for (const [S, table, own] of [[Zone, ZONE], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
-  [State, STATE, ['zone', 'players', 'items', 'crates', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
+for (const [S, table, own] of [[Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
+  [State, STATE, ['players', 'items', 'crates', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
   const missing = Object.keys(new S().toJSON()).filter(k => !(k in table) && !(own || []).includes(k));
   if (missing.length) throw new Error(`server.js: no sync rule for ${S.name || 'a schema'} field(s) ${missing.join(', ')}`);
 }
 function mirror(m, st) {
-  copy(st, STATE, m); copy(st.zone, ZONE, m.zone);
+  copy(st, STATE, m);
 
   const ps = m.players;
   for (const key of [...st.players.keys()]) if (!ps[key]) st.players.delete(key);
@@ -141,7 +133,7 @@ function mirror(m, st) {
 const VIEW = 1100, VIEW_OUT = 1250;
 // the events that happen somewhere (shots, hits, sparks, wrecks) carry x, y at [1], [2]; the rest are
 // about one drone, whose id is at [1]
-const PLACED = new Set(['b', 'h', 'w', 's', 'x']);
+const PLACED = new Set(['b', 'h', 'w', 'x', 'B']);
 // a phone's eye: its drone while it's in the field. Out of it (waiting, watching, between matches) it sees everything.
 // whether a shot, hit or wreck is your own (as shooter or target), wherever it is
 const involves = (e, id) => (e[0] === 'b' ? e[6] === id : (e[0] === 'h' || e[0] === 'x') && (e[3] === id || e[4] === id));
@@ -163,7 +155,6 @@ class BattleRoom extends Room {
 
   onCreate() {
     this.state = new State();
-    this.state.zone = new Zone();
     // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
     this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: walls => {
       const sw = this.state.walls; sw.clear();

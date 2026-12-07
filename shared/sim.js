@@ -128,6 +128,12 @@ function lineBlocked(phys, a, b) {
   if (d < 1e-6) return false;
   return !!phys.world.castRay(new RAPIER.Ray({ x: a.x, y: a.y }, { x: dx / d, y: dy / d }), d, true, undefined, WALLS_ONLY);
 }
+// can a drone walk straight from a to b? Like lineBlocked, but a fence blocks it too (it stops a drone, not a look)
+function walkBlocked(phys, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+  if (d < 1e-6) return false;
+  return !!phys.world.castRay(new RAPIER.Ray({ x: a.x, y: a.y }, { x: dx / d, y: dy / d }), d, true, undefined, SOLID);
+}
 let SHOT = null;   // made after Rapier has loaded
 // a shot travelling (vx, vy) for dt: the first wall or drone it touches, or null
 function castShot(phys, x, y, vx, vy, dt, shooter) {
@@ -165,4 +171,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, castShot, syncQueries };
+module.exports = { seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, walkBlocked, castShot, syncQueries };
