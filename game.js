@@ -943,7 +943,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
     // bullets
     bullets = bullets.filter(b => {
-      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT, src = b.own.state === 'in' ? b.own : null;
+      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT, src = b.own;
       b.life -= DT;
       if (b.life <= 0) { if (b.blast) blast(b, b.x, b.y, src); return false; }   // a frag shell goes off at the end of its range
       const hit = S.castShot(phys, b.x, b.y, b.vx, b.vy, DT, b.own.col);   // the first wall or drone in its way this tick

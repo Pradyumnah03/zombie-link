@@ -27,6 +27,15 @@ ok(b.hp < 100, `holding the trigger while aiming at someone hits them (B hp ${b.
 a.trig = false; a.aimA = null; b.hp = 100; run(1, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
 const hp0 = b.hp; a.aim = 0; a.pull = true; run(0.5, () => { park(a, 0, 0); park(b, 150, 0); park(c, -900, 900); });
 ok(b.hp === hp0 - G.GEAR.pistol.dmg * G.TUNE.DMG, `a tap fires one shot the way you face (${hp0} -> ${b.hp | 0})`);
+// A projectile remains attributable to its shooter after they are downed.
+fresh(); park(a, 0, 0); park(b, 150, 0); park(c, -900, 900);
+b.hp = 1; b.ar = 0;
+g.input(a, 'aim', { a: 0, f: 1 }); g.update();
+g.input(a, 'aim', { a: null, f: 0 });
+ok(g.bullets.length > 0, 'the shot is in flight before the shooter goes down');
+g.damageRaider(a, 999, c);
+run(0.5, () => { park(b, 150, 0); park(c, -900, 900); });
+ok(b.state === 'dead' && b.killer === 'A' && a.kills === 1, 'a shot in flight credits its downed shooter');
 // loot
 fresh(); park(a, 0, 0); park(b, 900, 900); park(c, -900, 900);
 g.crates = [{ x: 0, y: 0, open: false, t: 0 }];
