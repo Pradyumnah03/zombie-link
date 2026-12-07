@@ -316,9 +316,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function deploy(p) {
     const half = size / 2, lim = half * 0.85, others = raiders().filter(o => o !== p);
     let best = null, bestD = -1;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 40; i++) {
       const s = freeSpot(rand(-lim, lim), rand(-lim, lim), 20, half);
-      const d = Math.min(9999, ...others.map(o => dist(o, s)));
+      const seen = seal().some(t => dist(t, s) < SEAL.sight + 150);   // never in a sentry's sights: a launch shouldn't end before you can move
+      const d = Math.min(9999, ...others.map(o => dist(o, s))) - (seen ? 1e5 : 0);
       if (d > bestD) { bestD = d; best = s; }
     }
     if (p.bot) {
@@ -339,14 +340,15 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     Object.assign(p, best, { kit, lx: best.x, ly: best.y, hp: 100, ar: 0, stimT: 0, stimCd: 0, offer: null, state: 'in', place: 0, kills: 0, salvage: 0, relics: [], ext: 0, banked: 0, bankedRelics: 0, bounty: 0, alone: false,
       cool: 0, acq: 0, tgt: null, foe: null, goal: null, path: null, hurtT: -9, hitT: -9, aimA: null, trig: false, pull: false, killer: '' });
     p.ar = armorOf(p);
-    p.log = { t0: time, carried: carried ? SLOTS.map(sl => carried[sl]).filter(Boolean).join('+') : '', shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length };
+    p.log = { t0: time, carried: carried ? SLOTS.map(sl => carried[sl]).filter(Boolean).join('+') : '', shots: 0, hits: 0, dealt: 0, taken: 0, crates: 0, equips: 0, walked: 0, seen: null, low: 100, people: humans().length, rigs: raiders().length,
+      vaults: 0, full: null, spilled: 0, looted: 0, sealTaken: 0, sentries: 0, called: 0, held: 0 };
     dropDrone(p); if (phys) p.col = S.addDrone(phys, p.x, p.y, p);
   }
   // shred: armor takes that many times the damage (a Visitor gun that tears armor). Returns the damage done
   function damageRaider(p, d, src, shred = 1) {
     if (p.state !== 'in') return 0;
     const soak = Math.min(p.ar / shred, d); p.ar -= soak * shred; p.hp -= d - soak;
-    if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); }
+    if (p.log) { p.log.taken += d; p.log.low = Math.min(p.log.low, Math.max(0, p.hp)); if (src && src.sentry) p.log.sealTaken += d; }
     if (src && src.log && src !== p) { src.log.dealt += d; src.log.hits++; }
     if (p.holding) { p.holding.hits++; p.holding.firstHit ??= +(time - p.holding.t).toFixed(1); }   // shot while holding a called pad
     p.hurtT = p.hitT = time;   // (hitT: the white flash; a hit doesn't stop a called lift: hold the pad)
@@ -355,6 +357,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (p.hp <= 0) killRaider(p, src);
     return d;
   }
+  const filled = p => { if (p.log && p.log.full === null && bagUsed(p) >= BAG) p.log.full = +(time - p.log.t0).toFixed(1); };   // when the bag first filled
   // a shot or blast landing on r: a rig, or one of the Seal's sentries
   const hurt = (r, d, src, shred) => (r.sentry ? damageSentry(r, d, src) : damageRaider(r, d, src, shred));
   // drain: the shooter heals a share of the damage its shot did (some Visitor guns)
@@ -367,7 +370,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       plate: p.plate || 0, archive: (p.have || []).length, joined: +l.t0.toFixed(1), life: +(time - l.t0).toFixed(1), kills: p.kills, salvage: p.salvage, relics: p.relics.length,   // carried: banked unless downed
       shots: l.shots, hits: l.hits, dealt: Math.round(l.dealt), taken: Math.round(l.taken), low: Math.round(l.low), crates: l.crates, equips: l.equips, walked: Math.round(l.walked),
       seen: l.seen === null ? null : +l.seen.toFixed(1), match: matchNo,
-      firstCrate: l.firstCrate ?? null, firstEquip: l.firstEquip ?? null, where: districtAt(p), gates: Math.round(gatesLeft()),   // gates: seconds to spare
+      firstCrate: l.firstCrate ?? null, firstEquip: l.firstEquip ?? null, vaults: l.vaults, full: l.full, spilled: l.spilled, looted: l.looted,   // full: when the bag filled
+      sealTaken: Math.round(l.sealTaken), sentries: l.sentries, called: l.called, held: +l.held.toFixed(1),   // called, held: lifts it called, seconds it held a called pad
+      pocket: outcome === 'down' ? (p.relics.length ? 'relic' : Math.min(STACK, p.salvage)) : null,   // what the safe pocket kept
+      where: districtAt(p), gates: Math.round(gatesLeft()),   // gates: seconds to spare
       foeGun: src ? (src.sentry ? 'seal' : src.kit.weapon) : '', range: src ? Math.round(dist(src, p)) : null, foeHp: src ? Math.round(src.hp + src.ar) : null });
   }
   function killRaider(p, src) {
@@ -502,13 +508,13 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         d.arm = on.length ? (d.arm || 0) + DT : 0;   // a rig has to stand on it a moment: walking across doesn't call it
         if (on.length && d.arm >= CALL_ARM && time >= (d.cool || 0)) {
           d.call = { t: time, n: 0, held: new Set(), hits: 0, downed: 0, seal: null, firstHit: null };
-          say(`${on[0].name} CALLED THE LIFT`);
+          say(`${on[0].name} CALLED THE LIFT`); if (on[0].log) on[0].log.called++;
         }
       }
       if (!d.call) continue;
       const c = d.call, left = time - c.t;
       if (left >= c.n) { c.n++; noise.push({ x: d.x, y: d.y, t: time, who: on[0] || null, loud: SEAL.call }); }   // the Seal hears it, every second
-      for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); }
+      for (const p of on) { p.ext = left; p.holding = c; c.held.add(p); if (p.log) p.log.held += DT; }
       if (c.seal === null && seal().some(q => dist(q, d) < SEAL.W.range)) c.seal = +left.toFixed(1);   // a sentry in range of the pad
       if (left >= EXTRACT) { for (const p of on) extract(p); endCall(d, on); d.cool = time + 3; d.arm = 0; }
     }
@@ -563,7 +569,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (src && src.log) { src.log.dealt += d; src.log.hits++; }
     if (src && src.state === 'in' && !src.sentry) { if (!t.tgt) t.acq = 0; t.tgt = src; t.alert = { x: src.x, y: src.y, t: time }; }   // it turns on whoever shot it
     if (t.hp <= 0) {
-      t.state = 'dead'; t.deadT = time; t.tgt = null; dropDrone(t);
+      t.state = 'dead'; t.deadT = time; t.tgt = null; dropDrone(t); if (src && src.log) src.log.sentries++;
       addItem(t.x, t.y, 's', Math.round(rand(...SEAL.salvage)));
       if (random() < 0.3) addItem(t.x + rand(-20, 20), t.y + rand(-20, 20), 'm', 30);
       events.push(['X', t.x | 0, t.y | 0, src ? src.id : 0, t.id]);
@@ -776,7 +782,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   function loot(b) {   // the nearest worthwhile thing, or a wander
     const ok = t => t !== b.shun || time > b.shunT;
     const there = b.goal && b.goal.open === undefined && !b.goal.k && dist(b, b.goal) < 16;   // reached a spot we were wandering to
-    const nofit = b.goal && ((b.goal.k === 's' && !bagRoom(b)) || (b.goal.k === 'r' && bagUsed(b) >= BAG));   // the bag filled up on the way
+    const nofit = b.goal && ((b.goal.k === 's' && !bagRoom(b)) || (b.goal.k === 'r' && bagUsed(b) >= BAG) || (b.goal.k === 'm' && b.hp > 85));   // the bag filled up on the way (or it healed: a med kit it can't use)
     if (!b.goal || there || nofit || time > b.goalT || b.goal.open || (b.goal.k && !items.includes(b.goal))) {
       let best = null, bs = 1100;
       for (const it of items) {
@@ -944,12 +950,12 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (c.open) continue;
       const by = rs.find(p => dist(p, c) < SEARCH_R && !blocked(p, c)), base = c.vault ? VAULT_TIME : SEARCH_TIME;
       c.t = by ? c.t + DT / (base * (by.perks && by.perks.has('quick') ? PERKS.quick.search : 1)) : Math.max(0, c.t - DT / base);
-      if (by && c.vault && !c.loud) { c.loud = true; say(`${by.name} IS CRACKING A VAULT`); }   // everyone hears it (and sees it on the map)
+      if (by && c.vault && !c.loud) { c.loud = true; if (time - (c.saidT ?? -99) > 10) { c.saidT = time; say(`${by.name} IS CRACKING A VAULT`); } }   // everyone hears it (and sees it on the map); the feed says so once, not each time it steps back in
       if (by && c.vault && tick % 15 === 0) noise.push({ x: c.x, y: c.y, t: time, who: by, loud: SEAL.vault });   // and so does the Seal
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
         c.open = true; c.by = by;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * ((BUILDS[by.build] || {}).scrounge || 1)), fit = Math.min(sv, bagRoom(by)); by.salvage += fit; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // (SCROUNGER)
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * ((BUILDS[by.build] || {}).scrounge || 1)), fit = Math.min(sv, bagRoom(by)); by.salvage += fit; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); if (c.vault) by.log.vaults++; by.log.spilled += sv - fit; filled(by); }   // (SCROUNGER)
         events.push(['p', by.id, fit ? `+${fit} SALVAGE${fit < sv ? ' (BAG FULL)' : ''}` : 'BAG FULL', fit ? '#e8b830' : '#ff9f1c']);
         const got = [['g', lootBag.next()]];
         if (fit < sv) got.push(['s', sv - fit]);   // what didn't fit stays in the crate's row
@@ -975,10 +981,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
         }
         if (it.k === 'r') {
           const name = it.v === '?' ? relicFor(p) : it.v, fresh = p.have && !p.have.includes(name) && !p.relics.includes(name);
-          p.relics.push(name); events.push(['p', p.id, `RELIC: ${name}${fresh ? ' (NEW)' : ''}`, '#bfe8ff']); items.splice(items.indexOf(it), 1);
+          p.relics.push(name); filled(p); events.push(['p', p.id, `RELIC: ${name}${fresh ? ' (NEW)' : ''}`, '#bfe8ff']); items.splice(items.indexOf(it), 1);
         }
         else if (it.k === 's') {   // as much as fits; the rest stays on the ground
-          const take = Math.min(it.v, bagRoom(p)); p.salvage += take; events.push(['p', p.id, `+${take} SALVAGE${take < it.v ? ' (BAG FULL)' : ''}`, '#e8b830']);
+          const take = Math.min(it.v, bagRoom(p)); p.salvage += take; if (p.log) p.log.looted += take; filled(p); events.push(['p', p.id, `+${take} SALVAGE${take < it.v ? ' (BAG FULL)' : ''}`, '#e8b830']);
           if (take < it.v) { it.v -= take; it.id = nextItem++; } else items.splice(items.indexOf(it), 1);   // (a new id: the phones redraw it with its new amount)
         }
         else if (it.k === 'm' && p.hp < 100) { p.hp = Math.min(100, p.hp + it.v); events.push(['p', p.id, `+${it.v} HP`, '#8ce36a']); items.splice(items.indexOf(it), 1); }

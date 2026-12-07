@@ -13,6 +13,7 @@
 // --verbose: print each phone's state every couple of seconds (position, hp, goal, pad distance, extract progress).
 // --log: write the server's whole output to a file (its play log can be read with node tools/logs.js --file <file>).
 // --shots: save screenshots of the first phone at 1, 2 and 3 minutes, on a pad, and at the end.
+// --every n: with --shots, also one every n seconds of the match.  --shotphones n: screenshot the first n phones.
 const { spawn } = require('child_process');
 const path = require('path'), fs = require('fs');
 const { chromium, devices } = require('playwright');
@@ -22,6 +23,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const PHONES = +arg('phones', 1), MATCHES = +arg('matches', 1), PORT = +arg('port', 3100 + (process.pid % 500));
 const BUILD = arg('build', 'scavenger'), SIDE = arg('side', 'human'), STASH = +arg('stash', 1000), GREED = +arg('greed', 150);
 const VERBOSE = process.argv.includes('--verbose'), SHOTS = arg('shots', ''), SEED = arg('seed', ''), TUNE = arg('tune', process.env.TUNE || '');
+const EVERY = +arg('every', 0), SHOTPHONES = +arg('shotphones', 1);
 const SIDES = ['human', 'visitor'], BUILDS = Object.keys(S.BUILDS);
 const buildOf = n => (BUILD === 'mix' ? BUILDS[(n - 1) % BUILDS.length] : BUILD), sideOf = n => (SIDE === 'mix' ? SIDES[(n - 1) % 2] : SIDE);
 if (BUILD !== 'mix' && !BUILDS.includes(BUILD)) throw new Error(`unknown build ${BUILD}: ${BUILDS.join(' ')}`);
@@ -65,7 +67,7 @@ async function phone(browser, n, results) {
       best ? rustfall.setAim(Math.atan2(best.y - my, best.x - mx), 1) : rustfall.setAim(null, 0);
     }, 50); });
   // the move stick's middle (Rex joysticks sit fixed in the bottom corners; a touch has to start on one)
-  const L = await p.evaluate(() => rustfall.sticks.move), shot = async name => { if (SHOTS && n === 1) await p.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+  const L = await p.evaluate(() => rustfall.sticks.move), shot = async name => { if (SHOTS && n <= SHOTPHONES) await p.screenshot({ path: path.join(SHOTS, name.replace(/^p1/, 'p' + n) + '.png') }); };
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i + 1 })) });
   const read = () => p.evaluate(([SCORE, SLOT]) => {
     const st = rustfall.room.state, me = st.players.get(String(rustfall.me)), goals = [];
@@ -77,7 +79,7 @@ async function phone(browser, n, results) {
     let up = 0; st.players.forEach(o => { if (o.s === 'in') up++; });
     return { pads: [...st.pads].map(d => ({ x: d.x, y: d.y, open: d.open })), goals, kit: kit.filter(Boolean).join('+'), s: me.s, hp: me.hp, ar: me.ar,
       kills: me.kills, place: me.place, salvage: me.salvage, relics: me.relics, ext: me.ext, ph: st.phase, t: st.t, x: me.x, y: me.y,
-      gates: st.gates, up, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, build: me.build, ...pt };
+      gates: st.gates, up, stash: +localStorage.rstash || 0, bank: JSON.parse(localStorage.rarchive || '[]').length, build: me.build, perf: rustfall.perf || null, ...pt };
   }, [SCORE, SLOT]);
   let left = false, i = 0, trail = [], detour = 0, side = 1;
   for (let m = 0; m < MATCHES; m++) {
@@ -90,6 +92,7 @@ async function phone(browser, n, results) {
     start = r; const t0 = Date.now();
     while (r.ph === 'live' && r.s === 'in' && Date.now() - t0 < 10 * 60e3) {
       for (const s of [60, 120, 180]) if (r.t >= s && !shots[s]) { shots[s] = 1; await shot(`p1-m${m + 1}-${s / 60}min`); }
+      if (EVERY && r.t >= (shots.next || EVERY)) { shots.next = (Math.floor(r.t / EVERY) + 1) * EVERY; await shot(`p1-m${m + 1}-t${String(Math.floor(r.t)).padStart(3, '0')}`); }
       const open = r.pads.filter(d => d.open).sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y))[0];
       const leave = open && (r.salvage >= GREED || r.hp < 50 || r.up <= 3 || r.gates < 45);   // (or the gates are closing)
       let g = null, gd = 600;
@@ -109,13 +112,13 @@ async function phone(browser, n, results) {
       await p.waitForTimeout(120); i++; r = await read();
     }
     if (left) { await touch('touchEnd', []); left = false; } trail = []; detour = 0;
-    await p.waitForTimeout(1500); const end = await read(); await shot(`p1-m${m + 1}-end`);
+    await p.waitForTimeout(1500); const end = await read();   // (the phone's frame rate over the life: rustfall.perf, set when the life ends) await shot(`p1-m${m + 1}-end`);
     if (end.ph === 'live') { await p.waitForTimeout(5000); await shot(`p1-m${m + 1}-watching`); }
     const how = end.s === 'out' && end.place === 1 ? 'LAST STANDING' : end.s === 'out' ? 'extracted' : end.s === 'in' ? 'alive at end' : 'downed';
     const res = { phone: n, match: m + 1, build: start.build, how, life: end.t - start.t, kills: end.kills, kit: end.kit,
-      stash: end.stash - start.stash, relics: end.bank - lobby.bank, aim: Math.round(100 * (end.aimOn - start.aimOn) / Math.max(1, end.ticks - start.ticks)), shots: end.shots - start.shots };
+      stash: end.stash - start.stash, relics: end.bank - lobby.bank, aim: Math.round(100 * (end.aimOn - start.aimOn) / Math.max(1, end.ticks - start.ticks)), shots: end.shots - start.shots, perf: end.perf };
     results.push(res);
-    console.log(`phone ${n} match ${m + 1}  ${res.build.padEnd(9)} ${how.padEnd(13)} at ${fmt(end.t)}  life ${fmt(res.life)}  kills ${res.kills}  stash +${res.stash}  relics ${res.relics >= 0 ? '+' : ''}${res.relics}  kit ${res.kit}  aiming ${res.aim}%`);
+    console.log(`phone ${n} match ${m + 1}  ${res.build.padEnd(9)} ${how.padEnd(13)} at ${fmt(end.t)}  life ${fmt(res.life)}  kills ${res.kills}  stash +${res.stash}  relics ${res.relics >= 0 ? '+' : ''}${res.relics}  kit ${res.kit}  aiming ${res.aim}%${res.perf ? `  ${res.perf.fps} fps (slowest 5% ${res.perf.low}), ping ${res.perf.ping} ms` : ''}`);
   }
   if (errors.length) console.log(`phone ${n} page errors:\n  ` + errors.join('\n  '));
   await c.close();

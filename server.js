@@ -59,6 +59,7 @@ const Side = z.object({ id: z.enum(['human', 'visitor']) });
 const Have = z.object({ relics: z.array(z.string().max(40)).max(64) });   // the relics in the phone's archive
 // who's playing, for the play log: a random id the phone made up and the day it first played. Nothing else about the person
 const Anon = z.object({ anon: z.string().regex(/^[a-z0-9]{8,16}$/), first: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), touch: z.boolean() });
+const Perf = z.object({ fps: z.number().min(0).max(1000), low: z.number().min(0).max(1000), long: z.number().min(0).max(1), ping: z.number().min(0).max(60000), w: z.number().int().min(0).max(10000), h: z.number().int().min(0).max(10000), secs: z.number().min(0).max(36000) });   // how a phone ran one life
 const Plate = z.object({ lvl: z.number().int().min(0).max(PLATING.length) });   // the plating it has bought
 const Slot = z.string().max(20).optional();
 const Carry = z.object({ kit: z.object({ weapon: Slot, armor: Slot, gadget: Slot }).nullable() });   // gear it got out with, for its next launch (the game checks it's real)
@@ -166,6 +167,7 @@ class BattleRoom extends Room {
     side: validate(Side, (client, d) => this.match.input(client.userData.p, 'side', d)),      // human or Visitor drone (its look)
     have: validate(Have, (client, d) => this.match.input(client.userData.p, 'have', d)),      // the archive, after it changes
     plate: validate(Plate, (client, d) => this.match.input(client.userData.p, 'plate', d)),   // plating, after buying more
+    perf: validate(Perf, (client, d) => stat('perf', { room: this.roomId, anon: client.userData.p.anon || '', ...d })),   // frame rate and ping over a life
     carry: validate(Carry, (client, d) => this.match.input(client.userData.p, 'carry', d)),   // the gear kept from extracting
   };
 
@@ -182,7 +184,9 @@ class BattleRoom extends Room {
     this.match.newMatch();     // a city to show behind the first matchmaking countdown
     this.match.startLobby();
     this.setPatchRate(TICK);
+    this.ticks = [];   // how long each step took (ms): for the match's log line
     this.setFixedTimestep(() => {
+      const t0 = performance.now();
       // one buffered stick input per phone per step (if one is late, the drone keeps its last heading)
       for (const client of this.clients) {
         const inp = client.userData && this.inputs.get(client.sessionId).next();
@@ -190,7 +194,11 @@ class BattleRoom extends Room {
       }
       this.match.update();
       for (const l of this.match.takeLives()) if (!l.bot) stat('life', { room: this.roomId, ...l });
-      for (const m of this.match.takeMatches()) if (m.people) stat('match', { room: this.roomId, ...m });   // a match with people in it: was its loot found?
+      for (const m of this.match.takeMatches()) {   // a match with people in it: was its loot found, and did the server keep up?
+        const tk = this.ticks.sort((a, b) => a - b), at = q => +(tk[Math.min(tk.length - 1, Math.floor(q * tk.length))] || 0).toFixed(2);
+        if (m.people) stat('match', { room: this.roomId, ...m, tick: { p50: at(0.5), p99: at(0.99), max: at(1), over: +(tk.filter(v => v > TICK).length / Math.max(1, tk.length)).toFixed(4), budget: +TICK.toFixed(1) } });
+        this.ticks = [];
+      }   // a match with people in it: was its loot found?
       for (const c of this.match.takeCalls()) if (c.people) stat('lift', { room: this.roomId, ...c });   // a lift a person held: was it a fight?
       mirror(this.match, this.state);
       this.views();
@@ -203,6 +211,7 @@ class BattleRoom extends Room {
           : evs.filter(e => PLACED.has(e[0]) || e[1] === p.id);
         if (mine.length) client.send('ev', mine);
       }
+      if (this.ticks.length < 20000) this.ticks.push(performance.now() - t0);
     }, 1000 / TICK);
   }
 

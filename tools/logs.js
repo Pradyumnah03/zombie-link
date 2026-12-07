@@ -40,9 +40,10 @@ for (const l of raw) { const i = l.indexOf('stat {'); if (i < 0) continue; try {
 ev.sort((a, b) => a.at.localeCompare(b.at));
 const SINCE = arg('since', '');
 if (SINCE) { const i = ev.findIndex(e => (e.v || '').startsWith(SINCE)); ev = i < 0 ? [] : ev.slice(i); }
-const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life'), games = ev.filter(e => e.t === 'match'), liftsLog = ev.filter(e => e.t === 'lift');
+const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life'), games = ev.filter(e => e.t === 'match'), liftsLog = ev.filter(e => e.t === 'lift'), perfs = ev.filter(e => e.t === 'perf');
 if (!lives.length && !joins.length) { console.log(`no play logged ${FILE ? 'in ' + FILE : `in the last ${DAYS} days`}`); process.exit(0); }
 
+const md = a => (a.length ? pct(a, 0.5) : '-');   // a median, or '-' when there's nothing
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const share = (a, f) => (a.length ? (100 * a.filter(f).length / a.length).toFixed(0) + '%' : '-');
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
@@ -96,6 +97,20 @@ console.log(`  the gates       got out with median ${pct(has(lives.filter(got), 
 // was the loot found? the share of each match's crates opened (target 75-95%: most of it, but not every last box)
 const found = games.filter(g => g.crates).map(g => g.opened / g.crates);
 if (games.length) console.log(`  loot found      ${games.length} matches: median ${(100 * pct(found, 0.5)).toFixed(0)}% of crates opened (people ${(100 * pct(games.filter(g => g.crates).map(g => g.byPeople / g.crates), 0.5)).toFixed(0)}%), vaults ${(100 * sum(games, g => g.vaultsOpened) / Math.max(1, sum(games, g => g.vaults))).toFixed(0)}%; median ${pct(games.map(g => g.gearLeft), 0.5)} pieces of gear left lying`);
+// the bag, the Seal, the lift and the safe pocket, per life (lines from before these were logged have no 'full')
+const bagged = lives.filter(l => 'full' in l);
+if (bagged.length) {
+  const filledUp = bagged.filter(l => l.full !== null), downs2 = bagged.filter(l => l.outcome === 'down');
+  console.log(`  the bag         filled ${share(bagged, l => l.full !== null)} of lives, at median ${fmt(pct(filledUp.map(l => l.full), 0.5))}; left salvage in a crate for want of room ${share(bagged, l => l.spilled > 0)}; picked salvage off the ground ${share(bagged, l => l.looted > 0)}`);
+  console.log(`  vaults          opened at least one ${share(bagged, l => l.vaults > 0)} of lives`);
+  console.log(`  the Seal        hurt by a sentry ${share(bagged, l => l.sealTaken > 0)} of lives (median ${md(bagged.filter(l => l.sealTaken > 0).map(l => l.sealTaken))} damage); downed a sentry ${share(bagged, l => l.sentries > 0)}`);
+  console.log(`  lifts           called one ${share(bagged, l => l.called > 0)} of lives; held a called pad median ${md(bagged.filter(l => l.held > 0).map(l => l.held))} s`);
+  if (downs2.length) console.log(`  safe pocket     of lives downed: kept a relic ${share(downs2, l => l.pocket === 'relic')}, kept salvage ${share(downs2, l => l.pocket > 0)} (median ${md(downs2.filter(l => l.pocket > 0).map(l => l.pocket))}), nothing ${share(downs2, l => !l.pocket)}`);
+}
+// does it run well? the server's step time per match, and each phone's frame rate and ping over a life
+const ticked = games.filter(g => g.tick);
+if (ticked.length) console.log(`  server step     median ${pct(ticked.map(g => g.tick.p50), 0.5)} ms, worst match's 99th ${Math.max(...ticked.map(g => g.tick.p99))} ms, slowest ${Math.max(...ticked.map(g => g.tick.max))} ms (budget ${ticked[0].tick.budget}); steps over budget ${(100 * Math.max(...ticked.map(g => g.tick.over))).toFixed(1)}% in the worst match`);
+if (perfs.length) console.log(`  phones          ${perfs.length} lives: frame rate median ${pct(perfs.map(p => p.fps), 0.5)} fps, slowest 5% of frames median ${pct(perfs.map(p => p.low), 0.5)} fps; under 45 fps ${share(perfs, p => p.fps < 45)}; frames over 50 ms median ${(100 * pct(perfs.map(p => p.long), 0.5)).toFixed(1)}%; ping median ${pct(perfs.map(p => p.ping), 0.5)} ms (90% ${pct(perfs.map(p => p.ping), 0.9)})`);
 if (liftsLog.length) { console.log('  the lift (lifts a person held)'); for (const l of require('./lift').liftReport(liftsLog, '    ')) console.log(l); }
 const downs = lives.filter(l => l.outcome === 'down' && l.by !== 'gates'), tally = (a, f) => { const o = {}; for (const l of a) { const k = f(l) || '?'; o[k] = (o[k] || 0) + 1; } return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(100 * v / a.length).toFixed(0)}%`).join(', '); };
 if (downs.length) {
@@ -149,6 +164,11 @@ else {
   const ended2 = lives.filter(l => l.anon && l.outcome === 'down');
   tip(ended2.length > 10 && rate(ended2, next) < 0.4, `only ${(100 * rate(ended2, next)).toFixed(0)}% play again after going down (target over 40%): losing stings too much`, 'keep more on a loss (a share of carried salvage), or cheaper plating (PLATING) so the next run starts stronger');
   tip(rate(lives, l => l.outcome === 'left') > 0.1, `${(100 * rate(lives, l => l.outcome === 'left')).toFixed(0)}% quit mid-match (target under 10%)`, 'look at when: life median of the quits is ' + fmt(pct(lives.filter(l => l.outcome === 'left').map(l => l.life), 0.5)));
+  if (perfs.length >= 10) {
+    tip(pct(perfs.map(p => p.fps), 0.5) < 50, `phones run at median ${pct(perfs.map(p => p.fps), 0.5)} fps (target 55+): the game stutters`, 'fewer things drawn (shadows, ivy, particles in client.js), or a lower resolution');
+    tip(pct(perfs.map(p => p.ping), 0.5) > 150, `ping median ${pct(perfs.map(p => p.ping), 0.5)} ms (target under 150): far from the server`, 'a server region nearer the players (render.yaml)');
+  }
+  if (ticked.length) tip(Math.max(...ticked.map(g => g.tick.over)) > 0.01, `the server ran over its step budget in ${(100 * Math.max(...ticked.map(g => g.tick.over))).toFixed(1)}% of steps in its worst match (target under 1%): the game hitches for everyone`, 'profile game.js update (bot thinking, navmesh, views in server.js)');
   const avgOut = getOut;
   for (const [b, a] of Object.entries(by)) if (a.length >= 15) {
     const r = rate(a, got);

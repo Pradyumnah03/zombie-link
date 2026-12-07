@@ -11,7 +11,12 @@ import * as L from './shared/lore.js';   // the world's words, from LORE.md
 const PX = 3;                                    // screen px per art pixel
 const { GEAR, SLOTS, PAD_R, EXTRACT } = S;   // the gear table and extraction sizes are shared with the server
 let room = null, me = 0, walls = [], watchId = 0, wonMatch = -1;
-let dpr = window.devicePixelRatio || 1;
+// the canvas's resolution: screen pixels per CSS pixel, at most RES. The art is PX CSS pixels a pixel, so a lower
+// resolution still lands every art pixel on whole screen pixels (the browser scales the canvas up, pixelated), and the
+// phone fills far fewer pixels a frame: a 3x phone at 3 fills 9 times as many as at 1, for the same picture.
+const RES = (() => { try { return +localStorage.rres || 1; } catch { return 1; } })();   // (localStorage.rres overrides it, to compare)
+const resOf = () => Math.min(window.devicePixelRatio || 1, RES);
+let dpr = resOf();
 
 // ---------- a tiny 3x5 pixel font (5 rows of 3) ----------
 const GLYPHS = {
@@ -524,7 +529,7 @@ class Battle extends Phaser.Scene {
 
     this.ground = this.add.tileSprite(0, 0, 4, 4, 'ground').setOrigin(0, 0).setDepth(-1e7); this.world.add(this.ground);
     this.edge = this.add.graphics().setDepth(-9e6); this.world.add(this.edge);
-    this.decor = this.add.graphics().setDepth(-8e6); this.world.add(this.decor); // grass, flowers and old wrecks, drawn once per city
+    this.decor = null;   // grass, flowers and old wrecks: an image, painted once per city (buildDecor)
     this.low = this.add.graphics().setDepth(-5e6); this.world.add(this.low);     // shadows on the ground
     this.top = this.add.graphics().setDepth(1e6); this.world.add(this.top);      // tracers, bars
     this.screen = this.add.graphics().setDepth(-1); this.hud.add(this.screen);    // screen-space dust, haze, markers (art px)
@@ -553,7 +558,7 @@ class Battle extends Phaser.Scene {
   }
 
   resize() {
-    dpr = window.devicePixelRatio || 1;
+    dpr = resOf();
     this.barTop = buildBar.style.display === 'grid' ? buildBar.getBoundingClientRect().top : screenH();
     const w = screenW(), h = screenH();
     this.scale.resize(Math.round(w * dpr), Math.round(h * dpr)); this.scale.setZoom(1 / dpr);
@@ -735,8 +740,14 @@ class Battle extends Phaser.Scene {
   // what the war left and what grew back: grass, pale flowers, and the wrecks of human and Visitor drones.
   // Seeded from the city's walls, so every phone draws the same ruins.
   buildDecor(U) {
-    const g = this.decor.clear(), size = room ? room.state.size : 3000, half = size / 2;
+    const size = room ? room.state.size : 3000, half = size / 2;
     const r = rng(walls.reduce((h, w) => (h * 31 + w.x * 7 + w.y) | 0, 17)), P = v => Math.round(v / U);
+    // painted on a canvas once, then shown as one image: thousands of little rectangles redrawn every frame cost a phone
+    const M0 = P(-half) - 4, side = P(half) - M0 + 8, cv = document.createElement('canvas'); cv.width = cv.height = side;
+    const cx = cv.getContext('2d'), g = {
+      fillStyle(c, a = 1) { cx.fillStyle = `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`; },
+      fillRect(x, y, w, h) { cx.fillRect(x - M0, y - M0, w, h); },
+    };
     const open = (x, y, m) => !walls.some(w => x > w.x - m && x < w.x + w.w + m && y > w.y - m && y < w.y + w.h + m);
     const dots = (rows, pal, X, Y) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (pal[ch] !== undefined) { g.fillStyle(pal[ch], 1); g.fillRect(X + i, Y + j, 1, 1); } }));
     for (let i = 0; i < (size * size) / 9000; i++) {   // tufts of grass, some by the walls where it's sheltered
@@ -758,6 +769,9 @@ class Battle extends Phaser.Scene {
       dots(vis ? SHELL : HUSK, vis ? { k: 0x161c1e, a: 0x34444a, A: 0x24303a, e: 0x3a5a5e, d: 0x0b0f10 } : { k: 0x1a1816, a: 0x7c7a76, A: 0x5a5854, e: 0x4a3028 }, X, Y);
       g.fillStyle(0x5a6e34, 1); g.fillRect(X + 2, Y + 4, 2, 1); g.fillRect(X + 6, Y + 3, 1, 2);   // grass grows through it
     }
+    if (this.decor) { const k = this.decor.texture.key; this.decor.destroy(); this.textures.remove(k); }
+    const key = `decor${++this.decorN || (this.decorN = 1)}`; this.textures.addCanvas(key, cv);
+    this.decor = this.add.image(M0, M0, key).setOrigin(0, 0).setDepth(-8e6); this.world.add(this.decor);
   }
 
   update(now, delta) {
@@ -766,10 +780,31 @@ class Battle extends Phaser.Scene {
     this.low.clear(); this.top.clear(); this.screen.clear(); this.ui.clear();
     if (room && predict) sendSteps();
     if (room && room.state && room.state.pads && me) this.draw(now, dt);
+    this.perf(delta);
     for (const o of this.pools.wimg.slice(this.ni)) o.setVisible(false);
     for (const o of this.pools.wtxt.slice(this.nw)) { o.sh.setVisible(false); o.tx.setVisible(false); }
     for (const o of this.pools.htxt.slice(this.nh)) { o.sh.setVisible(false); o.tx.setVisible(false); }
     for (const o of this.pools.wgfx.slice(this.ng)) o.setVisible(false);
+  }
+
+  // how the phone ran over one life in the field: frame rate (median and the slowest 5%), long frames, ping.
+  // Sent when the life ends, for the server's log (tools/logs.js); window.rustfall.perf has the running numbers.
+  perf(delta) {
+    const self = room && room.state && room.state.players && room.state.players.get(String(me)), inField = !!self && self.s === 'in';
+    const P = this.pf ||= { frames: [], pings: [], at: 0 };
+    if (inField) {
+      P.frames.length < 20000 && P.frames.push(delta);
+      if (this.time.now - P.at > 5000) { P.at = this.time.now; room.ping(ms => P.pings.length < 500 && P.pings.push(ms)); }
+      return;
+    }
+    if (!P.frames.length) return;
+    const f = [...P.frames].sort((a, b) => a - b), q = (a, k) => a[Math.min(a.length - 1, Math.floor(k * a.length))] || 0;
+    const pg = [...P.pings].sort((a, b) => a - b), secs = f.reduce((a, v) => a + v, 0) / 1000;
+    const d = { fps: +(1000 / Math.max(1, q(f, 0.5))).toFixed(1), low: +(1000 / Math.max(1, q(f, 0.95))).toFixed(1), long: +(f.filter(v => v > 50).length / f.length).toFixed(3),
+      ping: Math.round(q(pg, 0.5)), w: innerWidth | 0, h: innerHeight | 0, secs: +secs.toFixed(1) };
+    window.rustfall && (window.rustfall.perf = d);
+    if (secs > 5) room.send('perf', d);
+    P.frames = []; P.pings = [];
   }
 
   draw(now, dt) {
@@ -827,7 +862,7 @@ class Battle extends Phaser.Scene {
     this.casings = this.casings.filter(c => {   // in the air: a little arc, then it lands and stays
       c.t += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vz -= 320 * dt; c.z += c.vz * dt;
       if (c.z > 0) { top.fillStyle(0xe8c060, 1); top.fillRect(P(c.x), P(c.y) - Math.round(c.z / U) - 3, 1, 1); return true; }
-      this.decals.push({ x: c.x, y: c.y, k: 'c' }); return false;
+      if (this.decals.length < 600) this.decals.push({ x: c.x, y: c.y, k: 'c' }); return false;   // (shells stop piling up past the cap; oil and wrecks still trim the oldest)
     });
 
     // loot on the ground
@@ -840,12 +875,12 @@ class Battle extends Phaser.Scene {
       const c = ITEMS[it.k](it.v); this.img(c.key, c, X, Y, -4e6);
       if (it.k === 'g') {
         if ((now + it.x * 7) % 1400 < 120) { top.fillStyle(0xffffff, 1); top.fillRect(X + 2, Y - 6, 1, 1); }   // a glint draws the eye
-        if (near === id && GEAR[it.v]) this.text('w', GEAR[it.v].name, X, Y - 13, 1, GEAR[it.v].color, 'center');
+        if (near === id && GEAR[it.v]) this.text('w', GEAR[it.v].name, X, Y + 5, 1, GEAR[it.v].color, 'center');
       }
     });
     // wall shadows
     lo.fillStyle(0, 0.3);
-    for (const wl of walls) lo.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U));
+    for (const wl of walls) if (wl.x < vx1 && wl.x + wl.w > vx0 && wl.y < vy1 && wl.y + wl.h > vy0) lo.fillRect(P(wl.x) + 2, P(wl.y) + 2, Math.round(wl.w / U), Math.round(wl.h / U));   // (on screen only)
 
     // extraction pads: a dotted ring, grey until it opens, then pulsing green
     // (a called lift: bright and fast, counting down; a shut pad: dark red)
@@ -999,7 +1034,7 @@ class Battle extends Phaser.Scene {
       if (at) {
         const [mx, my] = at;
         rect(mx - 4, my - 4, 9, 9, 0x0b0a08); rect(mx - 3, my - 3, 7, 7, d.call ? (blink ? 0xbff8ff : 0x3ddbd9) : d.open ? 0x8ce36a : 0x8a8070); rect(mx - 1, my - 3, 1, 7, 0x0b0a08); rect(mx - 3, my - 1, 7, 1, 0x0b0a08);
-        this.text('h', d.call ? `LIFT ${d.call}` : d.open ? 'EXTRACT' : `PAD ${d.in}`, lab(mx, 14), (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0', 'center');
+        this.text('h', d.call ? `LIFT IN ${d.call}` : d.open ? 'CALL LIFT' : `OPENS ${d.in}`, lab(mx, 20), (my < LH / 2 ? my + 7 : my - 12) * PX, PX, d.call ? '#bff8ff' : d.open ? '#8ce36a' : '#c8bca0', 'center');
       }
     }
     if (self.s === 'in') st.vaults.forEach(v => {   // vaults not yet cracked, at the screen edge; one being cracked blinks
@@ -1038,6 +1073,7 @@ class Battle extends Phaser.Scene {
 
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
+    if (st.phase === 'live') { this.ui.fillStyle(0x0b0a08, 0.45); this.ui.fillRect(w / 2 - 74, 6, 148, 42); }   // a plate under the title: world labels pass behind it
     if (st.phase !== 'lobby') this.text('h', `${st.alive} ${st.alive === 1 ? 'RIG' : 'RIGS'} LEFT`, w / 2, 10, 3, '#e8dcc0', 'center');
     if (st.phase === 'live') {
       // the gates: always counting down; orange in the last minute, flashing red in the last 30 s
@@ -1061,6 +1097,7 @@ class Battle extends Phaser.Scene {
       this.text('h', full ? 'BAG FULL: GET OUT' : `SALVAGE ${self.salvage}`, 10, by0 + 14, 1, full ? (blink ? '#ff9f1c' : '#ffd27a') : '#e8b830');
       this.text('h', `SCORE ${self.score || 0}`, 10, by0 + 23, 1, '#f0ece0');   // bounties banked so far
       if (self.ext > 0) {   // on a called lift: the countdown, once, and what to do
+        ui.fillStyle(0x0b0a08, 0.7); ui.fillRect(w / 2 - 66, Math.round(h * 0.3) - 5, 132, 44);   // on a plate: sentries' and rigs' labels pass behind it
         this.text('h', `LIFT IN ${Math.ceil(EXTRACT * (1 - self.ext / 100))}`, w / 2, Math.round(h * 0.3), 3, '#bff8ff', 'center', 2);
         this.text('h', 'STAY ON THE PAD', w / 2, Math.round(h * 0.3) + 26, 2, '#8ce36a', 'center');
       }
@@ -1147,7 +1184,7 @@ class Sticks extends Phaser.Scene {
   create() {
     if (!TOUCH) return;
     const stick = (fill, thumb) => new VirtualJoyStick(this, { radius: STICK_R, forceMin: 0,
-      base: this.add.circle(0, 0, STICK_R, fill, 0.16).setStrokeStyle(3, fill, 0.4), thumb: this.add.circle(0, 0, 24, thumb, 0.75) });
+      base: this.add.circle(0, 0, STICK_R, fill, 0.16).setStrokeStyle(3, fill, 0.4), thumb: this.add.circle(0, 0, 24, thumb, 0.4).setStrokeStyle(3, thumb, 0.9) });   // see-through: a sentry or rig under your thumb still shows
     this.move = stick(0xe8c896, 0xe8b830);
     this.move.on('update', () => {
       const t = this.move.touchCursor, f = Math.min(1, t.force / STICK_R);
@@ -1168,7 +1205,7 @@ class Sticks extends Phaser.Scene {
     this.place(); this.scale.on('resize', () => this.place());
   }
   place() {   // after the game's own resize: the camera shows CSS pixels, the sticks sit in the corners
-    const w = screenW(), h = screenH(), dpr = window.devicePixelRatio || 1;
+    const w = screenW(), h = screenH(), dpr = resOf();
     this.cameras.main.setSize(this.scale.width, this.scale.height).setOrigin(0, 0).setZoom(dpr).setScroll(0, 0);
     const at = stickAt(w, h); this.move.setPosition(at.lx, at.y); this.aim.setPosition(at.rx, at.y); this.fireRing.setPosition(at.rx, at.y);
   }

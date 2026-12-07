@@ -396,6 +396,15 @@ const S = (await import('../shared/sim.js')).default;
   ok(!B.kills, 'downing a sentry is not a kill (no bounty)');
   g.dispose();
 }
+{ // nobody launches into a sentry's sights: a launch can't end before you can move
+  const near = [];
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const g = makeMatch({ seed }); g.syncBots(); g.newMatch();
+    for (const p of Object.values(g.players)) for (const t of g.sentries) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < G.TUNE.SEAL.sight) near.push(`seed ${seed} ${p.name} ${d | 0}`); }
+    g.dispose();
+  }
+  ok(!near.length, `no rig starts within a sentry's sight (${near.join(', ') || 'none'})`);
+}
 { // a called lift is loud: a sentry a long way off comes to see
   const g = makeMatch({ seed: 9 }), A = g.addPlayer('A', false);
   g.newMatch(); g.walls = []; g.crates = []; g.items = [];

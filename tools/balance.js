@@ -18,7 +18,7 @@ const GATES = G.TUNE.GATES;   // seconds until the gates close and the match is 
 G.init().then(() => {
   const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
-  const lifts = [];   // every called lift (tools/lift.js)
+  const lifts = [], stepMs = [];   // every called lift (tools/lift.js); how long each step took
   const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] }, loot = { cv: [], byDistrict: {}, opened: [], left: [], lives: [] };   // the loot scorecard   // the space scorecard
   const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, gates: 0, seal: 0 }, seal = { downed: 0, full: 0, lives: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
@@ -39,7 +39,7 @@ G.init().then(() => {
     }
     const met = {}, near = {}, fight = {};   // fight: victim -> [first hit, last hit] of the current exchange, by anyone
     while (g.phase === 'live' && g.time < GATES + 5) {
-      g.update(); ticks++; loot.lives.push(...g.takeLives()); lifts.push(...g.takeCalls());
+      const t0 = performance.now(); g.update(); stepMs.push(performance.now() - t0); ticks++; loot.lives.push(...g.takeLives()); lifts.push(...g.takeCalls());
       for (const e of g.events) if (e[0] === 'h' && e[3]) {   // a hit: a new exchange if nobody had hit this victim for 3 s
         const k = e[4], f = fight[k];
         if (!f || g.time - f[1] > 3) fight[k] = [g.time, g.time]; else f[1] = g.time;
@@ -88,6 +88,9 @@ G.init().then(() => {
   console.log(`downed by      rigs ${(100 * how.gun / downs).toFixed(0)}%, the Seal's sentries ${(100 * how.seal / downs).toFixed(0)}%, caught when the gates closed ${(100 * how.gates / downs).toFixed(0)}%`);
   console.log('the lift'); for (const l of require('./lift').liftReport(lifts, '  ', true)) console.log(l);
   console.log(`the Seal       ${(seal.downed / N).toFixed(1)} sentries downed a match; lives ending with a full bag ${(100 * loot.lives.filter(l => S.bagUsed(l.salvage, l.relics) >= S.BAG).length / Math.max(1, loot.lives.length)).toFixed(0)}%`);
+  { const L = loot.lives, full = L.filter(l => l.full !== null), pc = f => `${(100 * L.filter(f).length / Math.max(1, L.length)).toFixed(0)}%`;
+    console.log(`the bag        filled ${pc(l => l.full !== null)} of lives, at median ${fmt(pct(full.map(l => l.full), 0.5) || 0)}; left salvage in a crate ${pc(l => l.spilled > 0)}; vaults opened ${pc(l => l.vaults > 0)} of lives`);
+    console.log(`               hurt by the Seal ${pc(l => l.sealTaken > 0)} of lives; called a lift ${pc(l => l.called > 0)}; downed kept a relic ${pc(l => l.pocket === 'relic')}, salvage ${pc(l => l.pocket > 0)}`); }
   console.log(`gun kills by   ` + top(byWeapon, v => `${(100 * v / how.gun).toFixed(0)}%`));
   console.log(`winner's gun   ` + top(held, v => v));
   console.log(`winner's kit   ` + top(wins, v => v, 6));
@@ -116,5 +119,6 @@ G.init().then(() => {
   const where = {}; for (const l of L) (where[l.where] ??= []).push(l);
   console.log('  by district (where lives ended):  ' + Object.entries(where).sort((a, b) => b[1].length - a[1].length)
     .map(([k, a]) => `${k} ${pctOf(L, l => l.where === k)} (got out ${pctOf(a, got)})`).join(', '));
+  console.log(`server step     median ${pct(stepMs, 0.5).toFixed(2)} ms, 99% ${pct(stepMs, 0.99).toFixed(2)} ms, slowest ${pct(stepMs, 1).toFixed(1)} ms (budget ${G.TICK.toFixed(1)}; the game alone, without the network)`);
   process.exit(0);
 });

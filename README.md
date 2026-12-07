@@ -64,7 +64,8 @@ against a target (in `tools/lift.js`): how many called lifts got someone out (60
 i.e. someone on the pad was hit (40-60%), how often a holder went down (15-30%), riders per lift (1.2-1.5: are
 people sharing?), how often the Seal came (30-50%) and how often everyone left the pad early (under 20%).
 Bots fight anyone on a pad, so riders only means something in `npm run logs`, which prints the same scorecard
-for people's lifts on the live server.
+for people's lifts on the live server. It also reports the bag (how many lives fill it, and when), the Seal
+(lives it hurt, sentries downed), lifts called, what the safe pocket kept, and how long a server step takes.
 
 Every tunable number (lobby length, gate time, pad schedule, bot calm time, vaults...) is in the `T`
 table at the top of `game.js`, and any of them can be overridden without editing code:
@@ -75,16 +76,19 @@ table at the top of `game.js`, and any of them can be overridden without editing
 
 The server logs each match's seed. `SEED=<seed> npm start` starts a room on that match again (the bots and
 loot replay; people don't). The play test's options are listed at the top of `tools/playtest.js`:
-`--matches`, `--build`, `--side`, `--stash`, `--raiders`, `--greed`, `--seed`, `--shots <dir>`, `--log <file>`, `--verbose`.
+`--matches`, `--build`, `--side`, `--stash`, `--raiders`, `--greed`, `--seed`, `--shots <dir>` (with `--every <s>` for a
+screenshot every few seconds and `--shotphones <n>` for more phones than the first), `--log <file>`, `--verbose`. Each phone's
+line ends with its frame rate and ping over the life.
 
 ## Play log
 
 The server writes a `stat {...}` JSON line to its log when someone joins or leaves and when a person's life in
 the field ends (how it ended, by whom, how long, shots and hits, damage, crates, gear swaps, how far they walked,
-when they first saw another rig). Nobody is named: a person is a random id their phone made up, plus the day
+when they first saw another rig, the bag, the Seal, lifts and the safe pocket). Each match with people in it
+logs how long the server's steps took, and each phone sends its frame rate and ping when a life ends. Nobody is named: a person is a random id their phone made up, plus the day
 it first played. `npm run logs -- --days 7` reads the live service's logs through Render's API (it needs
 `RENDER_API_KEY`) and reports whether people come back, play again, quit mid-match or get stomped, and how
-their fights and looting go, split by deploy (`--since <version>`), and ends with suggestions: each number
+their fights and looting go, whether the game runs smoothly on their phones and on the server, split by deploy (`--since <version>`), and ends with suggestions: each number
 that's out of its target range, with the tune setting that moves it. `node tools/logs.js --file <log>` reads a saved log instead, such as a play test's
 `--log`. `NO_STATS=1` turns the lines off.
 
