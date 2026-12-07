@@ -40,7 +40,7 @@ for (const l of raw) { const i = l.indexOf('stat {'); if (i < 0) continue; try {
 ev.sort((a, b) => a.at.localeCompare(b.at));
 const SINCE = arg('since', '');
 if (SINCE) { const i = ev.findIndex(e => (e.v || '').startsWith(SINCE)); ev = i < 0 ? [] : ev.slice(i); }
-const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life');
+const joins = ev.filter(e => e.t === 'join'), leaves = ev.filter(e => e.t === 'leave'), lives = ev.filter(e => e.t === 'life'), games = ev.filter(e => e.t === 'match');
 if (!lives.length && !joins.length) { console.log(`no play logged ${FILE ? 'in ' + FILE : `in the last ${DAYS} days`}`); process.exit(0); }
 
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
@@ -93,6 +93,9 @@ console.log(`  salvage out     median ${pct(lives.filter(l => l.outcome === 'out
 const got = l => l.outcome === 'out' || l.outcome === 'won', has = (a, k) => a.filter(l => l[k] !== null && l[k] !== undefined).map(l => l[k]);
 console.log(`  first crate     median ${fmt(pct(has(lives, 'firstCrate'), 0.5))} into a life, never opened one ${share(lives, l => !l.crates)}; first gear swap median ${fmt(pct(has(lives, 'firstEquip'), 0.5))}, never swapped ${share(lives, l => !l.equips)}`);
 console.log(`  the gates       got out with median ${pct(has(lives.filter(got), 'gates'), 0.5)} s to spare; caught when they closed ${share(lives, l => l.by === 'gates')}`);
+// was the loot found? the share of each match's crates opened (target 75-95%: most of it, but not every last box)
+const found = games.filter(g => g.crates).map(g => g.opened / g.crates);
+if (games.length) console.log(`  loot found      ${games.length} matches: median ${(100 * pct(found, 0.5)).toFixed(0)}% of crates opened (people ${(100 * pct(games.filter(g => g.crates).map(g => g.byPeople / g.crates), 0.5)).toFixed(0)}%), vaults ${(100 * sum(games, g => g.vaultsOpened) / Math.max(1, sum(games, g => g.vaults))).toFixed(0)}%; median ${pct(games.map(g => g.gearLeft), 0.5)} pieces of gear left lying`);
 const downs = lives.filter(l => l.outcome === 'down' && l.by !== 'gates'), tally = (a, f) => { const o = {}; for (const l of a) { const k = f(l) || '?'; o[k] = (o[k] || 0) + 1; } return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(100 * v / a.length).toFixed(0)}%`).join(', '); };
 if (downs.length) {
   console.log(`  downed where    ${tally(downs, l => l.where)}`);
@@ -131,6 +134,10 @@ else {
   tip(rate(lives, l => l.seen === null) > 0.25 || seenMed > 40, `first rig seen at median ${fmt(seenMed)}, ${(100 * rate(lives, l => l.seen === null)).toFixed(0)}% never see one (target 0:15-0:30, under 25%): the city is empty`, 'a smaller map (sizeFor in game.js) or a denser city (FILL up)');
   tip(seenMed < 10, `first rig seen at median ${fmt(seenMed)} (target 0:15-0:30): no quiet time to loot`, 'a bigger map (sizeFor in game.js) or spawns farther apart (deploy)');
   tip(pct(has(lives, 'firstCrate'), 0.5) > 20, `first crate at median ${fmt(pct(has(lives, 'firstCrate'), 0.5))} (target under 0:20)`, 'more crates (CRATE_AREA lower)');
+  if (found.length >= 5) {
+    tip(pct(found, 0.5) < 0.75, `only ${(100 * pct(found, 0.5)).toFixed(0)}% of crates get opened (target 75-95%): most of the loot is never found`, 'fewer crates (CRATE_AREA higher)');
+    tip(pct(found, 0.5) > 0.95 && pct(has(lives, 'firstCrate'), 0.5) < 5, `${(100 * pct(found, 0.5)).toFixed(0)}% of crates get opened and the first in ${fmt(pct(has(lives, 'firstCrate'), 0.5))} (target 75-95%): the city runs dry`, 'more crates (CRATE_AREA lower)');
+  }
   tip(rate(lives, l => !l.equips) > 0.5, `${(100 * rate(lives, l => !l.equips)).toFixed(0)}% never swap gear (target under 50%): loot doesn't matter`, 'more crates (CRATE_AREA lower) or better gear in them (the gear bag in game.js)');
   const hit = sum(lives, l => l.hits) / Math.max(1, sum(lives, l => l.shots));
   tip(hit < 0.15, `people hit ${(100 * hit).toFixed(0)}% of shots (target over 15%): aiming on glass is too hard`, 'wider aim assist (assistTarget in shared/sim.js)');

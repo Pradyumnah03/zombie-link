@@ -266,3 +266,12 @@ const S = (await import('../shared/sim.js')).default;
   ok(g9.pads.every(d => !d.open) && g9.phase === 'over', 'and every pad shuts');
   g9.dispose();
 }
+
+{ // the play log: each match's end says how much of its loot was found
+  const m = G.createMatch({ seed: 5 }); m.syncBots(); m.newMatch();
+  while (m.phase === 'live' && m.time < 400) m.update();
+  const [r] = m.takeMatches();
+  ok(r && r.crates > 0 && r.opened > 0 && r.opened <= r.crates && r.byPeople === 0 && m.takeMatches().length === 0,
+    `a match's end records the crates opened (${r && r.opened} of ${r && r.crates}, gear left ${r && r.gearLeft})`);
+  m.dispose();
+}

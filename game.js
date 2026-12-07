@@ -45,7 +45,7 @@ const T = {
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
-  CRATE_AREA: 30000,   // one crate per this much of the map (world units squared, of a quarter of it)
+  CRATE_AREA: 50000,   // one crate per this much of the map (world units squared, of a quarter of it): with bots, about 97% get opened; aim for 75-95% in real play (npm run logs, "loot found")
   FILL: 0.16,   // how much of the city its pieces cover (a piece's footprint, a gutted shell's floor included)
   COVER: [240, 5],   // cover pieces: break open lines longer than [0]; at most [1] pieces per 1000x1000
   VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
@@ -100,6 +100,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const addItem = (x, y, k, v) => { const s = inWall(x, y, 12) ? freeSpot(x, y, 12, size / 2) : { x, y }; items.push({ id: nextItem++, x: s.x, y: s.y, k, v }); };
   let players = {}, bullets = [], items = [], crates = [], walls = [], pads = [];
   let noise = [];   // recent gunshots ({x, y, t, who}): bots hear them
+  let matches = [];   // how each match's loot went (for the play log): queued at its end, taken by the server
   let lives = [];   // how each person's life in the field went, for the server's log (drained there)
   let districtsOf = [];   // the city's district centres ({x, y, k}); a point belongs to the nearest
   const districtAt = pt => districtsOf.length ? districtsOf.reduce((m, c) => (dist(c, pt) < dist(m, pt) ? c : m)).k : '';
@@ -446,6 +447,11 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const padAt = p => pads.find(d => d.open && dist(p, d) < PAD_R);
   function endMatch(winner) {
     phase = 'over'; overT = 0;
+    // was the loot found? crates opened (by people), and the gear still lying in the city
+    const opened = crates.filter(c => c.open);
+    matches.push({ match: matchNo, length: +time.toFixed(1), size, rigs: Object.values(players).filter(p => p.log && p.log.t0 <= time).length, people: humans().length,
+      crates: crates.length, opened: opened.length, byPeople: opened.filter(c => c.by && !c.by.bot).length, vaults: crates.filter(c => c.vault).length,
+      vaultsOpened: opened.filter(c => c.vault).length, gearLeft: items.filter(it => it.k === 'g').length });
     if (winner) { winner.place = 1; winner.wins++; say(`${winner.name} IS THE LAST RIG STANDING`); extract(winner, LAST_BONUS); }
     // no last drone (every person is out): the bots still standing leave the field together, tied, so the
     // results don't change under you while they keep fighting
@@ -772,8 +778,9 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (by && c.vault && !c.loud) { c.loud = true; say(`${by.name} IS CRACKING A VAULT`); }   // everyone hears it (and sees it on the map)
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
-        c.open = true;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
+        c.open = true; c.by = by;
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv; if (by.log) { by.log.crates++; by.log.firstCrate ??= +(time - by.log.t0).toFixed(1); }   // (SCROUNGER)
+        events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const got = [['g', lootBag.next()]];
         if (c.vault) got.push(['r', '?']);   // named when it's picked up
         if (random() < 0.35) got.push(['g', lootBag.next()]);
@@ -860,7 +867,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     get players() { return players; }, get items() { return items; }, set items(v) { items = v; }, get crates() { return crates; }, set crates(v) { crates = v; },
     get pads() { return pads; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, districtAt, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
-    get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, get phys() { return phys; }, humans,
+    get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, takeMatches() { const m = matches; matches = []; return m; }, get phys() { return phys; }, humans,
     addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,
   };
 }
