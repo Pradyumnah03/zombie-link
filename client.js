@@ -227,7 +227,7 @@ try {
   delete localStorage.rrelics;
 } catch {}
 const rewards = () => S.rewardsOf(archive);
-// each relic has two readings, the shelters' and the fleet's (LORE.md): getting one out opens the reading of the side you flew for
+// each relic has two readings, the humans' and the Visitors' (LORE.md): getting one out opens the reading of the side you flew for
 const read = new Set(); try { for (const k of JSON.parse(localStorage.rread || '[]')) read.add(k); } catch {}
 for (const r of archive) if (!read.has(r + '|human') && !read.has(r + '|visitor')) read.add(r + '|' + side0());   // relics from before readings: the side you fly now
 function side0() { try { return localStorage.rside === 'visitor' ? 'visitor' : 'human'; } catch { return 'human'; } }
@@ -376,10 +376,10 @@ const shown = p => ({ x: predict.value(p, 'x'), y: predict.value(p, 'y') });   /
 // the starter builds: a button each, shown while you wait for a launch; your pick is kept on the phone
 let build = 'scavenger'; try { if (S.BUILDS[localStorage.rbuild]) build = localStorage.rbuild; } catch {}
 const buildBar = document.getElementById('builds');
-// which side your drone flies for: people in the shelters, or the Visitors in orbit (its look and its builds; everyone fights everyone)
+// which side your drone flies for: humans or Visitors (its look and its builds; everyone fights everyone)
 let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
 const sides = {};
-for (const [id, label] of [['human', 'SHELTER NINE'], ['visitor', 'THE LAMP']]) {
+for (const [id, label] of [['human', 'HUMANS'], ['visitor', 'VISITORS']]) {
   const btn = sides[id] = document.createElement('button'); btn.className = 'side';
   btn.innerHTML = `<b>${label}</b>`;
   btn.addEventListener('pointerdown', e => { e.preventDefault(); pickSide(id); });
@@ -1082,7 +1082,7 @@ class Battle extends Phaser.Scene {
     else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
     else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${payout ? payout.pay : self.salvage} TO STASH`, 2, '#e8b830'],
       ...(payout ? payout.notes.map(([t, c]) => [t, 1, c]) : []),
-      [self.side === 'visitor' ? 'THE LAMP WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
+      ...soon]);
     else if (self.s === 'spec') msg([['RIGS IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // a crosshair on the aim stick while it's at rest, so it reads as the fire button
@@ -1145,7 +1145,7 @@ function bank(salvage, got, flew = side) {   // flew: the side you got them out 
   if (bonusDay !== today() && pay) { bonusDay = today(); pay *= 2; notes.push(['FIRST OUT TODAY: SALVAGE X2', '#ffd27a']); }
   for (const r of got) {
     const key = r + '|' + flew, fresh = !read.has(key); read.add(key);
-    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([fresh ? `${r}: ${flew === 'visitor' ? "THE FLEET'S" : "THE SHELTERS'"} READING, +${S.DUPE_PAY}` : `${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
+    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([fresh ? `${r}: ${flew === 'visitor' ? 'VISITOR' : 'HUMAN'} READING, +${S.DUPE_PAY}` : `${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
     else {
       archive.push(r); notes.push([`NEW IN ARCHIVE: ${r}`, '#bfe8ff']);
       const set = S.ARCHIVE.find(a => a.relics.includes(r));
@@ -1163,13 +1163,13 @@ const archiveEl = document.getElementById('archive');
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // a relic you have: its name, and under it each reading you've opened (tap to read); the other side's waits for a run on that side
 const relicNote = r => `<details><summary>${esc(r)}</summary>${['human', 'visitor'].map(sd => read.has(r + '|' + sd)
-  ? `<p class="rd"><b>${sd === 'visitor' ? 'THE FLEET' : 'THE SHELTERS'}:</b> ${esc(L.RELIC_NOTES[r][sd === 'visitor' ? 'fleet' : 'shelter'])}</p>`
-  : `<p class="rd no"><b>${sd === 'visitor' ? 'THE FLEET' : 'THE SHELTERS'}:</b> ? ? ? (get one out as ${sd === 'visitor' ? 'a Visitor' : 'a person'})</p>`).join('')}</details>`;
+  ? `<p class="rd"><b>${sd === 'visitor' ? 'VISITORS' : 'HUMANS'}:</b> ${esc(L.RELIC_NOTES[r][sd])}</p>`
+  : `<p class="rd no"><b>${sd === 'visitor' ? 'VISITORS' : 'HUMANS'}:</b> ? ? ? (get one out as ${sd === 'visitor' ? 'a Visitor' : 'a human'})</p>`).join('')}</details>`;
 function openArchive() {
   const want = S.wantedOn(today());
   const next = S.PLATING[plate];
   archiveEl.innerHTML = `<button class="x">✕</button><h2>ARCHIVE ${archive.length}/${S.RELICS.length}</h2>
-    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage. Each relic has two readings, the shelters' and the fleet's: get it out as a person and as a Visitor to read both. Tap a relic to read it.</p>
+    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage. Each relic has two readings, the humans' and the Visitors': get it out as each side to read both. Tap a relic to read it.</p>
     <p class="want">WANTED TODAY: ${esc(want)} (+${S.DUPE_PAY * S.WANTED_PAY} salvage)</p>
     <p>Stash ${stash} salvage${streakNow() ? ` · ${streakNow()}-day streak` : ''}${bonusDay !== today() ? ' · first extraction today pays double' : ''}</p>
     ${S.ARCHIVE.map(a => { const n = a.relics.filter(r => archive.includes(r)).length, done = n === 4;
