@@ -4,6 +4,8 @@ Tiny multiplayer 8-bit extraction shooter for phones.
 
 The war between people and the Visitors ended with no winner. People hide in shelters underground; the Visitors' fleet drifts broken in orbit. Nobody can live on the surface now, so both sides pilot rigs into the ruined city by remote to strip what's left. Every rig in the city is run by someone: a person down in a shelter, or a Visitor up in the fleet. Every one is out for themselves. The city is sealed: its gates open for a few minutes at a time, and a rig still inside when they shut is lost. Grass and pale flowers grow through the rubble, ivy hangs off the ruins, and the wrecks of both sides' old war machines lie where they fell. Loot better parts and salvage, and get your salvage out on an extraction pad before the gates close, or be the last rig standing.
 
+Both sides tell the story of the war, and their stories don't agree: see [LORE.md](LORE.md).
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexkroman/zombie-link)
 
 ## Play
