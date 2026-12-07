@@ -36,7 +36,7 @@ This file is the source for everything the game says about its world. The relic 
 
 What anyone on either side could tell you:
 
-- It's twenty-three years since the Night of Two Suns: the night the ship arrived and the cities burned.
+- It's twenty-three years since the Night: the night the ship arrived and the cities burned.
 - The rain that fell for the first year after the Night was red-brown with ash and fallout. People still call it the rustfall.
 - The countryside is livable, barely. The ground water is poisoned, and almost nothing planted in the soil comes up. People live on rainwater, purifiers built out of old machines, and beans grown in tubs of clean soil.
 - The cities are dead zones. Their dust is full of fallout and whatever burned in them: a few days inside and you're sick for years, a few weeks and you're dead. They're sealed behind walls, and the machines that guard them still shoot anyone who goes in.
@@ -87,7 +87,7 @@ That was the problem. To stop at Earth, a ship has to brake, and to brake it has
 
 The Visitors knew it too, from Earth's own news. So they answered: in English, and in every other language they'd learned. We are twelve thousand people. We have no weapons. We have to slow down, and our fire will point at you while we do. We are sorry. Their messages arrived. The powers that decoded them argued about them in secret. Some of the analysts thought they were sincere. Some thought they were exactly what an attacker would say. None of the three powers would be the first to stand down, because each was sure the others would use the arrival as cover.
 
-**The Night of Two Suns.** On the night the Ember made its last burn into orbit, its drive swung across the night side of the Earth: a second sun, for eleven minutes. One power's defense system saw the drive turn toward its territory and launched at the ship, as it was built to. Its rivals' early-warning systems saw dozens of launches from that power, and answered, as they were built to. After the first launch, very few people made any decisions at all. It took a few hours. Every weapon that fell on a city that night was human.
+**The Night.** On the night the Ember made its last burn into orbit, its drive swung across the night side of the Earth: a second sun, for eleven minutes. One power's defense system saw the drive turn toward its territory and launched at the ship, as it was built to. Its rivals' early-warning systems saw dozens of launches from that power, and answered, as they were built to. After the first launch, very few people made any decisions at all. It took a few hours. Every weapon that fell on a city that night was human.
 
 One of the warheads fired at the ship got through. It didn't destroy the Ember. It killed the drive in the middle of its last burn, damaged the air plant, destroyed the crewed shuttles in their bays, opened decks to space, and started fires in a ship with nowhere to vent them. Most of the twelve thousand died that night, an hour from the end of a nine-hundred-year voyage. The Ember never fired back. It had nothing to fire.
 
@@ -339,7 +339,7 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 > WELCOME TO EXIT NINE
 >
-> On the Night of Two Suns, the alien ship arrived, and the cities burned. We call them the Visitors because we never learned what they call themselves. Their ship was crippled that night. What's left of them is still up there. You can watch it cross the sky.
+> On the Night, the alien ship arrived, and the cities burned. We call them the Visitors because we never learned what they call themselves. Their ship was crippled that night. What's left of them is still up there. You can watch it cross the sky.
 >
 > Do not go into the cities. The dust will kill you. The Seal will kill you sooner. Do not drink from the ground. Drink from the purifiers. The purifiers work because operators bring back parts.
 >
@@ -349,7 +349,7 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 
 > Their ship came down past the mill at dawn, sounding something like a siren. We'd seen what the last one did to the cities. We didn't wait to find out what this one wanted.
 
-**Last broadcast, WKRL 88.1, the Night of Two Suns**
+**Last broadcast, WKRL 88.1, the Night**
 
 > —on every channel now. They're saying launches. They're saying it's not a drill. They're saying — they don't know whose. If you can hear this, get below ground. Get below ground now. We're getting reports from the— [static]
 
