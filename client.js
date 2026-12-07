@@ -248,7 +248,8 @@ const today = () => dayOf(new Date()), yesterday = () => dayOf(new Date(Date.now
 try {
   document.getElementById('name').value = localStorage.rname || ''; wins = +localStorage.rwins || 0;
   if (localStorage.rstash !== undefined) stash = +localStorage.rstash || 0;
-  archive = JSON.parse(localStorage.rarchive || '[]').filter(r => S.RELICS.includes(r));
+  const RENAMED = { 'A SLEEPING EGG': 'A WORN AIR FILTER' };   // relics the lore renamed: kept under the new name
+  archive = JSON.parse(localStorage.rarchive || '[]').map(r => RENAMED[r] || r).filter(r => S.RELICS.includes(r));
   plate = Math.min(S.PLATING.length, +localStorage.rplate || 0);
   carry = keepable(JSON.parse(localStorage.rcarry || 'null'));
   streak = +localStorage.rstreak || 0; lastDay = localStorage.rday || ''; bonusDay = localStorage.rbonus || '';
@@ -258,7 +259,7 @@ try {
 } catch {}
 const rewards = () => S.rewardsOf(archive);
 // each relic has two readings, the humans' and the Visitors' (LORE.md): getting one out opens the reading of the side you flew for
-const read = new Set(); try { for (const k of JSON.parse(localStorage.rread || '[]')) read.add(k); } catch {}
+const read = new Set(); try { for (const k of JSON.parse(localStorage.rread || '[]')) read.add(k.replace('A SLEEPING EGG|', 'A WORN AIR FILTER|')); } catch {}
 for (const r of archive) if (!read.has(r + '|human') && !read.has(r + '|visitor')) read.add(r + '|' + side0());   // relics from before readings: the side you fly now
 function side0() { try { return localStorage.rside === 'visitor' ? 'visitor' : 'human'; } catch { return 'human'; } }
 const isOpen = id => { const b = S.BUILDS[id], ids = b && b.twin ? [id, b.twin] : [id]; return (b && !b.cost) || ids.some(i => unlocked.has(i) || rewards().has(i)); };   // a build and its twin open together

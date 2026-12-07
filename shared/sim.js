@@ -72,10 +72,10 @@ const ARCHIVE = [
   { name: 'HOME', reward: 'scout', relics: ['A FAMILY PHOTO', 'A WEDDING RING', "A CHILD'S DRAWING", 'A MUSIC BOX'] },
   { name: 'SIGNALS', reward: 'mechanic', relics: ['A POCKET RADIO', 'A LIBRARY CARD', 'A PAPER CRANE', 'A SEED PACKET'] },
   { name: 'THE SEA', reward: 'brawler', relics: ['A SINGING SHELL', 'A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A TIDE CLOCK'] },
-  { name: 'THE WAR', reward: 'assault', relics: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'] },
+  { name: 'THE NIGHT', reward: 'assault', relics: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'] },
   { name: 'THE CITY', reward: 'demolisher', relics: ['A BUS PASS', 'A DOOR KEY', 'A NEON LETTER', 'A SUBWAY MAP'] },
   { name: 'THE ROAD', reward: 'trickshot', relics: ['A ROAD ATLAS', 'A LICENSE PLATE', 'A CASSETTE TAPE', 'A MOTEL KEY'] },
-  { name: 'VISITORS', reward: 'quick', relics: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'] },
+  { name: 'VISITORS', reward: 'quick', relics: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A WORN AIR FILTER'] },
   { name: 'THE SKY', reward: 'pockets', relics: ['A STAR CHART', 'A MOON ROCK', 'A RED KITE', 'A WEATHER VANE'] },
 ];
 const RELICS = ARCHIVE.flatMap(s => s.relics);
