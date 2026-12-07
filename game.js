@@ -1,7 +1,7 @@
 // Rustfall game rules: one extraction match. The Colyseus room (server.js) runs one of these
 // per room, and the tests and sims drive update() directly.
 // The lore (LORE.md): on the night the Visitors' ship arrived, humans destroyed their own cities, and crippled
-// the ship too. Humans live in small settlements, the Visitors in their dying ship in orbit, and nobody can survive
+// the ship too. Humans live in small settlements, the Visitors in their crippled ship in orbit, its air running out, and nobody can survive
 // in the dead cities, so both send drones into the ruined city, one sealed sector at a time, to strip it for salvage, every operator for their own. Loot crates
 // for better parts and salvage, shoot down the other drones (some operated, some running on their own),
 // dodge the Seal's sentries (the city's old quarantine system), and call the lift on an extraction pad and hold it
