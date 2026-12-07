@@ -43,7 +43,7 @@ What anyone on either side could tell you:
 - The humans live in small settlements of a few hundred to a thousand people each, built into whatever was left standing: a factory, a hill town, a dam. Most are named after the highway exit they grew up around. The game's humans are from Exit Nine. There are other settlements along the highway. Some have gone quiet.
 - The Visitors live on their ship, the Ember, in a low orbit that decays a little every year. You can watch it cross the sky every ninety minutes. A warhead crippled it on the Night, and most of the people aboard died. The survivors live in the decks that still hold air.
 - After the Night came the war. For twelve years, human rigs and Visitor rigs fought over fields, landers, convoys and the sealed city. The humans couldn't reach the ship, and the Visitors wouldn't come down, so nobody on either side ever saw an enemy face to face. It stopped about eight years ago, when both sides ran out of parts and pilots. Nobody called it off.
-- A rig is a humanoid robot about the size of a person, run by remote. The human ones were the old armies' soldiers. The Visitor ones were colony workers, built to dig and plant. Nobody builds them anymore. Every rig anyone pilots is left over from the war, kept running with parts from the others.
+- A rig is a robot about the size of a person, built in its makers' shape and run by remote. The human ones are humanoid: they were the old armies' soldiers. The Visitor ones are shaped like Visitors, a rounded shell with one big eye and long trailing limbs, and they hover: they were colony workers, built to plant. Nobody builds them anymore. Every rig anyone pilots is left over from the war, kept running with parts from the others.
 - The only place left to get the parts both sides need, in any amount, is a sealed city. Its wall guns stand down a few minutes at a time, one stretch of wall at a time, for maintenance. That's the only time anything gets in or out alive.
 - So both sides send rigs in by remote, strip what they can, and get out before the wall guns come back on. There isn't enough for everyone, so everyone fights everyone.
 
@@ -103,7 +103,7 @@ The Ember was left in a low orbit, with no drive to raise it. Fewer than four hu
 
 The Visitors stopped broadcasting after that. They hung six lamps in the corridor and argued about what to do next. Most of them settled on what the colony was always meant to do: send the machines down first, get ground ready, and come down to it later, somewhere the humans weren't.
 
-**The war.** In the third year, the Visitors' colony machines landed in a valley in the hills and started clearing and planting. Within months, a Nine scouting party found them. To people who had just driven off a "landing", machines digging in a day's drive from their homes looked exactly like a beachhead. The settlements had the old armies' combat rigs, the remote walkers the powers had built to fight wars without soldiers, sitting in depots with nobody left to order them. They took them out and burned the fields.
+**The war.** In the third year, the Visitors' colony machines landed in a valley in the hills and started clearing and planting. Within months, a Nine scouting party found them. To people who had just driven off a "landing", machines digging in a day's drive from their homes looked exactly like a beachhead. The settlements had the old armies' combat rigs, the humanoid war robots the powers had built to fight wars without soldiers, sitting in depots with nobody left to order them. They took them out and burned the fields.
 
 The Visitors refitted their planters, drills and signal horns to defend the next fields. The humans came back with more. That was the war. It lasted twelve years, and it was fought almost entirely by machines, because neither side could reach the other: the humans had no way into orbit, and the Visitors wouldn't come down to be shot again. The human rigs burned the Visitors' fields again and again, and destroyed most of their landers. The Visitor rigs hit the settlements' supply trucks on the highway, and once, the purifiers at Exit Seven. People on both sides died of it without ever seeing an enemy: of thirst and sickness in the settlements, of cold on the Ember when the parts didn't come.
 
@@ -139,7 +139,10 @@ Every rule in the game should either have a real reason in the world or be hones
 
 ### Your rig
 
-- **A rig is a humanoid robot, piloted by remote.** It walks, crouches, carries and shoots like a person, so it can go where people used to: through doors, up stairs, into vaults. The pilot sees through its camera and drives it from a chair.
+- **A rig is a robot built in its makers' shape, piloted by remote.** A pilot drives it from a chair and sees through its camera. It's built like the people who made it, so a pilot can work it like their own body.
+  - **Human rigs are humanoid.** They walk, crouch and carry like a person, and go where people used to: through doors, up stairs, into vaults.
+  - **Visitor rigs are shaped like Visitors,** with a rounded shell, one big eye, and long fine limbs that trail and sway. They hover on lift fans, because they were built to work planted ground without crushing it. They go everywhere a human rig goes.
+  - **Both move at the same speeds** with the same gear. That's a game rule.
 - **The screen is a camera feed, with static, and you only see what's near your rig.** It's your rig's camera, over an old radio link.
 - **One rig a launch.** Every rig is a war machine, and nobody builds them anymore. Nobody has a spare inside the wall.
 - **Firing slows you, more with heavier guns.** The rig braces against the kick.
@@ -244,7 +247,9 @@ Fewer than four hundred people survived the Night aboard the Ember. There are fe
 
 **What they're wrong about.** They think the humans heard them, and burned the fields knowing they were fields. They think every human knows the Ember answered, and that the humans fired anyway. They don't know their messages were kept secret, or that most humans think the Ember fired first.
 
-**How they talk.** Plainly, and almost always "we". Their own writing is knotted thread, and what's here is translated. They learned human words from the radio, so they call people "humans" and the planet "the shore". Their own dead world is "home", though none of them has ever seen it.
+**What they look like.** A little smaller than a person: a rounded body, one large eye, and many long, fine limbs that they use the way humans use hands. On the ship they move by pulling themselves along rails and handholds. Their rigs are built in the same shape. Almost no human has seen a Visitor; the only ones who have were at Exit Four in the second year, and they don't talk about it.
+
+**How they talk.** Plainly, and almost always "we". Their own writing is knotted thread, tied with their fine limbs, and what's here is translated. They learned human words from the radio, so they call people "humans" and the planet "the shore". Their own dead world is "home", though none of them has ever seen it.
 
 ## The Seal
 
@@ -265,7 +270,7 @@ Inside the wall, the city is divided into sectors along the stretches of wall th
 - **The yard:** a military depot. Sandbag bunkers, chain-link fences, and the hulks of tanks that rolled out on the Night and never got anywhere.
 - **The plaza:** a big open square. Nobody crosses it if they can help it.
 
-The wrecks are from two places. The olive tanks and trucks are human, from the Night. Most of the rest are from the war: the dark walkers are Visitor rigs, and the grey ones are human. A Visitor walker was built to plant things, and refitted to fight. A human walker was built to fight, and never did anything else.
+The wrecks are from two places. The olive tanks and trucks are human, from the Night. Most of the rest are from the war: the dark, round shells are Visitor rigs, and the grey humanoid ones are human. A Visitor rig was built to plant things, and refitted to fight. A human rig was built to fight, and never did anything else.
 
 The flowers grow best in the craters, and thickest in the hills east of the city, along the line where the Ember's debris came down.
 
