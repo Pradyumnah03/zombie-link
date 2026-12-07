@@ -39,7 +39,7 @@ const T = {
   LAST_BONUS: 100, CRATE_SALVAGE: [15, 35],
   // vaults: a few crates a map hold a relic (the only place relics come from). Slow to crack, and everyone sees one being
   // cracked. A relic from a vault is named when it's picked up: usually (VAULT_BIAS) one that person is still missing
-  VAULTS: [2, 3], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
+  VAULTS: [3, 4], VAULT_TIME: 4, VAULT_SALVAGE: [40, 80], VAULT_BIAS: 0.75,
   DMG: 2,   // every gun's damage times this: fights are short and a couple of good hits decide them
   BOT_GREED: [150, 300],   // a bot heads for a pad once it carries this much salvage (or late, or hurt)
   PEOPLE: false,
@@ -237,6 +237,17 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     dropDrone(p);
   }
 
+  // a frag shell going off at (x, y): everyone within its radius who isn't behind a wall is hurt, less toward the
+  // edge; never the one who fired it
+  function blast(b, x, y, src) {
+    events.push(['B', x | 0, y | 0, b.blast, b.own.id]);
+    for (const r of raiders()) {
+      const d = Math.hypot(r.x - x, r.y - y);
+      if (r === b.own || d > b.blast + RAIDER_R || blocked({ x, y }, r)) continue;
+      events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]);
+      damageRaider(r, b.dmg * (1 - 0.5 * Math.min(1, d / b.blast)), src);
+    }
+  }
   // a fresh relic out of a vault: usually one this person is still missing, so a collection doesn't stall on the last few
   function relicFor(p) {
     const missing = p.have ? RELICS.filter(r => !p.have.includes(r) && !p.relics.includes(r)) : [];
@@ -465,7 +476,8 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     for (let i = 0; i < (W.pellets || 1); i++) {
       const aa = a + rand(-spread, spread);
       events.push(['b', (p.x + Math.cos(aa) * 12) | 0, (p.y + Math.sin(aa) * 12) | 0, +aa.toFixed(3), W.speed, W.range, p.id]);
-      bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * DMG, own: p, life: W.range / W.speed });
+      bullets.push({ x: p.x + Math.cos(aa) * 12, y: p.y + Math.sin(aa) * 12, vx: Math.cos(aa) * W.speed, vy: Math.sin(aa) * W.speed, dmg: W.dmg * DMG, own: p, life: W.range / W.speed,
+        bounce: W.bounce || 0, blast: W.blast || 0, pierce: !!W.pierce, hit: null });
     }
     p.cool = 1 / W.rate; p.fired = true; p.recoilN = S.RECOIL;
   }
@@ -548,16 +560,32 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
     // bullets
     bullets = bullets.filter(b => {
-      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
+      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT, src = b.own.state === 'in' ? b.own : null;
       b.life -= DT;
-      if (b.life <= 0) return false;
+      if (b.life <= 0) { if (b.blast) blast(b, b.x, b.y, src); return false; }   // a frag shell goes off at the end of its range
       const hit = S.castShot(phys, b.x, b.y, b.vx, b.vy, DT, b.own.col);   // the first wall or drone in its way this tick
-      if (hit && hit.drone && hit.drone.state === 'in') {
+      if (hit && hit.drone && hit.drone.state === 'in' && hit.drone !== b.hit) {
         const r = hit.drone;
-        events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]); damageRaider(r, b.dmg, b.own.state === 'in' ? b.own : null); return false;
+        if (b.blast) { blast(b, b.x + b.vx * hit.t, b.y + b.vy * hit.t, src); return false; }
+        events.push(['h', r.x | 0, r.y | 0, b.own.id, r.id]); damageRaider(r, b.dmg, src);
+        if (!b.pierce) return false;
+        b.pierce = false; b.hit = r;   // a nail goes on through this one (and stops at the next)
+      } else if (hit && !hit.drone) {
+        const ix = b.x + b.vx * hit.t, iy = b.y + b.vy * hit.t;
+        if (b.blast) { blast(b, ix - b.vx * 0.01, iy - b.vy * 0.01, src); return false; }
+        if (b.bounce > 0) {   // a ricochet: flip whichever way runs into the wall, and carry on from where it hit
+          b.bounce--; b.x = ix - b.vx * 0.005; b.y = iy - b.vy * 0.005;
+          const fx = inWall(b.x + b.vx * DT, b.y, 2), fy = inWall(b.x, b.y + b.vy * DT, 2);
+          if (fx || !fy) b.vx = -b.vx; if (fy || !fx) b.vy = -b.vy;
+          events.push(['w', ix | 0, iy | 0]);
+          return true;
+        }
+        events.push(['w', ix | 0, iy | 0]); return false;
       }
-      if (hit) { events.push(['w', (b.x + b.vx * hit.t) | 0, (b.y + b.vy * hit.t) | 0]); return false; }
-      if (Math.abs(nx) > half || Math.abs(ny) > half) { events.push(['w', nx | 0, ny | 0]); return false; }
+      if (Math.abs(nx) > half || Math.abs(ny) > half) {
+        if (b.bounce > 0) { b.bounce--; if (Math.abs(nx) > half) b.vx = -b.vx; if (Math.abs(ny) > half) b.vy = -b.vy; return true; }
+        events.push(['w', nx | 0, ny | 0]); return false;
+      }
       b.x = nx; b.y = ny;
       return true;
     });
@@ -579,7 +607,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       if (!by) c.loud = false;
       if (by && c.t >= 1) {
         c.open = true;
-        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE))); by.salvage += sv; events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
+        const sv = Math.round(rand(...(c.vault ? VAULT_SALVAGE : CRATE_SALVAGE)) * (by.build === 'scavenger' ? 1.5 : 1)); by.salvage += sv;   // SCROUNGER events.push(['p', by.id, `+${sv} SALVAGE`, '#e8b830']);
         const drop = (k, val) => addItem(c.x + rand(-16, 16), c.y + rand(10, 20), k, val);
         drop('g', lootBag.next());
         if (c.vault) drop('r', '?');   // named when it's picked up

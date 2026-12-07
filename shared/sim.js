@@ -12,6 +12,12 @@ const GEAR = {
   pistol:  { slot: 'weapon', name: 'ARM PISTOL', desc: 'RELIABLE SIDEARM', color: '#c8c0b0', range: 230, dmg: 7, rate: 2.6, spread: 0.05, speed: 700, kick: 0.85, score: 1 },
   rifle:   { slot: 'weapon', name: 'PULSE RIFLE', desc: 'RAPID FIRE, MID RANGE', color: '#8ce36a', range: 300, dmg: 6, rate: 5, spread: 0.05, speed: 1000, kick: 0.8, score: 3 },
   scatter: { slot: 'weapon', name: 'SCATTER CANNON', desc: 'DEVASTATING UP CLOSE', color: '#ff9f1c', range: 190, dmg: 7, rate: 1.5, spread: 0.16, speed: 700, pellets: 6, hold: 0.45, kick: 0.7, score: 3 },
+  // guns with a trick of their own: bounce (off walls, this many times), blast (a radius that hurts everyone in it
+  // who isn't behind a wall, the shooter spared), pierce (on through the first rig it hits)
+  smg:     { slot: 'weapon', name: 'RIVET SMG', desc: 'SPRAYS FAST, LOOSE AIM', color: '#e8d05a', range: 240, dmg: 3.8, rate: 10, spread: 0.11, speed: 850, kick: 0.9, hold: 0.55, score: 3 },
+  bouncer: { slot: 'weapon', name: 'RICOCHET GUN', desc: 'SHOTS BOUNCE OFF WALLS', color: '#5ad8a0', range: 380, dmg: 10, rate: 2.5, spread: 0.04, speed: 560, bounce: 2, kick: 0.85, hold: 0.6, score: 3 },
+  frag:    { slot: 'weapon', name: 'FRAG TUBE', desc: 'SLOW SHELLS THAT BLAST AN AREA', color: '#ff5a3a', range: 320, dmg: 17, rate: 0.9, spread: 0.03, speed: 380, blast: 60, kick: 0.65, move: -0.05, hold: 0.75, score: 3 },
+  nailer:  { slot: 'weapon', name: 'NAIL DRIVER', desc: 'PUNCHES THROUGH RIGS', color: '#b0b8c8', range: 340, dmg: 10, rate: 1.8, spread: 0.02, speed: 1100, pierce: true, kick: 0.75, hold: 0.7, score: 3 },
   rail:    { slot: 'weapon', name: 'RAIL LANCE', desc: 'LONG RANGE, HITS HARD, HEAVY', color: '#d08cff', range: 420, dmg: 18, rate: 0.7, spread: 0.01, speed: 1200, move: -0.1, kick: 0.6, score: 3 },
   vest:    { slot: 'armor', name: 'SCRAP PLATING', desc: '+50 ARMOR', color: '#b8b0a0', ar: 50, score: 2 },
   plate:   { slot: 'armor', name: 'BULWARK PLATING', desc: '+60 ARMOR, BUT SLOWER', color: '#4da6ff', ar: 60, move: -0.25, score: 3 },
@@ -31,6 +37,8 @@ const ARCHIVE = [
   { name: 'SIGNALS', reward: 'mechanic', relics: ['A POCKET RADIO', 'A LIBRARY CARD', 'A PAPER CRANE', 'A SEED PACKET'] },
   { name: 'THE SEA', reward: 'brawler', relics: ['A SINGING SHELL', 'A GLASS FEATHER', 'A MESSAGE BOTTLE', 'A TIDE CLOCK'] },
   { name: 'THE WAR', reward: 'assault', relics: ['A DOG TAG', 'A CEASEFIRE FLAG', 'A BENT MEDAL', 'A FIELD RATION'] },
+  { name: 'THE CITY', reward: 'demolisher', relics: ['A BUS PASS', 'A DOOR KEY', 'A NEON LETTER', 'A SUBWAY MAP'] },
+  { name: 'THE ROAD', reward: 'trickshot', relics: ['A ROAD ATLAS', 'A LICENSE PLATE', 'A CASSETTE TAPE', 'A MOTEL KEY'] },
   { name: 'VISITORS', reward: 'quick', relics: ['A VISITOR LETTER', 'A COLD STAR-LAMP', 'A WOVEN NAME', 'A SLEEPING EGG'] },
   { name: 'THE SKY', reward: 'pockets', relics: ['A STAR CHART', 'A MOON ROCK', 'A RED KITE', 'A WEATHER VANE'] },
 ];
@@ -49,11 +57,13 @@ const platingAr = lvl => lvl > 0 ? PLATING[Math.min(lvl, PLATING.length) - 1].ar
 // starter builds: unlocked for good by a set in the archive (set), then paid for in salvage from your stash each
 // launch (cost). Bots don't pay. Scavenger, the plain arm pistol, is free, so a bad run never locks you out.
 const BUILDS = {
-  scavenger: { name: 'SCAVENGER', cost: 0, kit: { weapon: 'pistol', armor: '', gadget: '' } },
-  scout:   { name: 'SCOUT', cost: 100, kit: { weapon: 'pistol', armor: 'rig', gadget: '' } },
+  scavenger: { name: 'SCAVENGER', cost: 0, trait: 'SCROUNGER: +50% CRATE SALVAGE', kit: { weapon: 'pistol', armor: '', gadget: '' } },
+  scout:   { name: 'SCOUT', cost: 100, kit: { weapon: 'smg', armor: 'rig', gadget: '' } },
   mechanic: { name: 'MECHANIC', cost: 100, kit: { weapon: 'pistol', armor: '', gadget: 'medic' } },   // repairs itself between fights
-  brawler: { name: 'BRAWLER', cost: 200, kit: { weapon: 'scatter', armor: '', gadget: '' } },
+  brawler: { name: 'BRAWLER', cost: 200, kit: { weapon: 'scatter', armor: 'vest', gadget: '' } },
   assault: { name: 'ASSAULT', cost: 200, kit: { weapon: 'rifle', armor: '', gadget: '' } },
+  demolisher: { name: 'DEMOLISHER', cost: 250, kit: { weapon: 'frag', armor: '', gadget: '' } },
+  trickshot: { name: 'TRICKSHOT', cost: 250, kit: { weapon: 'bouncer', armor: '', gadget: 'stim' } },
 };
 for (const s of ARCHIVE) if (BUILDS[s.reward]) BUILDS[s.reward].set = s.name;
 // how fast a drone with this gear moves (kit: { weapon, armor, gadget })

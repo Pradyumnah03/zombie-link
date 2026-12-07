@@ -84,7 +84,8 @@ for (const visitor of [false, true]) for (const back of [false, true]) for (let 
   RROWS[(visitor ? 'v' : '') + (back ? 'b' : '') + f] = back ? backOf(rows) : rows;
 }
 // how hard your own shot jolts your view (art px), by gun: heavier guns harder
-const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5 };
+const SHAKE = { pistol: 2, rifle: 1.5, scatter: 4, rail: 5, smg: 1, bouncer: 2, frag: 6, nailer: 3 };
+const SND = { smg: 'rifle', bouncer: 'pistol', frag: 'scatter', nailer: 'rail' };   // the new guns borrow a sound
 function raiderSpr(color, frame, flip, hurt, auto, visitor, back) {
   const v = (visitor ? 'v' : '') + (back ? 'b' : ''), rows = RROWS[v + frame];
   if (hurt) return sprite('rh' + v + frame, rows, () => white(rows), flip);
@@ -353,7 +354,7 @@ pickSide(side);
 for (const [id, b] of Object.entries(S.BUILDS)) {
   const btn = document.createElement('button'); btn.dataset.id = id; if (!b.cost) btn.className = 'scav';
   const extra = SLOTS.map(sl => b.kit[sl]).filter(k => k && k !== 'pistol').map(k => GEAR[k]);
-  btn.innerHTML = `<b>${b.name}<i></i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}`;
+  btn.innerHTML = `<b>${b.name}<i></i></b>${extra.length ? (b.kit.weapon === 'pistol' ? 'ARM PISTOL + ' : '') + extra.map(g => g.name).join(' + ') : 'ARM PISTOL'}${b.trait ? '<br>' + b.trait : ''}`;
   btn.addEventListener('pointerdown', e => {   // a locked build shows the archive set that unlocks it
     e.preventDefault();
     if (!isOpen(id)) openArchive(); else pickBuild(id);
@@ -371,7 +372,7 @@ function pickBuild(id) {
   build = id; try { localStorage.rbuild = id; } catch {}
   for (const b of buildBar.children) if (b.dataset.id) {
     const d = S.BUILDS[b.dataset.id], open = isOpen(b.dataset.id), set = S.ARCHIVE.find(a => a.name === d.set);
-    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `SET ${d.set} ${set.relics.filter(r => archive.includes(r)).length}/4`;
+    b.querySelector('i').textContent = !d.cost ? 'FREE' : open ? `${d.cost} SALVAGE` : `${d.set} ${set.relics.filter(r => archive.includes(r)).length}/4`;
     b.classList.toggle('on', b.dataset.id === id);
     b.classList.toggle('locked', !open);
     b.classList.toggle('poor', open && d.cost > stash);
@@ -499,10 +500,11 @@ class Battle extends Phaser.Scene {
       if (k === 'b') {   // a shot: [b, x, y, angle, speed, range, shooter]
         const [, , , a, speed, range, who] = e;
         const sh = room.state.players.get(String(who));
-        this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, beam: sh && sh.side === 'visitor' });
+        const W = sh && GEAR[sh.weapon];
+        this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, beam: sh && sh.side === 'visitor', k: sh && sh.weapon, bounce: (W && W.bounce) || 0 });
         if (this.lastShot[who] !== this.time.now) {   // once a shot (a scatter blast is several pellets)
           this.lastShot[who] = this.time.now;
-          if (sh && near(x, y)) sfx(SFX[sh.weapon] ? sh.weapon : 'pistol', who === me ? 1 : 0.4);
+          if (sh && near(x, y)) sfx(SFX[sh.weapon] ? sh.weapon : SND[sh.weapon] || 'pistol', who === me ? 1 : 0.4);
           // your own shot jolts your view back, harder for heavier guns (only your screen: nobody else's view moves)
           if (who === me && sh) this.kick(-Math.cos(a), -Math.sin(a), SHAKE[sh.weapon] || 1, 110);
           // a spent shell flips out of the side of the gun and stays where it lands (Visitor guns fire beams: no shells)
@@ -513,7 +515,7 @@ class Battle extends Phaser.Scene {
         }
       } else if (k === 'h') {   // a hit: [h, x, y, shooter, victim]
         this.fx.h.explode(6, x / U, y / U - 4);
-        const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40); if (i >= 0) this.shots.splice(i, 1);
+        const i = this.shots.findIndex(s => Math.hypot(s.x - x, s.y - y) < 40 && s.k !== 'nailer'); if (i >= 0) this.shots.splice(i, 1);   // a nail flies on
         this.flashT[e[4]] = this.time.now;   // the rig hit flashes white
         this.splat(x, y, 2 + ((Math.random() * 2) | 0), 10);   // oil spatters the ground
         if (e[3] === me) { this.hitMark = this.time.now; sfx('hit'); }
@@ -521,6 +523,10 @@ class Battle extends Phaser.Scene {
           sfx('hurt'); this.hurtT = this.time.now;
           this.kickFrom(e[3], 2, 160, false);
         }
+      } else if (k === 'B') {   // a frag shell going off: [B, x, y, radius, shooter]
+        const i = this.shots.findIndex(s => s.k === 'frag' && Math.hypot(s.x - x, s.y - y) < 60); if (i >= 0) this.shots.splice(i, 1);
+        this.fx.x.explode(18, x / U, y / U - 4); this.fx.h.explode(10, x / U, y / U - 4); this.shockwave(x, y); this.splat(x, y, 8, e[3] * 0.6);
+        if (near(x, y)) { sfx('wreck', 0.7); const m = meState(); if (m && m.s === 'in' && Math.hypot(m.x - x, m.y - y) < 400) this.kick(m.x - x, m.y - y, 3, 220); }
       } else if (k === 'w') this.fx.w.explode(2, x / U, y / U - 4);
       else if (k === 's') this.fx.s.explode(3, x / U, y / U - 4);
       else if (k === 'x') {   // a death: [x, x, y, killer, victim]
@@ -782,12 +788,20 @@ class Battle extends Phaser.Scene {
     this.shots = this.shots.filter(b => {
       b.life -= dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
-      if (b.life <= 0 || Math.abs(nx) > half || Math.abs(ny) > half || walls.some(wl => nx > wl.x && nx < wl.x + wl.w && ny > wl.y && ny < wl.y + wl.h)) return false;
+      const inW = (x, y) => Math.abs(x) > half || Math.abs(y) > half || walls.some(wl => x > wl.x && x < wl.x + wl.w && y > wl.y && y < wl.y + wl.h);
+      if (b.life <= 0) return false;
+      if (inW(nx, ny)) {   // a ricochet flips off the wall the way the server's does; anything else stops
+        if (!(b.bounce > 0)) return false;
+        b.bounce--; const fx = inW(nx, b.y), fy = inW(b.x, ny);
+        if (fx || !fy) b.vx = -b.vx; if (fy || !fx) b.vy = -b.vy;
+        return true;
+      }
       b.x = nx; b.y = ny; return true;
     });
     for (const b of this.shots) {
       const X = P(b.x), Y = P(b.y) - 3, l = Math.hypot(b.vx, b.vy) || 1;
-      const tc = b.beam ? [0x1a6a70, 0x3ddbd9, 0xd8ffff] : [0xa05a1a, 0xe8a040, 0xffe27a];   // Visitor guns fire teal beams
+      if (b.k === 'frag') { top.fillStyle(0x1a1410, 1); top.fillRect(X - 1, Y - 1, 3, 3); top.fillStyle(Math.floor(now / 80) % 2 ? 0xff5a3a : 0xffd27a, 1); top.fillRect(X, Y, 1, 1); continue; }   // a frag shell, its fuse blinking
+      const tc = b.k === 'nailer' ? [0x50586a, 0xb0b8c8, 0xf0f4ff] : b.k === 'bouncer' ? [0x1a6a4a, 0x5ad8a0, 0xd8ffe8] : b.beam ? [0x1a6a70, 0x3ddbd9, 0xd8ffff] : [0xa05a1a, 0xe8a040, 0xffe27a];   // Visitor guns fire teal beams
       for (let i = 3; i > 0; i--) { top.fillStyle(tc[3 - i], 1); top.fillRect(Math.round(X - (b.vx / l) * (i - 1) * 2), Math.round(Y - (b.vy / l) * (i - 1) * 2), 1, 1); }
       top.fillStyle(tc[2], 1); top.fillRect(X, Y, 2, 2);   // a chunky bright head
     }

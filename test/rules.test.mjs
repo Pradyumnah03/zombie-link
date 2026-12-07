@@ -164,10 +164,10 @@ const S = (await import('../shared/sim.js')).default;
   ok(B.state === 'out' && B.bankedRelics === 1, 'extracting banks the relics you carry');
 }
 { // vaults: the only relics; slow to crack, loud, and they hand out what you're missing; the archive's sets unlock things
-  const g7 = G.createMatch({ seed: 8 }), A = g7.addPlayer('A', false, [['have', { relics: S.RELICS.slice(0, 23) }]]), B = g7.addPlayer('B', false);
+  const g7 = G.createMatch({ seed: 8 }), A = g7.addPlayer('A', false, [['have', { relics: S.RELICS.slice(0, -1) }]]), B = g7.addPlayer('B', false);
   g7.syncBots(); g7.newMatch();
   const vaults = g7.crates.filter(c => c.vault);
-  ok(vaults.length >= 2 && vaults.length <= 3, `each map has 2 or 3 vaults (${vaults.length})`);
+  ok(vaults.length >= 3 && vaults.length <= 4, `each map has 3 or 4 vaults (${vaults.length})`);
   ok(Object.values(g7.players).every(p => p.relics.length === 0), 'nobody drops in carrying a relic');
   const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
   const others = Object.values(g7.players).filter(p => p !== A);
@@ -182,11 +182,11 @@ const S = (await import('../shared/sim.js')).default;
   const r = g7.items.find(i => i.k === 'r');   // (it lands at the vault's foot: A may have picked it up already)
   if (r) for (let i = 0; i < 3; i++) { at(A, r.x, r.y); hold(); g7.update(); }
   ok(v.open && A.relics.length === 1 && S.RELICS.includes(A.relics[0]), `a cracked vault drops a relic, named when it's picked up (${A.relics[0]})`);
-  // with 23 of 24, the one still missing turns up far more often than chance (1 in 24)
-  let hits = 0; for (let i = 0; i < 200; i++) { A.relics = []; g7.items.push({ id: 9900 + i, x: A.x, y: A.y, k: 'r', v: '?' }); g7.update(); hits += A.relics[0] === S.RELICS[23]; }
+  // with all but one, the one still missing turns up far more often than chance
+  let hits = 0; for (let i = 0; i < 200; i++) { A.relics = []; g7.items.push({ id: 9900 + i, x: A.x, y: A.y, k: 'r', v: '?' }); g7.update(); hits += A.relics[0] === S.RELICS.at(-1); }
   ok(hits > 100, `a vault relic is usually one you're missing (${hits}/200)`);
   ok(S.rewardsOf(S.RELICS.slice(0, 4)).has('scout') && !S.rewardsOf(S.RELICS.slice(0, 3)).size, 'a full set of four unlocks its reward');
-  g7.input(A, 'have', { relics: S.ARCHIVE[4].relics });
+  g7.input(A, 'have', { relics: S.ARCHIVE.find(a => a.reward === 'quick').relics });
   ok(A.perks.has('quick'), 'the VISITORS set gives QUICK HANDS');
   g7.input(A, 'plate', { lvl: 2 }); g7.deploy(A);
   ok(A.ar === S.PLATING[1].ar && G.armorOf(A) === S.PLATING[1].ar, `plating: the rig starts with armor (${A.ar})`);
@@ -230,4 +230,29 @@ const S = (await import('../shared/sim.js')).default;
     m.dispose();
   }
   ok(stuck.length === 0, `no bot stands still on the storm's edge for 3 s (${stuck.slice(0, 3).join(', ') || 'none'})`);
+}
+
+{ // the guns with tricks: ricochets come off walls, nails go through a rig, frag shells blast an area (never the shooter)
+  const g8 = G.createMatch({ seed: 9 }), A = g8.addPlayer('A', false), B = g8.addPlayer('B', false), C = g8.addPlayer('C', false), D = g8.addPlayer('D', false);
+  g8.newMatch();
+  const wall = { x: 100, y: -200, w: 40, h: 400, k: 'w' };   // (a ricochet gun reaches 380: out 100, back 220)
+  g8.walls = [wall]; g8.crates = []; g8.items = [];
+  Object.assign(g8.zone, { x: 0, y: 0, r: 5000, from: { x: 0, y: 0, r: 5000 }, to: { x: 0, y: 0, r: 4000 } });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const kit = (p, w) => { p.kit.weapon = w; p.hp = 100; p.ar = 0; };
+  const step = (sec, f) => { for (let i = 0; i < 30 * sec; i++) { f(); g8.update(); } };
+  const place = () => { at(A, 0, 0); at(B, 100, 0); at(C, 160, 0); at(D, -900, 900); };
+  // a ricochet off the wall to A's right comes back and hits B, standing behind A
+  kit(A, 'bouncer');
+  A.aimA = 0; A.trig = true; step(1.2, () => { at(A, 0, 0); at(B, -120, 0); at(C, -900, -900); at(D, -900, 900); }); A.trig = false;
+  ok(B.hp < 100, `a ricochet comes back off a wall (B hp ${B.hp | 0})`);
+  // a nail goes through B and hits C behind (and with no pierce, C would be untouched)
+  kit(A, 'nailer'); B.hp = C.hp = 100; B.ar = C.ar = 0; A.cool = 0; A.pull = true; A.aim = 0; A.aimA = null;
+  step(0.5, () => { at(A, 0, 400); at(B, 60, 400); at(C, 120, 400); at(D, -900, 900); });   // (below the wall)
+  ok(B.hp < 100 && C.hp < 100, `a nail goes through one rig into the next (B ${B.hp | 0}, C ${C.hp | 0})`);
+  // a frag shell on B hurts C beside it, not A who fired it
+  kit(A, 'frag'); for (const p of [A, B, C]) { p.hp = 100; p.ar = 0; } A.cool = 0; A.pull = true; A.aim = 0;
+  step(0.8, () => { at(A, 0, 400); at(B, 100, 400); at(C, 100, 440); at(D, -900, 900); });
+  ok(B.hp < 100 && C.hp < 100 && A.hp === 100, `a frag shell blasts everyone near it but the shooter (A ${A.hp | 0}, B ${B.hp | 0}, C ${C.hp | 0})`);
+  g8.dispose();
 }

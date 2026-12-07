@@ -33,22 +33,22 @@
   #offer button:active { transform: translate(2px, 2px); }
   /* the starter builds, picked while waiting for a launch */
   #builds { z-index: 2; position: fixed; left: 50%; transform: translateX(-50%); bottom: max(44px, calc(env(safe-area-inset-bottom) + 24px)); width: min(360px, 94vw);
-    display: none; grid-template-columns: 1fr 1fr; gap: 8px; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+    display: none; grid-template-columns: repeat(6, 1fr); gap: 6px; font: 10px/1.25 ui-monospace, Menlo, Consolas, monospace; }   /* sides: 3 columns each; paid builds 2 (three to a row); the rest the full width */
   /* leave the match, back to the join screen: top left, only while your rig isn't in the field */
   #leave { z-index: 3; position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); display: none;
     padding: 6px 10px; font: 12px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; color: #d8c8a8; background: #16110c;
     border: 2px solid #3a2c1c; box-shadow: 2px 2px 0 #000; border-radius: 0; }
-  #builds button { min-height: 58px; padding: 6px 8px; text-align: left; background: #16110c; color: #d8c8a8; border: 3px solid #3a2c1c; box-shadow: 3px 3px 0 #000;
+  #builds button { grid-column: span 2; min-height: 52px; padding: 5px 6px; text-align: left; background: #16110c; color: #d8c8a8; border: 3px solid #3a2c1c; box-shadow: 3px 3px 0 #000;
     font: inherit; border-radius: 0; }
-  #builds button b { display: block; font-size: 15px; letter-spacing: 1px; color: #e8b830; }
+  #builds button b { display: block; font-size: 12px; letter-spacing: 1px; color: #e8b830; }
   #builds button.on { border-color: #e8b830; background: #2a1f10; }
   #builds button.on b { color: #fff3cf; }
-  #builds button.side { min-height: 40px; text-align: center; }
-  #builds button b i { display: block; font-style: normal; font-size: 11px; color: #bfe8ff; letter-spacing: 1px; margin: 1px 0 2px; }
+  #builds button.side { grid-column: span 3; min-height: 36px; text-align: center; }
+  #builds button b i { display: block; font-style: normal; font-size: 10px; color: #bfe8ff; letter-spacing: 1px; margin: 1px 0 2px; }
   #builds button.poor { opacity: 0.4; }
   #builds button.locked { border-style: dashed; }
   #builds button.locked b i { color: #e8b830; }
-  #builds button.scav { grid-column: 1 / -1; min-height: 44px; }
+  #builds button.scav { grid-column: 1 / -1; min-height: 38px; }
   #builds button.side b { font-size: 13px; }
   /* the archive: your relics by set, what each set unlocks, and plating to buy */
   #archive { z-index: 5; position: fixed; inset: 0; display: none; overflow-y: auto; touch-action: pan-y; background: #110e0bf2; color: #d8c8a8;
