@@ -56,7 +56,14 @@ const does = key => (GEAR[key] ? GEAR[key].does || key : '');
 const STARTERS = { human: { weapon: 'pistol', armor: '', gadget: '' }, visitor: { weapon: 'thorn', armor: '', gadget: '' } };
 const SIDEARMS = ['pistol', 'thorn'];
 // extraction: a pad's radius, and how long you stand on an open one to get out
-const PAD_R = 50, EXTRACT = 5;
+// extraction: stand on an open pad and the lift is called; everyone is told, and every rig still on the pad EXTRACT
+// seconds later leaves the city (a hit doesn't stop it: hold the pad)
+const PAD_R = 50, EXTRACT = 12;
+// the bag: BAG slots, each a stack of up to STACK salvage or one relic. Full is full: time to get out. Going down, you
+// keep one slot (the safe pocket): a relic if you carry one, else a stack of salvage
+const BAG = 8, STACK = 50;
+const bagUsed = (salvage, relics) => Math.ceil(Math.max(0, salvage) / STACK) + relics;
+const bagRoom = (salvage, relics) => Math.max(0, (BAG - relics) * STACK - salvage);   // salvage that still fits
 // a kill pays this much salvage at once, kept even if you go down later; your match score is that plus what you extract
 const KILL_BOUNTY = 25;
 // relics: things from before the war, found only in vaults (a few per map, slow and loud to crack open). Each one you
@@ -214,4 +221,4 @@ function assistTarget(me, a, range, others, blocked, { prev = null, tap = false 
 // move the server's drone colliders to where the drones now are, for the shot and sight queries
 function syncQueries(phys) { phys.world.step(); }
 
-module.exports = { does, STARTERS, SIDEARMS, buildFor, ASSIST, seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, walkBlocked, castShot, syncQueries };
+module.exports = { BAG, STACK, bagUsed, bagRoom, does, STARTERS, SIDEARMS, buildFor, ASSIST, seeThrough, VIEW, TICK, STEP, PAD_R, EXTRACT, KILL_BOUNTY, BUILDS, RELICS, ARCHIVE, PERKS, DUPE_PAY, WANTED_PAY, PLATING, platingAr, setsDone, rewardsOf, wantedOn, RECOIL, AIM_HOLD, faceOf, assistTarget, RAPIER, SPEED, RAIDER_R, SLOTS, GEAR, speedOf, initPhysics, makeWorld, addDrone, removeDrone, moveDrone, pushApart, lineBlocked, walkBlocked, castShot, syncQueries };

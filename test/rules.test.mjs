@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import G from '../game.js';
 
 await G.init();
+const makeMatch = G.createMatch; G.createMatch = (o = {}) => makeMatch({ withSeal: false, ...o });   // the rules, without the Seal's sentries (they have their own tests)
 const g = G.createMatch();
 const ok = (c, m) => test(m, () => assert.ok(c, m));   // checked now, reported in order
 const a = g.addPlayer('A', false), b = g.addPlayer('B', false), c = g.addPlayer('C', false);
@@ -125,17 +126,19 @@ const S = (await import('../shared/sim.js')).default;
   const step = (s, f = hold) => { for (let i = 0; i < 30 * s; i++) { f(); g3.update(); } };
   g3.crates = [{ x: 0, y: 0, open: false, t: 0 }]; step(1.2);
   ok(A.salvage >= 15, `searching a crate gives salvage (A carries ${A.salvage})`);
-  B.salvage = 50; g3.damageRaider(B, 999, C); g3.update();
-  ok(B.salvage === 0 && g3.items.some(i => i.k === 's' && i.v === 50), 'a downed drone drops the salvage it carried');
-  const s0 = C.salvage, drop = g3.items.find(i => i.k === 's'); step(0.2, () => { at(A, 0, 0); at(C, drop.x, drop.y); });
-  ok(C.salvage === s0 + 50, 'walking over salvage picks it up');
+  B.salvage = 120; g3.damageRaider(B, 999, C); const kept = g3.events.find(e => e[0] === 'k' && e[1] === B.id); g3.update();
+  ok(B.salvage === 0 && g3.items.some(i => i.k === 's' && i.v === 70), 'a downed drone drops the salvage it carried');
+  ok(kept && kept[2] === 50, 'but its safe pocket keeps one stack (50), sent to the phone for the stash');
+  const s0 = C.salvage, drop = g3.items.find(i => i.k === 's'), dv = drop.v; step(0.2, () => { at(A, 0, 0); at(C, drop.x, drop.y); });
+  ok(C.salvage === s0 + dv, 'walking over salvage picks it up');
   g3.pads.push({ x: 0, y: 0, open: true, at: 0 });
+  step(0.1); ok(g3.feed.some(f => /CALLED THE LIFT/.test(f.text)), 'stepping on an open pad calls the lift, and everyone is told');
   step(G.EXTRACT / 2); g3.damageRaider(A, 1, C); step(1);
-  ok(A.state === 'in' && A.ext < 2, 'a hit breaks off an extraction');
-  const carried = A.salvage; step(G.EXTRACT + 0.5);
-  ok(A.state === 'out' && A.banked === carried && g3.phase === 'live' && C.state === 'in', `standing on an open pad for ${G.EXTRACT}s gets you out with your salvage (and the match goes on for whoever's still in)`);
+  ok(A.state === 'in' && A.ext > G.EXTRACT / 2, 'a hit doesn\'t stop a called lift: hold the pad');
+  const carried = A.salvage; step(G.EXTRACT / 2);
+  ok(A.state === 'out' && A.banked === carried && g3.phase === 'live' && C.state === 'in', `still on the pad when the lift comes (${G.EXTRACT}s) gets you out with your salvage (and the match goes on for whoever's still in)`);
   ok(C.alone && C.salvage >= G.TUNE.LAST_BONUS, 'the last person left gets the bonus to carry');
-  { const at2 = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y }); step(G.TUNE.GATES, () => at2(C, -600, 0)); }
+  { const at2 = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y }); step(G.TUNE.GATES - g3.time + 0.5, () => at2(C, -600, 0)); }
   ok(g3.phase !== 'live' && C.state !== 'in' && C.place === 2 && C.banked === 0, `caught by the gates alone is still a loss: the carried salvage is gone, and no win (${g3.phase} ${C.state} place ${C.place} banked ${C.banked} t ${g3.time | 0})`);
 }
 
@@ -158,7 +161,9 @@ const S = (await import('../shared/sim.js')).default;
   const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g4.update(); } };
   g4.items.push({ id: 9100, x: 0, y: 0, k: 'r', v: 'A PAPER CRANE' }); step(0.2, () => { at(A, 0, 0); at(B, 600, 0); at(C, -600, 0); });
   ok(A.relics.length === 1 && A.relics[0] === 'A PAPER CRANE' && !g4.items.length, 'walking over a relic picks it up');
-  g4.damageRaider(A, 999, B); g4.update();
+  A.relics.unshift('A DOOR KEY');   // the first relic goes in the safe pocket
+  g4.damageRaider(A, 999, B); const kept4 = g4.events.find(e => e[0] === 'k' && e[1] === A.id); g4.update();
+  ok(kept4 && kept4[3][0] === 'A DOOR KEY' && kept4[2] === 0, 'the safe pocket keeps a relic first');
   ok(A.relics.length === 0 && g4.items.filter(i => i.k === 'r' && i.v === 'A PAPER CRANE').length === 1, 'a downed drone drops its relics, by name');
   const r = g4.items.find(i => i.k === 'r'); step(0.2, () => { at(B, r.x, r.y); at(C, -600, 0); });
   g4.pads.push({ x: B.x, y: B.y, open: true, at: 0 }); const bx = B.x, by = B.y;
@@ -201,7 +206,7 @@ const S = (await import('../shared/sim.js')).default;
   ok(A.bounty === S.KILL_BOUNTY && g6.events.some(e => e[0] === 'p' && e[1] === A.id), 'a kill pays its bounty at once');
   g6.damageRaider(A, 999, C);
   ok(A.bounty === S.KILL_BOUNTY, 'the bounty is kept when the killer goes down');
-  ok(S.EXTRACT <= 5 && G.TUNE.PADS[0][1] <= 60, 'extraction: the first pad opens by 1:00 and takes 5 seconds');
+  ok(S.EXTRACT <= 15 && G.TUNE.PADS[0][1] <= 60, 'extraction: the first pad opens by 1:00, and a called lift comes within 15 seconds');
   g6.dispose();
 }
 { // every person out, bots still fighting: the match ends, and the bots left standing leave together, tied
@@ -359,5 +364,53 @@ const S = (await import('../shared/sim.js')).default;
   ok(L.LOGS.human.length && L.LOGS.visitor.length && [...L.LOGS.human, ...L.LOGS.visitor, ...L.LOGS.either].every(l => l.startsWith('LOG: ')), 'each side has its own operator logs');
   const g = G.createMatch();
   for (const n of ['Kade', 'Juno', 'Ixil', 'Thessa']) { const p = g.addPlayer(n, true); ok(p.side === L.LORE_SIDES[n], `${n} flies for ${p.side}s`); }
+  g.dispose();
+}
+
+{ // the Seal's sentries: patrol, come to what they hear, shoot any rig, drop salvage when downed
+  const g = makeMatch({ seed: 5 }), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  g.newMatch();
+  ok(g.sentries.length >= 3 && g.sentries.every(t => t.state === 'in'), `the city has the Seal's sentries (${g.sentries.length})`);
+  g.walls = []; g.crates = []; g.items = [];
+  const [t] = g.sentries; g.sentries = [t];   // one, to watch
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  Object.assign(t, { x: 0, y: 0, lx: 0, ly: 0, home: { x: 0, y: 0 } }); t.col.setTranslation({ x: 0, y: 0 });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
+  A.hp = 100; A.ar = 0;
+  step(3, () => { at(A, 180, 0); at(B, -1500, -1500); });
+  ok(A.hp < 100, `a sentry fires on a rig it sees (A hp ${A.hp | 0})`);
+  at(A, 1500, 1500); t.tgt = null; t.alert = null; step(0.5, () => { at(A, 1500, 1500); at(B, -1500, -1500); });
+  B.aimA = 0; B.trig = true; at(B, 400, 300);
+  step(0.5, () => at(B, 400, 300)); B.trig = false; at(B, -1500, -1500);
+  ok(t.alert && Math.hypot(t.alert.x - 400, t.alert.y - 300) < 40, 'a sentry goes to look at a gunshot it hears');
+  g.items = [];
+  t.hp = 1; const bx = t.x + 100, by = t.y; B.trig = true;
+  step(1.5, () => { at(B, bx, by); B.aimA = Math.atan2(t.y - by, t.x - bx); });
+  B.trig = false;
+  ok(t.state === 'dead' && g.items.some(i => i.k === 's'), 'a downed sentry drops salvage');
+  ok(!B.kills, 'downing a sentry is not a kill (no bounty)');
+  g.dispose();
+}
+{ // a called lift is loud: a sentry a long way off comes to see
+  const g = makeMatch({ seed: 9 }), A = g.addPlayer('A', false);
+  g.newMatch(); g.walls = []; g.crates = []; g.items = [];
+  const [t] = g.sentries; g.sentries = [t];
+  Object.assign(t, { x: 1000, y: 0, lx: 1000, ly: 0, home: { x: 1000, y: 0 }, tgt: null, alert: null }); t.col.setTranslation({ x: 1000, y: 0 });
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  g.pads.push({ x: 0, y: 0, open: true, at: 0 });
+  for (let i = 0; i < 45; i++) { at(A, 0, 0); g.update(); }
+  ok(t.alert && Math.hypot(t.alert.x, t.alert.y) < 30 && t.x < 1000, `the Seal hears a called lift from far off, and comes (sentry at ${t.x | 0})`);
+  g.dispose();
+}
+{ // the bag: slots of 50 salvage or one relic. Full is full
+  const g = G.createMatch(), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  g.newMatch(); g.walls = []; g.crates = []; g.items = [];
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
+  A.salvage = (S.BAG - 1) * S.STACK - 20; A.relics = ['A DOOR KEY'];
+  g.items = [{ id: 9500, x: 0, y: 0, k: 's', v: 60 }, { id: 9501, x: 0, y: 10, k: 'r', v: 'A BUS PASS' }];
+  step(0.3, () => { at(A, 0, 5); at(B, 900, 900); });
+  ok(A.salvage === (S.BAG - 1) * S.STACK, `salvage fills the bag and no more (${A.salvage}: a relic and the rest salvage)`);
+  ok(g.items.some(i => i.k === 's' && i.v === 40) && g.items.some(i => i.k === 'r') && A.relics.length === 1, 'what doesn\'t fit stays on the ground (and a relic needs a free slot)');
   g.dispose();
 }

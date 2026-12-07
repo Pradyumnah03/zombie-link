@@ -15,6 +15,9 @@ What both sides would agree on, if they could talk to each other:
 - The people live in shelters deep underground. Their air scrubbers, lights and heaters are failing, and they need parts.
 - The Visitors live on their ship, the Lamp, which is stuck in orbit with a holed drive. It can't land and it can't leave. Its holds are getting colder.
 - The only place left to get parts is the ruined city, and the city is sealed. Its gates open for a few minutes at a time. Anything still inside when they shut is destroyed.
+- The way out is a lift. Old platforms around the city light up while the gates are open. Step a rig onto one and a lift comes, but slowly, and the whole city hears it coming. Whatever is still standing on the platform when it arrives goes out over the wall.
+- Yellow drones patrol the city. Everyone calls them the Seal. They belong to no one still alive, they shoot at anything that moves, and they come to noise: gunfire, a vault being forced open, a lift on its way.
+- A rig can only carry so much. Each one has a single hardened cell, and when a rig goes down the cell is thrown clear over the wall, so one thing always comes home.
 - So everyone sends rigs down by remote, and everyone fights everyone, because there isn't enough for all of them.
 - Grass and pale flowers are growing through the rubble. Nobody planted them. (Somebody did.)
 
@@ -305,6 +308,8 @@ Short lines in the same style as `LOGS` in `client.js`. Half are from the shelte
     LOG: IF THEY WANTED US DEAD, WHY THE FLOWERS?
     LOG: THE GATES STILL OPEN FOR CONVOYS. THERE ARE NO CONVOYS.
     LOG: SOMEONE WOVE MY NAME INTO A WRECK.
+    LOG: THE LIFT CAME. SO DID THE YELLOW ONES.
+    LOG: THE CELL CAME BACK OVER THE WALL. THE RIG DIDN'T.
 
 **Fleet**
 
@@ -318,6 +323,8 @@ Short lines in the same style as `LOGS` in `client.js`. Half are from the shelte
     LOG: NO ONE ON THE LAMP HAS EVER TOUCHED GROUND.
     LOG: WE STILL WRITE THEM LETTERS. WE STILL DON'T SEND THEM.
     LOG: THE PALE FLOWERS LOOK LIKE HOME. THEY CANNOT BE.
+    LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.
+    LOG: WE SANG TO A WATCHER. IT DID NOT SING BACK.
 
 ---
 
@@ -328,7 +335,7 @@ Short lines in the same style as `LOGS` in `client.js`. Half are from the shelte
 1. **The first missiles were human.** The shelter councils know and keep it hidden, because the shelters hold together around a common enemy. (Council memo; the dog tag.)
 2. **The Greeting was too loud, and the elders were warned.** They sang anyway because the ship was dying. Most Wakers don't know this. (Ixil's testimony; the pocket radio.)
 3. **The pale flowers are from the First Shore.** The war machines that the shelters fought were planters, and their seed cells weren't destroyed: they planted themselves where the machines fell. That's why flowers grow best in the craters. The surface is healing because of the machines the humans think poisoned it. Neither side knows. (Kade's report; the weather vane; the glass feather.)
-4. **The gates belong to no one.** The Seal around the city is an old civil-defense quarantine, run by an automatic system that is still waiting for supply convoys from a government that no longer exists. It opens on schedule for them, and it destroys anything still inside at closing, because by its rules anything in the city is contamination.
+4. **The gates belong to no one.** The Seal around the city is an old civil-defense quarantine, run by an automatic system that is still waiting for supply convoys from a government that no longer exists. It opens on schedule for them, and it destroys anything still inside at closing, because by its rules anything in the city is contamination. The lift platforms are its convoy docks: it sends a lift to anything that stands on one, because a convoy might be waiting there. Its sentries are its inspectors, and every lift call brings them, because by the same rules every load leaving the city has to be checked first. The Seal is not hunting anyone. It is doing both jobs at once, exactly as it was built to. (The convoy log; the logs about lifts and the yellow drones.)
 5. **The two clocks.** The Lamp's orbit is decaying and it will come down in about forty years. The shelters' scrubbers will fail in about the same time. Both sides will have to come up onto the same surface, at around the same time, and neither knows the other's deadline.
 6. **Who weaves the names.** Thessa weaves the name of each host operator she shoots down into a Visitor wreck, as the fleet does for its own dead. Juno's name is in one of them. Juno has found it.
 

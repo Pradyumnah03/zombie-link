@@ -19,7 +19,7 @@ G.init().then(() => {
   const checks = [30, 60, 90, 120, 150, 180], lens = [], firstKill = [];
   const aliveAt = Object.fromEntries(checks.map(t => [t, []]));
   const card = { rays: [], first: [], contact: [], crates: 0, samples: 0, cross: [], ttk: [] }, loot = { cv: [], byDistrict: {}, opened: [], left: [], lives: [] };   // the loot scorecard   // the space scorecard
-  const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, gates: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
+  const atPad = { downed: 0, out: 0 }, out = { extracted: 0, won: 0, downed: 0 }, banked = [], how = { gun: 0, gates: 0, seal: 0 }, seal = { downed: 0, full: 0, lives: 0 }, byWeapon = {}, wins = {}, held = {}, placeBy = {};   // placeBy: gear -> places of drones that had it
   for (let m = 0; m < N; m++) {
     const g = G.createMatch({ seed: SEED + m }); g.syncBots(); g.newMatch();
     let fk = null, ticks = 0;
@@ -43,11 +43,12 @@ G.init().then(() => {
         const k = e[4], f = fight[k];
         if (!f || g.time - f[1] > 3) fight[k] = [g.time, g.time]; else f[1] = g.time;
       }
+      for (const e of g.events) if (e[0] === 'X') seal.downed++;
       for (const e of g.events) if (e[0] === 'x') {
         if (e[3] && fight[e[4]]) card.ttk.push(g.time - fight[e[4]][0]);   // first hit to downed   // a drone went down: e[3] is who shot it (0 for the gates)
         const killer = e[3] && g.players[e[3]];
         if (g.pads.some(d => d.open && Math.hypot(d.x - e[1], d.y - e[2]) < G.PAD_R * 2)) atPad.downed++;   // on or next to an open pad
-        if (killer) { how.gun++; inc(byWeapon, killer.kit.weapon); fk ??= g.time; } else how.gates++;
+        if (killer) { how.gun++; inc(byWeapon, killer.kit.weapon); fk ??= g.time; } else if (e[3]) how.seal++; else how.gates++;
       }
       if (ticks % 6 === 0) {   // every 6 steps: who has company, and who has nothing to do
         const rs = Object.values(g.players).filter(p => p.state === 'in');
@@ -82,7 +83,9 @@ G.init().then(() => {
   console.log(`at the pads     ${atPad.out} drones got out, ${atPad.downed} went down on or next to an open pad`);
   console.log(`first kill     median ${fmt(pct(firstKill, 0.5))}`);
   console.log(`still up       ` + checks.map(t => `${fmt(t)}: ${avg(aliveAt[t]).toFixed(1)}`).join('   '));
-  console.log(`downed by      guns ${(100 * how.gun / (how.gun + how.gates)).toFixed(0)}%, caught when the gates closed ${(100 * how.gates / (how.gun + how.gates)).toFixed(0)}%`);
+  const downs = how.gun + how.gates + how.seal;
+  console.log(`downed by      rigs ${(100 * how.gun / downs).toFixed(0)}%, the Seal's sentries ${(100 * how.seal / downs).toFixed(0)}%, caught when the gates closed ${(100 * how.gates / downs).toFixed(0)}%`);
+  console.log(`the Seal       ${(seal.downed / N).toFixed(1)} sentries downed a match; lives ending with a full bag ${(100 * loot.lives.filter(l => S.bagUsed(l.salvage, l.relics) >= S.BAG).length / Math.max(1, loot.lives.length)).toFixed(0)}%`);
   console.log(`gun kills by   ` + top(byWeapon, v => `${(100 * v / how.gun).toFixed(0)}%`));
   console.log(`winner's gun   ` + top(held, v => v));
   console.log(`winner's kit   ` + top(wins, v => v, 6));

@@ -27,7 +27,10 @@ const Player = schema({
   salvage: t.uint16().default(0), relics: t.uint8().default(0), ext: t.uint8().default(0),   // what it carries; how far through extracting (0-100)
 }, 'Player');
 const Item = schema({ x: t.int16().default(0), y: t.int16().default(0), k: t.string().default('m'), v: t.string().default('') }, 'Item');
-const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0) }, 'Pad');   // in: seconds until it opens
+const Pad = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), in: t.uint8().default(0),
+  call: t.uint8().default(0), shut: t.boolean().default(false) }, 'Pad');   // in: seconds until it opens; call: seconds until a called lift comes (0: none); shut: too late for a lift
+// one of the Seal's sentries (the city's old quarantine drones): a = aim, on = it has a rig in its sights
+const Sentry = schema({ x: t.float32().default(0), y: t.float32().default(0), a: t.float32().default(0), on: t.boolean().default(false), hurt: t.boolean().default(false), hp: t.uint8().default(0) }, 'Sentry');
 const Wall = schema({ x: t.int16().default(0), y: t.int16().default(0), w: t.int16().default(0), h: t.int16().default(0), k: t.string().default('w') }, 'Wall');
 const Crate = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.float32().default(0), v: t.boolean().default(false) }, 'Crate');   // t: how far through opening (0-1); v: a vault
 const Vault = schema({ x: t.int16().default(0), y: t.int16().default(0), open: t.boolean().default(false), t: t.uint8().default(0) }, 'Vault');   // every vault, for the map (t: 0-100 cracked)
@@ -39,7 +42,7 @@ const State = schema({
   walls: t.array(Wall),   // the city: set once a match (state.match changes with it)
   // each phone is sent only the drones, loot and crates near it (Colyseus state views, see views() below):
   // no seeing through the fog of the screen edge, and fewer bytes when the map is busy
-  players: t.map(Player).view(), items: t.map(Item).view(), crates: t.map(Crate).view(),
+  players: t.map(Player).view(), items: t.map(Item).view(), crates: t.map(Crate).view(), sentries: t.map(Sentry).view(),
 }, 'State');
 // one step of the move stick (length up to 1): what the phone sends 30 times a second
 // one step of a phone's thumbs: the move stick, the aim (a, while aiming) and the trigger (f), sent together so the
@@ -77,14 +80,16 @@ const PLAYER = {
 const ITEM = { x: it => it.x | 0, y: it => it.y | 0, k: it => it.k, v: it => String(it.v) };   // loot never moves: set once
 const CRATE = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.round(c.t * 20) / 20, v: c => !!c.vault };
 const VAULT = { x: c => c.x | 0, y: c => c.y | 0, open: c => c.open, t: c => Math.min(100, Math.round(c.t * 100)) };
-const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) => Math.max(0, Math.ceil(d.at - m.time)) };
+const PAD = { x: d => d.x | 0, y: d => d.y | 0, open: d => d.open, in: (d, m) => Math.max(0, Math.ceil(d.at - m.time)),
+  call: (d, m) => (d.call ? Math.max(1, Math.ceil(EXTRACT - (m.time - d.call.t))) : 0), shut: d => !!d.shut };
+const SENTRY = { x: q => q.x, y: q => q.y, a: q => Math.round(q.aim * 50) / 50, on: q => !!q.tgt, hurt: (q, m) => m.time - q.hitT < 0.15, hp: q => Math.min(255, Math.max(0, Math.ceil(q.hp))) };
 const WALL = { x: w => w.x, y: w => w.y, w: w => w.w, h: w => w.h, k: w => w.k };
 const STATE = {   // the room's own fields (walls and the collections are filled below)
   phase: m => m.phase, t: m => m.time | 0, size: m => m.size, alive: m => m.info().alive, join: m => m.info().join,
   next: m => Math.max(0, m.info().next), over: m => m.info().over, gates: m => Math.ceil(m.gates),
 };
-for (const [S, table, own] of [[Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
-  [State, STATE, ['players', 'items', 'crates', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
+for (const [S, table, own] of [[Sentry, SENTRY], [Player, PLAYER], [Item, ITEM], [Crate, CRATE], [Vault, VAULT], [Pad, PAD], [Wall, WALL],
+  [State, STATE, ['players', 'items', 'crates', 'sentries', 'pads', 'vaults', 'feed', 'walls', 'match']]]) {
   const missing = Object.keys(new S().toJSON()).filter(k => !(k in table) && !(own || []).includes(k));
   if (missing.length) throw new Error(`server.js: no sync rule for ${S.name || 'a schema'} field(s) ${missing.join(', ')}`);
 }
@@ -97,6 +102,14 @@ function mirror(m, st) {
     let s = st.players.get(String(p.id));
     if (!s) { s = new Player(); st.players.set(String(p.id), s); }
     copy(s, PLAYER, p, m);
+  }
+
+  const up = m.sentries.filter(q => q.state === 'in'), sids = new Set(up.map(q => String(q.id)));   // a downed sentry leaves the map (a new one comes later)
+  for (const key of [...st.sentries.keys()]) if (!sids.has(key)) st.sentries.delete(key);
+  for (const q of up) {
+    let s = st.sentries.get(String(q.id));
+    if (!s) { s = new Sentry(); st.sentries.set(String(q.id), s); }
+    copy(s, SENTRY, q, m);
   }
 
   const ids = new Set(m.items.map(it => String(it.id)));
@@ -135,7 +148,7 @@ function mirror(m, st) {
 const VIEW = 1100, VIEW_OUT = 1250;
 // the events that happen somewhere (shots, hits, sparks, wrecks) carry x, y at [1], [2]; the rest are
 // about one drone, whose id is at [1]
-const PLACED = new Set(['b', 'h', 'w', 'x', 'B']);
+const PLACED = new Set(['b', 'h', 'w', 'x', 'B', 'X']);
 // a phone's eye: its drone while it's in the field. Out of it (waiting, watching, between matches) it sees everything.
 // whether a shot, hit or wreck is your own (as shooter or target), wherever it is
 const involves = (e, id) => (e[0] === 'b' ? e[6] === id : (e[0] === 'h' || e[0] === 'x') && (e[3] === id || e[4] === id));
@@ -206,6 +219,7 @@ class BattleRoom extends Room {
       for (const q of Object.values(m.players)) { const s = st.players.get(String(q.id)); if (s) show(s, q === p ? (eye ? eye.x : 0) : q.x, q === p ? (eye ? eye.y : 0) : q.y); }
       st.items.forEach(s => show(s, s.x, s.y));
       st.crates.forEach(s => show(s, s.x, s.y));
+      st.sentries.forEach(s => show(s, s.x, s.y));
     }
   }
 
