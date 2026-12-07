@@ -27,7 +27,7 @@ const GEAR = {
   rig:     { slot: 'armor', name: 'LIGHT FRAME', desc: '+35 ARMOR, MUCH FASTER', color: '#3ddbd9', ar: 35, move: 0.2, score: 3 },
   medic:   { slot: 'gadget', name: 'REPAIR NANITES', desc: 'REPAIRS YOU OUT OF COMBAT', color: '#ff5c5c', score: 2 },
   stim:    { slot: 'gadget', name: 'OVERCLOCK', desc: 'SPEED BURST WHEN HIT', color: '#ffd23f', score: 2 },
-  scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS DRONES NEARBY', color: '#7fe0ff', score: 1 },
+  scanner: { slot: 'gadget', name: 'SENSOR SUITE', desc: 'SHOWS RIGS NEARBY', color: '#7fe0ff', score: 1 },
 
   // Visitor make (see LORE.md): the fleet's war machines were planters and singers, armed in haste. Both makes lie in
   // the city, and anyone can carry either. Each piece fills the same role as a human one (like) with close stats and a

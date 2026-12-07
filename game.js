@@ -9,6 +9,7 @@
 // builds a navigation mesh of each new city for the bots to walk, and a behavior tree (rex plugins)
 // decides what each bot does. Call init() once before creating a match: they load WebAssembly.
 const S = require('./shared/sim');
+const { LORE_SIDES } = require('./shared/lore');
 const { TICK, STEP: DT } = S;
 // every tunable number lives here. For playtests, override any of them without editing code:
 //   TUNE='{"LOBBY":3,"PADS":[[5,10]],"PEOPLE":true}' node server.js
@@ -273,6 +274,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     const used = new Set(Object.values(players).map(p => p.color));
     const p = { id: nextId++, name, bot, color: COLORS.find(c => !used.has(c)) || pick(COLORS), kills: 0, place: 0, wins: 0,
       x: 0, y: 0, dx: 0, dy: 0, hp: 100, ar: 0, kit: { ...STARTER }, build: bot ? pick(PAID) : 'scavenger', side: bot && random() < 0.5 ? 'visitor' : 'human', state: 'spec', aim: 0, aimA: null, trig: false, pull: false, cool: 0, acq: 0, tgt: null, hurtT: -9, hitT: -9 };
+    if (bot && LORE_SIDES[name]) p.side = LORE_SIDES[name];   // Kade and Juno fly for the shelters, Ixil and Thessa for the Lamp
     if (bot) Object.assign(p, { mind: new BT.Blackboard(), strafe: 1, think: 0, likes: Object.fromEntries(Object.keys(GEAR).map(k => [k, rand(0, 1.5)])) });
     players[p.id] = p;
     for (const [type, d] of join) input(p, type, d);

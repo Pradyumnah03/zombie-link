@@ -7,6 +7,7 @@ import { Predict } from '@colyseus/sdk/predict';
 import VirtualJoyStick from 'phaser4-rex-plugins/plugins/virtualjoystick.js';
 import { zzfx, ZZFX } from 'zzfx';
 import * as S from './shared/sim.js';
+import * as L from './shared/lore.js';   // the world's words, from LORE.md
 const PX = 3;                                    // screen px per art pixel
 const { GEAR, SLOTS, PAD_R, EXTRACT } = S;   // the gear table and extraction sizes are shared with the server
 let room = null, me = 0, walls = [], watchId = 0, wonMatch = -1;
@@ -226,9 +227,13 @@ try {
   delete localStorage.rrelics;
 } catch {}
 const rewards = () => S.rewardsOf(archive);
+// each relic has two readings, the shelters' and the fleet's (LORE.md): getting one out opens the reading of the side you flew for
+const read = new Set(); try { for (const k of JSON.parse(localStorage.rread || '[]')) read.add(k); } catch {}
+for (const r of archive) if (!read.has(r + '|human') && !read.has(r + '|visitor')) read.add(r + '|' + side0());   // relics from before readings: the side you fly now
+function side0() { try { return localStorage.rside === 'visitor' ? 'visitor' : 'human'; } catch { return 'human'; } }
 const isOpen = id => { const b = S.BUILDS[id], ids = b && b.twin ? [id, b.twin] : [id]; return (b && !b.cost) || ids.some(i => unlocked.has(i) || rewards().has(i)); };   // a build and its twin open together
 const streakNow = () => (lastDay === today() || lastDay === yesterday() ? streak : 0);
-const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]), rcarry: JSON.stringify(carry) }); } catch {} };
+const saveStash = () => { try { Object.assign(localStorage, { rstash: stash, rarchive: JSON.stringify(archive), rplate: plate, rstreak: streak, rday: lastDay, rbonus: bonusDay, runlocked: JSON.stringify([...unlocked]), rcarry: JSON.stringify(carry), rread: JSON.stringify([...read]) }); } catch {} };
 // each part stays whole when the line wraps, and the dot stays with the part before it
 const stashLine = () => [`Stash: ${stash} salvage`, carry && `Carrying in: ${carryNames()}`, `Archive ${archive.length}/${S.RELICS.length}`, streakNow() && `${streakNow()}-day streak`, wins && `Wins: ${wins}`]
   .filter(Boolean).map(t => t.replace(/ /g, '\u00a0')).join('\u00a0· ');
@@ -236,12 +241,8 @@ document.getElementById('stash').textContent = stashLine();
 saveStash();
 
 // operator logs, one shown while waiting for each launch: the world the drones fight over
-const LOGS = [
-  'LOG: THE BIRDS CAME BACK TO THE OVERPASS.', "LOG: NOBODY REMEMBERS WHO FIRED FIRST.", 'LOG: A VISITOR RIG STOOD BY THE RIVER ALL NIGHT.',
-  'LOG: FOUND A GARDEN ON A ROOF. LEFT IT ALONE.', 'LOG: THE GATES SOUND LIKE THUNDER WHEN THEY SHUT.', 'LOG: THEIR SHIP STILL BLINKS ABOVE US. NOBODY ANSWERS.',
-  'LOG: THE SHELTER LIGHTS FLICKERED AGAIN.', 'LOG: SOME RIGS HUM WHEN THEY THINK NO ONE IS WATCHING.', 'LOG: WE TRADE WHAT THE DEAD LEFT BEHIND.',
-  'LOG: FLOWERS GROW BEST IN THE CRATERS.',
-];
+// the operator log on the launch screen: your side's lines, and now and then one that reads either way (shared/lore.js)
+const logFor = (n, sd) => { const own = L.LOGS[sd] || L.LOGS.human, all = [...own, ...L.LOGS.either]; return all[n % all.length]; };
 
 // ---------- sound: ZzFX, tiny synthesized effects, no audio files ----------
 const SFX = {   // ZzFX parameter lists: volume, randomness, frequency, attack, sustain, release, shape, curve, slide, ...
@@ -378,7 +379,7 @@ const buildBar = document.getElementById('builds');
 // which side your drone flies for: people in the shelters, or the Visitors in orbit (its look and its builds; everyone fights everyone)
 let side = 'human'; try { if (localStorage.rside === 'visitor') side = 'visitor'; } catch {}
 const sides = {};
-for (const [id, label] of [['human', 'HUMAN SHELTER'], ['visitor', 'VISITOR FLEET']]) {
+for (const [id, label] of [['human', 'SHELTER NINE'], ['visitor', 'THE LAMP']]) {
   const btn = sides[id] = document.createElement('button'); btn.className = 'side';
   btn.innerHTML = `<b>${label}</b>`;
   btn.addEventListener('pointerdown', e => { e.preventDefault(); pickSide(id); });
@@ -651,7 +652,7 @@ class Battle extends Phaser.Scene {
       else if (k === 'e' && e[1] === me) {   // you got out: [e, who, salvage, relics by name, the gear you got out with]
         carry = keepable(e[4]); saveStash();
         if (carry) this.floater(`KEPT FOR NEXT RUN: ${carryNames()}`, '#8ce36a');
-        payout = bank(e[2], e[3] || []);
+        payout = bank(e[2], e[3] || [], (meState() || {}).side || side);
         for (const [t, c] of payout.notes) this.floater(t, c);
         this.cut(0.6, 'EXTRACTED', 0.6); sfx('pickup');
       }
@@ -1064,7 +1065,7 @@ class Battle extends Phaser.Scene {
     const soon = st.next > 0 ? [[`NEXT LAUNCH IN ${st.next}`, 2, '#a89f8e']] : [['WATCHING RIG FEEDS', 1, '#a89f8e']];
     if (st.phase === 'lobby') {   // (the flavour line only if it clears the build picker)
       const ls = [['MATCHMAKING', 3, '#e8b830'], [`LAUNCH IN ${st.next}`, 2, '#ffd27a'], [`STASH: ${stash} SALVAGE  ARCHIVE ${archive.length}/${S.RELICS.length}`, 1, '#bfe8ff']];
-      if (bandY + 24 + 4 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([LOGS[st.match % LOGS.length], 1, '#a89f8e']);
+      if (bandY + 24 + 4 * 24 + 6 < (this.barTop ?? h) - 6) ls.push([logFor(st.match, self.side), 1, '#a89f8e']);
       msg(ls);
     }
     else if (st.phase === 'over') {
@@ -1081,7 +1082,7 @@ class Battle extends Phaser.Scene {
     else if (self.s === 'dead') msg([['SIGNAL LOST', 4, '#ff5a3a'], [`SCORE ${self.score}  ${self.kills} ${self.kills === 1 ? 'KILL' : 'KILLS'}`, 2, '#ffd27a'], [`DOWNED BY ${clean(self.killer)}`, 2, '#e8dcc0'], ['WHAT IT CARRIED LIES IN THE RUINS NOW', 1, '#a89f8e'], ...soon]);
     else if (self.s === 'out') msg([['EXTRACTED', 4, '#8ce36a'], [`SCORE ${self.score}  +${payout ? payout.pay : self.salvage} TO STASH`, 2, '#e8b830'],
       ...(payout ? payout.notes.map(([t, c]) => [t, 1, c]) : []),
-      [self.side === 'visitor' ? 'THE FLEET WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
+      [self.side === 'visitor' ? 'THE LAMP WILL REMEMBER THIS' : 'THE SHELTER WILL REMEMBER THIS', 1, '#c8bca0'], ...soon]);
     else if (self.s === 'spec') msg([['RIGS IN THE FIELD', 3, '#e8b830'], ...soon]);
 
     // a crosshair on the aim stick while it's at rest, so it reads as the fire button
@@ -1138,12 +1139,13 @@ class Sticks extends Phaser.Scene {
 let payout = null;   // what your last extraction paid, for the EXTRACTED screen
 // you got out with salvage and relics: into the stash and the archive. A relic you have pays salvage instead, the
 // day's wanted relic pays extra, the first extraction each day pays double, and DEEP POCKETS pays a quarter more
-function bank(salvage, got) {
+function bank(salvage, got, flew = side) {   // flew: the side you got them out as (the reading you open)
   const notes = [], had = rewards(); let pay = salvage;
   if (had.has('pockets')) pay = Math.round(pay * S.PERKS.pockets.pay);
   if (bonusDay !== today() && pay) { bonusDay = today(); pay *= 2; notes.push(['FIRST OUT TODAY: SALVAGE X2', '#ffd27a']); }
   for (const r of got) {
-    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([`${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
+    const key = r + '|' + flew, fresh = !read.has(key); read.add(key);
+    if (archive.includes(r)) { pay += S.DUPE_PAY; notes.push([fresh ? `${r}: ${flew === 'visitor' ? "THE FLEET'S" : "THE SHELTERS'"} READING, +${S.DUPE_PAY}` : `${r}: HAVE IT, +${S.DUPE_PAY}`, '#bfe8ff']); }
     else {
       archive.push(r); notes.push([`NEW IN ARCHIVE: ${r}`, '#bfe8ff']);
       const set = S.ARCHIVE.find(a => a.relics.includes(r));
@@ -1159,16 +1161,20 @@ function bank(salvage, got) {
 const rewardName = id => { const b = S.BUILDS[id]; return b ? (b.twin ? `${b.name} / ${S.BUILDS[b.twin].name}` : b.name) : S.PERKS[id].name; };   // a build unlocks with its twin
 const archiveEl = document.getElementById('archive');
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// a relic you have: its name, and under it each reading you've opened (tap to read); the other side's waits for a run on that side
+const relicNote = r => `<details><summary>${esc(r)}</summary>${['human', 'visitor'].map(sd => read.has(r + '|' + sd)
+  ? `<p class="rd"><b>${sd === 'visitor' ? 'THE FLEET' : 'THE SHELTERS'}:</b> ${esc(L.RELIC_NOTES[r][sd === 'visitor' ? 'fleet' : 'shelter'])}</p>`
+  : `<p class="rd no"><b>${sd === 'visitor' ? 'THE FLEET' : 'THE SHELTERS'}:</b> ? ? ? (get one out as ${sd === 'visitor' ? 'a Visitor' : 'a person'})</p>`).join('')}</details>`;
 function openArchive() {
   const want = S.wantedOn(today());
   const next = S.PLATING[plate];
   archiveEl.innerHTML = `<button class="x">✕</button><h2>ARCHIVE ${archive.length}/${S.RELICS.length}</h2>
-    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage.</p>
+    <p>Relics come only from vaults. Each set of four unlocks something for good. One you already have pays ${S.DUPE_PAY} salvage. Each relic has two readings, the shelters' and the fleet's: get it out as a person and as a Visitor to read both. Tap a relic to read it.</p>
     <p class="want">WANTED TODAY: ${esc(want)} (+${S.DUPE_PAY * S.WANTED_PAY} salvage)</p>
     <p>Stash ${stash} salvage${streakNow() ? ` · ${streakNow()}-day streak` : ''}${bonusDay !== today() ? ' · first extraction today pays double' : ''}</p>
     ${S.ARCHIVE.map(a => { const n = a.relics.filter(r => archive.includes(r)).length, done = n === 4;
       return `<div class="set${done ? ' done' : ''}"><b>${a.name} ${n}/4</b><i>${done ? 'UNLOCKED' : 'UNLOCKS'}: ${rewardName(a.reward)}${S.PERKS[a.reward] ? ' (' + S.PERKS[a.reward].desc + ')' : ''}</i>
-        ${a.relics.map(r => archive.includes(r) ? `<span>${esc(r)}</span>` : '<span class="no">? ? ?</span>').join('')}</div>`; }).join('')}
+        ${a.relics.map(r => archive.includes(r) ? relicNote(r) : '<span class="no">? ? ?</span>').join('')}</div>`; }).join('')}
     <div class="set"><b>PLATING ${plate}/${S.PLATING.length}</b><i>YOUR RIG STARTS WITH ${S.platingAr(plate)} ARMOR</i>
       ${next ? `<button class="buy"${stash < next.cost ? ' disabled' : ''}>+${next.ar - S.platingAr(plate)} ARMOR: ${next.cost} SALVAGE</button>` : '<span>FULLY PLATED</span>'}</div>`;
   archiveEl.style.display = 'block';
