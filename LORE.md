@@ -4,11 +4,11 @@ It's 2209. Twenty-three years ago a ship came to Earth, and Earth destroyed itse
 
 Then came the war: twelve years of machines fighting machines, human rigs against Visitor rigs. Ten years in, the air on the Visitors' ship ran out, and they came down anyway, to the one place no human would follow them: the wall of a dead city. The war never ended. Both sides ran out.
 
-Now they're neighbors. In the crew posts built into the outside of a sealed city's wall live the people who pilot rigs: humans from the settlements, Visitors from the ship, and a few who'll pilot for anyone. Nobody can walk into the city and live, so they send the war's leftover rigs in by remote, and the rigs fight over what's left. The humans need parts to keep their water clean. The Visitors need parts to keep their air coming, because they can't breathe Earth's.
+Now they're neighbors. In the crew posts built into the outside of a sealed city's wall live crews of pilots, human and Visitor, and every one of them works for whoever pays the most. Nobody can walk into the city and live, so the crews send the war's leftover rigs in by remote, and the rigs fight over what's left. The buyers are the human settlements, who need parts to keep their water clean, and the Visitors' camp, which needs parts to keep their air coming, because they can't breathe Earth's.
 
-Each side believes a story about how this happened. Both stories are honest, and both are wrong about something.
+Each side believes a story about how this happened. Both stories are honest, and both are wrong about something. Every pilot on the wall has heard both.
 
-The player is the keeper of the relay mast on the north wall: a pilot for hire who runs rigs for both sides, and the only person who hears both stories.
+The player is the keeper of the relay mast on the north wall: one more pilot for hire, with a crew, working for whoever pays the most.
 
 This file is the source for everything the game says about its world. The relic stories, voice lines and operator logs below are copied word for word into `shared/lore.js`: change them here first, then there.
 
@@ -45,7 +45,7 @@ What anyone on either side could tell you:
 - The Visitors came down eleven years ago, in the last landers they had, when the air on their ship, the Ember, ran out. The ship is still up there, dark and empty: you can watch it cross the sky every ninety minutes. A Visitor can breathe Earth's air for about an hour before it starts to hurt them, so they live sealed in, on air plants they carried down from the ship, and the plants are wearing out.
 - After the Night came the war. For twelve years, human rigs and Visitor rigs fought over fields, landers, convoys, the sealed city, and at the end, the wall itself. Almost nobody on either side ever saw an enemy face to face. It stopped about eight years ago, when both sides ran out of parts and pilots. Nobody called it off.
 - A rig is a robot about the size of a person, built in its makers' shape and run by remote. The human ones are humanoid: they were the old armies' soldiers. The Visitor ones are shaped like Visitors, a rounded shell with one big eye and long trailing limbs, and they hover: they were colony workers, built to plant. Nobody builds them anymore. Every rig anyone pilots is left over from the war, kept running with parts from the others.
-- The pilots live on the wall. A rig has to be piloted from close by, so everyone who pilots lives in the crew posts built into the outside of the city's wall: Nine's operators on the west wall, other settlements' here and there, the Visitors on the east wall, and free pilots in between.
+- The pilots live on the wall, and work for whoever pays the most. A rig has to be piloted from close by, so every pilot lives with a crew in the posts along the outside of the city's wall. The settlements and the Visitors stopped keeping pilots of their own years ago. They buy what the crews bring out.
 - The only place left to get the parts both sides need, in any amount, is the sealed city. Its wall guns stand down a few minutes at a time, one stretch of wall at a time, for maintenance. That's the only time anything gets in or out alive.
 - So everyone on the wall sends rigs in, strips what they can, and gets out before the wall guns come back on. There isn't enough for everyone, so everyone fights everyone.
 
@@ -61,13 +61,11 @@ You're the keeper of the relay mast on the north wall.
 
 The post has a room under the mast, a workshop, bunks for six, solar panels and its own filtered air, and a crew of four (see People). You took over from the keeper before you, who is gone. The crew stayed. Nobody on either side has met any of you face to face. On the wall channel, the north mast is a voice that takes jobs.
 
-**Why they hire you.** Your link is the best on the wall: no relay, no lag. And you can pilot both kinds of rig, which almost nobody can (see The wall). Sef, the Visitor on your crew, taught you. Both sides are short of good pilots: Nine has more rigs than people who can pilot them well, and the Visitors have more rigs than people left alive.
+**Who you work for.** Whoever pays the most, launch by launch, like every crew on the wall. Most days that's Nine or the Visitors' camp. Your link is the best on the wall, and you can pilot both kinds of rig (Sef, the Visitor on your crew, taught you), so both of them bid for you.
 
-**Why you take the work.** They pay in parts, and you need them. Your panels, filters and batteries are wearing out like everyone else's.
+**Why you take the work.** They pay in parts, and you need them. Your panels, filters and batteries are wearing out like everyone else's, and you have a crew to keep.
 
-**Why you work for both.** Because both pay, and on the wall that's ordinary: free pilots work for whoever pays, and nobody on the wall channel asks. Nine does ask. It won't hire a pilot who works for the Visitors, so nobody at the north mast tells Nine, and nobody tells Nine about Sef. The Visitors know, and hire you anyway.
-
-**Why it matters.** You're the only person alive who hears both sides' stories. When you bring a relic home, the side it belongs to tells you what it is, and the archive is your record of what they said. Nobody else will ever hear both halves. The two sides talk on the wall channel every night, about guns and trades and weather. If they ever say anything true to each other about the Night, it will go through you.
+**What you hear.** Every pilot on the wall hears both sides' stories. Each buyer tells its pilots what its own relics are, and any pilot might work for either buyer on any day. Most pilots believe the story they grew up with, and the rules of the wall keep them from arguing about it. The archive is your record of what you've heard. The buyers back home only ever hear their own side.
 
 The keeper never speaks on screen, and has no face, name or past in the game. Both sides call you "keeper".
 
@@ -115,7 +113,7 @@ Both sides fought over the sealed city too, because it was where the parts were.
 
 Nine saw the landers come down, and sent every rig it had. The wall guns, guarding the posts like the rest of the wall, shot the rigs. Nine tried for two years. That was the last real fighting of the war.
 
-It didn't end with a treaty. It ran out. By the fifteenth year, both sides were down to the rigs they could keep running and the pilots they had left. The settlements' operators had moved into posts of their own on the west wall, because that was the only place left to pilot from, and the fights got smaller, and further apart, and turned into what they are now.
+It didn't end with a treaty. It ran out. By the fifteenth year, both sides were down to the rigs they could keep running and the pilots they had left. The settlements and the Visitors couldn't keep pilots of their own any longer. The pilots who were left, on both sides, moved into the wall's posts, the only place left to pilot from, and started selling to whoever paid. The fights got smaller, and further apart, and turned into what they are now.
 
 **Now.** Since the fighting thinned out, the Visitors have started again, more carefully. For eight years their rigs have been building a camp in the hills east of the city, on the clean ground where the flowers grow thickest: shelters built out of the Ember's landers and decks, each named for the deck it came from, with air plants, water and power. Most of the Visitors live there now. Their pilots live on the east wall, and most of what they salvage goes to the air plants, every load buying a few more weeks of air.
 
@@ -137,9 +135,9 @@ Every rule in the game should either have a real reason in the world or be hones
 ### Getting in
 
 - **A different city every match.** You go in wherever the wall is standing down this time. The wall is long and the city is big, so it's a different sector every launch: a different size, and a different mix of downtown, ruins, yard and plaza. A sector opens rarely, which is why there's still anything left to find.
-- **Picking a side.** You choose whose job to take this launch: Nine's or the Visitors'. You pilot that side's rig, and they pay you for what it brings out.
+- **Picking a side.** You take one buyer's job each launch: Nine's or the Visitors'. You pilot the rig they've paid for, and they pay you for what it brings out.
 - **Everyone drops in together, spread out.** When the guns stand down, the maintenance lifts on that stretch of wall run: up the outside, over, and down into the city. Every rig waiting at the lift doors goes in at once. Both sides have learned the schedule.
-- **How rigs reach the lifts.** Rigs move along the foot of the wall during stand-downs, from post to post, to wherever the next stretch opens. Nine and the Visitors each keep rigs moving around the wall, and yours move from post to post too.
+- **How rigs reach the lifts.** Rigs move along the foot of the wall during stand-downs, from post to post, to wherever the next stretch opens. Every crew keeps its rigs moving around the wall.
 - **Up to eight rigs, and bots fill the rest.** The mast can carry eight links into a sector at once. That's its bandwidth.
 - **Joining late.** For a while after the window opens, the lifts still lower late rigs. Near the end every lift is needed for loads going out, so a late rig waits for the next window.
 
@@ -193,11 +191,11 @@ Every rule in the game should either have a real reason in the world or be hones
 - **Everyone on the pad when the lift comes leaves with it, and being hit doesn't stop it.** It's a freight lift. It takes whatever is on it.
 - **Anyone can ride out with you.** Nothing stops them.
 - **A pad shuts when the window is nearly over.** The lift wouldn't make it before the guns come back.
-- **What you get out goes to your clients.** Nine trucks its loads home from its posts. The Visitors' go to the east wall, and most of it on to the hills.
+- **What you get out goes to whoever paid.** Nine's trucks pick up at the posts during stand-downs. The Visitors' runners carry theirs east, to the hills.
 
 ### Going down, and the other rigs
 
-- **Everyone fights everyone, even their own side.** Rigs run with their transponders off, a habit from the war: a transponder makes you a target. So all anyone sees is another rig. Every rig is a mix of both makes, there's more than one settlement, and some rigs have no one piloting them. There's never enough for everyone, so nobody can afford to guess.
+- **Everyone fights everyone, even rigs working for the same buyer.** Every crew works for itself. Rigs run with their transponders off, a habit from the war: a transponder makes you a target. So all anyone sees is another rig. Every rig is a mix of both makes, there's more than one settlement, and some rigs have no one piloting them. There's never enough for everyone, so nobody can afford to guess.
 - **Nothing tells a bot from a person.** Some rigs are on autopilot (see Secrets).
 - **Bots loot first, then hunt, and head for a pad when they're full.** That's what an autopilot does, and what most operators do anyway.
 - **A downed rig spills its parts and cargo.** Whoever downed it can take them.
@@ -230,7 +228,7 @@ These are how the game is played. Don't write a reason for them into the world:
 
 ## The humans
 
-About eleven hundred people live in Exit Nine. It grew up around a highway interchange after the first year: the overpasses keep the rain off, the dead trucks and buses are houses, and the service station is the market. Nine has a council, a cookhouse, a school in a bus depot, a workshop, and gardens in tubs of clean soil. Its life depends on four water purifiers built out of city machines. Nine's operators live at its two posts on the west wall, three weeks at a time, then come home, because even a shielded post gives you a dose.
+About eleven hundred people live in Exit Nine. It grew up around a highway interchange after the first year: the overpasses keep the rain off, the dead trucks and buses are houses, and the service station is the market. Nine has a council, a cookhouse, a school in a bus depot, a workshop, and gardens in tubs of clean soil. Its life depends on four water purifiers built out of city machines. Nine has no pilots of its own anymore. It buys from the crews on the wall, and its trucks go out to the posts during stand-downs. Every year a few of Nine's young people go to work on the wall, and most come home after a few years, because even a shielded post gives you a dose.
 
 Nine trades with the other settlements along the highway when they're still answering, and competes with them for the city when they are.
 
@@ -244,7 +242,7 @@ Nine trades with the other settlements along the highway when they're still answ
 
 ## The Visitors
 
-Fewer than four hundred people survived the Night aboard the Ember. About three hundred are left. They came down eleven years ago, when the ship's air ran out (see What really happened). Their pilots live in the crew posts on the east wall, in double shifts. Everyone else lives in the camp in the hills, in shelters named for the decks they were built from. Anyone old enough pilots rigs. They brought the lamps of their dead down with them, and hung them in a corridor again; when someone dies, their lamp is hung with the others. The corridor is long.
+Fewer than four hundred people survived the Night aboard the Ember. About three hundred are left. They came down eleven years ago, when the ship's air ran out (see What really happened). Their pilots crew the posts on the east wall, in double shifts, and sell to whoever pays the most, like everyone on the wall. The camp usually pays most, because it pays in what a Visitor post needs to breathe. Everyone else lives in the camp in the hills, in shelters named for the decks they were built from. Anyone old enough pilots rigs. They brought the lamps of their dead down with them, and hung them in a corridor again; when someone dies, their lamp is hung with the others. The corridor is long.
 
 **Why they need air.** A Visitor can breathe Earth's air for about an hour before it starts to hurt them: it has too little of what they need. So they live sealed in, on air from the plants they carried down from the Ember, and the plants are old. They eat filters, pumps, copper and catalyst. Every load from the city buys time.
 
@@ -262,21 +260,9 @@ Fewer than four hundred people survived the Night aboard the Ember. About three 
 
 The sealed city's wall is about sixty kilometers around, with forty crew posts along its outside. Every post is somebody's.
 
-**The crews.** Nobody holds a post alone. A window can open at any hour, day or night, and a post needs people for all of it:
+**The crews.** Nobody holds a post alone. A window can open at any hour, so a post needs pilots in shifts, a mechanic to rebuild rigs between windows, someone on the board to run the mast and the radio, someone to keep the air, water and power going, and runners, who go out in suits during stand-downs to walk rigs to the lifts and meet the buyers. Runners take most of a post's dose, and count it. A crew is four to ten people who have lived in a few small rooms together for years.
 
-- **Pilots,** who sit in the chairs and run the rigs. Most posts have two or three, in shifts.
-- **A mechanic,** who rebuilds rigs between windows. A rig comes home shot to pieces, or doesn't come home, and the next window may be hours away.
-- **The board,** one person who runs the post's mast and radio: keeps the links up during a window, watches the schedule, and talks on the wall channel.
-- **Someone on the plant,** who keeps the post's air, water and power going. At a Visitor post, this is the most important job there is.
-- **Runners,** who go out in suits during stand-downs: walk rigs to the lift doors, meet the trucks, carry trades. Runners take most of a post's dose. They count it, and when it reaches the line, they stop, and someone new has to start.
-
-A crew is four to ten people. Most crews have lived in a few small rooms together for years, and know each other better than they know anyone back home.
-
-- **The west wall: Nine.** Nine keeps two posts, a few hours down the highway from the interchange, each with a crew of eight in three-week shifts. Nine's trucks bring rigs, food and water in during stand-downs, and take parts home.
-- **Other settlements.** Exit Two, Exit Six and the dam each keep a post. Exit Four kept one too. It went quiet, and nobody has gone to look.
-- **The east wall: the Visitors.** Nine posts, the ones nearest the hills, taken the season they came down. Their crews are five or six, in double shifts, because there aren't enough of them for more.
-- **Free posts.** The rest belong to whoever holds them: crews who left their settlements, survivors of settlements that went quiet, people who'd rather work for themselves. They pilot for whoever pays. Some posts are empty. Some have rigs walking out of them with nobody inside (see Secrets).
-- **The north mast.** Yours, and your crew's.
+**Who lives there.** Human crews, mostly from the settlements along the highway, on the west and north walls. Visitor crews on the east wall, nearest the hills, in the posts they took the season they came down. A few mixed crews, like yours. Every crew works for whoever pays the most. Some posts are empty. Exit Four's crew went quiet, and nobody has gone to look. Some posts have rigs walking out of them with nobody inside (see Secrets).
 
 **Getting around.** Nobody stays in the open near the wall for long: a day outside is a lethal dose, and the wall guns shoot anything near the wall that isn't on their schedule. People move during stand-downs, fast, in suits, along the foot of the wall. Rigs move the same way, post to post, to wherever the next window opens.
 
@@ -284,13 +270,13 @@ A crew is four to ten people. Most crews have lived in a few small rooms togethe
 
 **The rules of the wall.** Nobody wrote them down. Everybody keeps them.
 
-- Nobody asks who you pilot for.
+- Nobody asks who you're piloting for today.
 - Nobody talks about the Night on the wall channel. It's the one thing that gets a post cut off.
 - A crate left open at a post's lift doors means trade: take what's in it, leave something worth as much.
 - When a post goes quiet, the next post along checks on it at the next stand-down.
 - What happens in the city stays in the city. A pilot whose rig shot yours this afternoon will still answer you on the channel tonight.
 
-**Pilots who work both kinds of rig.** A rig is built in its makers' shape, and a pilot works it like their own body. A human piloting a Visitor rig has to learn to hover, and to reach with limbs they don't have; a Visitor piloting a human rig has to learn to walk. It takes years, and most pilots never try. The few who can are worth a lot to both sides, and both sides trust them least. The keeper is one. There are others (see Secrets).
+**Pilots who work both kinds of rig.** A rig is built in its makers' shape, and a pilot works it like their own body. A human piloting a Visitor rig has to learn to hover, and to reach with limbs they don't have; a Visitor piloting a human rig has to learn to walk. It takes years, and most pilots never try. The few who can are worth a lot to both sides, and both sides trust them least. The keeper is one.
 
 ## The Seal
 
@@ -326,20 +312,19 @@ The flowers grow best in the craters, and thickest in the hills east of the city
 - **Oren** (human). Runs the board. The oldest of the crew, and the only one who was at the mast before the last keeper. Quiet, careful, and fond of you in a way he doesn't show. He won't talk about the keeper before you.
 - **Bea** (human). The mechanic. From Exit Six, where her family still lives. She rebuilds every rig you lose, and tells you about it.
 - **Tomas** (human). The runner. Goes out in a suit every stand-down, and keeps his dose count on the wall by his bunk in pencil. It's getting close to the line.
-- **Sef** (Visitor). Keeps the post's air, water and power. Sef left the east wall in the second year after the Visitors came down, to learn how the north mast's relay works, and stayed. Sef taught the keeper to pilot Visitor rigs. Sef has never set foot outside the post, and Nine doesn't know Sef exists.
+- **Sef** (Visitor). Keeps the post's air, water and power. Sef left the east wall in the second year after the Visitors came down, to learn how the north mast's relay works, and stayed. Sef taught the keeper to pilot Visitor rigs. Sef has never set foot outside the post.
 
 **The voices on the link.** One person on each side gives the keeper jobs. Players hear them on every launch (see The voices).
 
-- **Hale** (human). Nine's dispatcher. On the Night, Hale was the late-night host at WKRL 88.1, and the last broadcast is Hale's voice. Hale ran Nine's radio room through the war, dispatching rigs, and hasn't broadcast a word since the Night. Warm, tired, and loyal to the council, without knowing what the council knows.
-- **Ixil** (Visitor). The oldest of the Visitors. Ixil was on watch the night the warhead hit, and came down on the last lander. Ixil has never met a human face to face, only their fire, and their voices on the wall channel. Ixil's hands are too slow to pilot well now, so Ixil keeps the east wall's schedule and hires the keeper. Ixil has heard ten thousand human songs, and asks about them. Ixil voted against the landing at Four, and has never said so since.
+- **Hale** (human). Nine's buyer. On the Night, Hale was the late-night host at WKRL 88.1, and the last broadcast is Hale's voice. Hale ran Nine's radio room through the war, dispatching rigs, and now posts Nine's jobs on the wall channel. Hale buys from Visitor crews when they're cheaper, and doesn't tell the council. Hale hasn't broadcast a word to Nine since the Night. Warm, tired, and loyal to the council, without knowing what the council knows.
+- **Ixil** (Visitor). The oldest of the Visitors. Ixil was on watch the night the warhead hit, and came down on the last lander. Ixil has never met a human face to face, only their fire, and their voices on the wall channel. Ixil's hands are too slow to pilot well now, so Ixil buys for the camp and posts its jobs. Ixil has heard ten thousand human songs, and asks about them. Ixil voted against the landing at Four, and has never said so since.
 
 **Operators.** The other named people the archive mentions. All of them also turn up in matches as rigs on the relay. Whether anyone is piloting them is never said.
 
-- **Kade** (human). Nine's most experienced operator, in his forties. He piloted rigs for Nine all through the war. He found the Visitor seed pod in the yard. He's sure the Visitors are the enemy, and he can't explain anything he's found.
-- **Juno** (human). A young operator who was born after the Night. She keeps a private log about a Visitor rig she keeps seeing at the river. She has found her own name woven into a Visitor wreck.
+- **Kade** (human). The most experienced pilot on the west wall, in his forties. He piloted rigs for Nine all through the war. He takes the Visitors' jobs when they pay more, like everyone, and hates it. He found the Visitor seed pod in the yard. He's sure the Visitors are the enemy, and he can't explain anything he's found.
+- **Juno** (human). A young pilot on Kade's crew, born after the Night. She keeps a private log about a Visitor rig she keeps seeing at the river. She has found her own name woven into a Visitor wreck.
 - **Thessa** (Visitor). Tends Deck Seven, one of the shelters in the camp, where the air is getting thin, and pilots from the east wall for air plant parts. She piloted rigs in the war when she was young. She wants the Visitors to stop hiding in the hills and live in the open, whatever the risk. She weaves the name of every human operator she shoots down into the cloth of her own rig, the way the Visitors mark their own dead.
 
-- **Wren** (free pilot). Holds a free post on the south wall with a crew of four. Nine's best hired pilot, and the only one who has never once come to a lift door for pay: Wren leaves a list, and Nine leaves the parts. None of Wren's crew comes out either. Wren talks on the wall channel more than anyone, and pilots human rigs better than anyone at Nine.
 
 The other names in the game's operator pool (Rook, Vex, Pike, Moss, Sable, Ash, Oro, Quill, Ume) are call signs, and could be anyone on either side. A call sign on the relay tells you nothing about who's behind it.
 
@@ -352,7 +337,6 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Sable, Ash, 
 - **Bea:** Exit Six asks her to come home. She stays one more season.
 - **Tomas:** reaches the line on his dose count, and has to stop running. The crew has to find someone new to go outside.
 - **Sef:** Ixil asks Sef to come back to the east wall. Sef doesn't.
-- **Wren:** Nine asks to meet Wren at a lift door. Wren doesn't come. Wren asks the keeper to carry the parts instead.
 - **Juno:** keeps seeing the river rig. Finds her name. Learns to tie a name in thread, and leaves Thessa's in a wreck.
 - **Thessa:** Deck Seven is sealed, and she moves to Deck Four. She argues for moving into the open, and loses. She stops firing at the rig by the river. She finds her own name tied into a wreck, in a hand that isn't one of theirs.
 
@@ -370,11 +354,9 @@ The other names in the game's operator pool (Rook, Vex, Pike, Moss, Sable, Ash, 
 6. **There are almost no Visitors left.** The humans imagine thousands behind the east wall. It's about three hundred people, piloting rigs in double shifts. *Visitors:* the family cord, the deck three key, the shuttle list, Thessa's log. *Humans:* nothing. The humans have no way to know.
 7. **Some rigs have no one behind them.** Every rig has an autopilot that keeps looting and heads for a lift when the link drops, so a lost rig can still come home. When an operator dies, nobody always remembers to shut their rig down. Some rigs in the city have been running on their own for years, and a few of them are still running orders from the war. *Both:* the logs about rigs that kept going. *Humans:* the headset. *Visitors:* the cold star-lamp.
 8. **The two clocks.** Even with the parts, the Visitors' air plants will give out in about forty years, sooner if the parts stop coming. Nine's purifiers will fail in about the same time. When they do, Nine will need clean ground, and the only clean ground is where the flowers grow, in the hills, where the Visitors have built their camp. Neither side knows the other's deadline. *Humans:* the purifier logs. *Visitors:* the air plant logs.
-9. **Nine doesn't know the keeper works for the Visitors, or that one of the keeper's crew is a Visitor.** Nine hires free pilots only if they don't. The whole crew keeps it from Nine. The Visitors know, and hire you anyway. Ixil suspects you work for Nine too, and has never asked: on the wall, nobody asks. The player knows from the first launch; the characters may never know.
-10. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. *Humans:* the field note, the log about Grandpa. *Visitors:* the landing party, the landing lamp, Ixil's line about the six, the greeting horn.
-11. **Most of the Visitors don't live on the wall.** Nine thinks they're all behind the east wall. For eight years they've been building a camp in the hills east of the city, out of parts from the city, on the clean ground Nine will one day need, and most of them live there now. *Humans:* the log about lights in the hills. *Visitors:* the log about the camp, the voice line about the hills.
-12. **The war started over a farm.** Nine teaches that the Visitors landed machines in the hills to build a base. They were clearing ground and planting, the way the colony was planned. *Humans:* Kade's report, the war order. *Visitors:* the field log, the seed case.
-13. **Wren's crew are Visitors.** Wren and the four who live with Wren left the east wall in the third year after the Visitors came down, after an argument nobody on the east wall will talk about. Wren learned to walk a human rig from the war's wrecks, and pilots for Nine because Nine pays in the copper and filters their air needs. None of them comes to a lift door, because a Visitor can't hide in a suit. *Humans:* the log about Wren's list. *Visitors:* the log about Wren.
+9. **The landing at Four was a greeting.** Nine teaches it as the day Four drove off an invasion. It was six people with no weapons, sounding the horn their ancestors built to say hello. *Humans:* the field note, the log about Grandpa. *Visitors:* the landing party, the landing lamp, Ixil's line about the six, the greeting horn.
+10. **Most of the Visitors don't live on the wall.** Nine thinks they're all behind the east wall. For eight years they've been building a camp in the hills east of the city, out of parts from the city, on the clean ground Nine will one day need, and most of them live there now. *Humans:* the log about lights in the hills. *Visitors:* the log about the camp, the voice line about the hills.
+11. **The war started over a farm.** Nine teaches that the Visitors landed machines in the hills to build a base. They were clearing ground and planting, the way the colony was planned. *Humans:* Kade's report, the war order. *Visitors:* the field log, the seed case.
 
 ### The open question
 
@@ -396,7 +378,7 @@ Canon doesn't answer this yet, on purpose. Don't answer it before the two clocks
 >
 > On the Night of Two Suns, the alien ship arrived, and the cities burned. We call them the Visitors because we never learned what they call themselves. Their ship was crippled that night. It's still up there, empty: you can watch it cross the sky. What's left of them came down at the east wall, and Nine's rigs kept them there.
 >
-> If you work at the posts: you will hear them on the wall channel. Don't answer.
+> If you go to work on the wall: you will hear them on the wall channel. Don't answer.
 >
 > Do not go into the cities. The dust will kill you. The Seal will kill you sooner. Do not drink from the ground. Drink from the purifiers. The purifiers work because operators bring back parts.
 >
@@ -717,7 +699,7 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
     LOG: MY RIG HAS NINETEEN KILL MARKS FROM THE WAR. NONE OF THEM ARE MINE.
     LOG: TRUCK DRIVER SAYS SHE SAW LIGHTS IN THE HILLS EAST OF THE CITY.
     LOG: A VISITOR SAID GOOD NIGHT ON THE WALL CHANNEL. NOBODY ANSWERED.
-    LOG: WREN LEFT A LIST AT THE LIFT DOOR AGAIN. NEVER COMES OUT.
+    LOG: THE CAMP PAID IN COPPER. WE TOOK THE JOB.
     LOG: RIG 6 CAME BACK FULL. NOBODY WAS RUNNING IT.
 
 **Visitors**
@@ -737,7 +719,7 @@ One line each, shown on the launch screen: what the keeper overhears on the rela
     LOG: THE YELLOW WATCHERS OPEN THE DOOR, THEN SHOOT WHOEVER USES IT.
     LOG: THE RIG WAS STILL LOOTING WHEN WE FOUND ITS OPERATOR.
     LOG: THE EMBER WENT OVER TONIGHT. NOBODY ON IT NOW.
-    LOG: WREN WALKS THEIR RIGS BETTER THAN THEY DO. WE LEAVE IT.
+    LOG: NINE PAID MORE TODAY. WE FLEW FOR NINE.
     LOG: A HUMAN POST LEFT FILTERS IN AN OPEN CRATE. WE LEFT COPPER.
 
 **Either side**
@@ -780,7 +762,6 @@ Threads that are set up and not paid off. Seasons move them, one at a time, and 
 - **Exit Four.** It called once and went quiet. Its rigs might still be on the relay.
 - **The river rig.** The Visitor rig Juno keeps seeing at the river. It could be Thessa. It could be nobody.
 - **A first message.** The Visitors talked once, before the Night, and nobody who needed to hear it did. They broadcast for a year after, and nobody was listening. After Four, they stopped. The keeper is the only one who could carry a message now.
-- **Wren.** Nine's best hired pilot has never been seen. Someday Nine will insist.
 - **The camp in the hills.** Someday Nine will find it, and the last time Nine found Visitor machines in the hills, it started a war.
 - **Who changed the wall's schedule.** See The open question.
 - **Rigs with no one behind them.** How many are there? Is Kade still alive?
@@ -799,4 +780,4 @@ Threads that are set up and not paid off. Seasons move them, one at a time, and 
 - **Plain words.** No made-up words where a real one works. The Visitors aren't mystical: they're tired, practical people who learned English off the radio. If a sentence needs reading twice, rewrite it.
 - **No winks.** Don't hint at a secret with a knowing aside to the player. Let the gap between two honest halves do it.
 - **The keeper never speaks, and is never described.** Write what the keeper hears, not what the keeper thinks. The crew can talk to the keeper; the keeper never answers on screen.
-- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the war", "the Seal", "Nine", "the east wall". Everyone on the wall says "posts", "the wall channel", "free pilots" and "stand-down". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the camp". Nobody says "aliens".
+- **Names:** both sides call the player "keeper". Humans say "the Visitors", "the ship", "the Night", "the war", "the Seal", "Nine", "the east wall". Everyone on the wall says "posts", "crews", "the wall channel" and "stand-down". Visitors say "we", "the humans", "the shore", "home", "the Ember", "the yellow watchers", "the camp". Nobody says "aliens".
