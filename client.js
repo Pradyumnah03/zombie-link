@@ -529,6 +529,58 @@ function updateLoot(self, st, at) {
   equipBtn.textContent = (cur ? 'SWAP FOR ' : 'EQUIP ') + g.name + (TOUCH ? '' : ' [E]');
 }
 
+// ---------- one texture for the world's sprites ----------
+// Drones, guns, crates, loot and walls are all painted on canvases. Each used to be its own texture, and on a
+// phone Phaser batches only sprites that share one (render.autoMobileTextures: one texture a draw), so a city
+// cost ~450 draw calls a frame. They're packed into shared 2048-pixel pages instead: a whole street of walls and
+// the drones between them is a handful of draws. A new sprite uploads only its own corner of the page.
+const ATLAS = 2048, ATLAS_PAD = 2;   // (transparent pixels around each sprite, so a neighbour never bleeds in)
+let atlasPages = 0;   // texture keys stay unique if the scene starts again
+class Atlas {
+  constructor(scene) { this.scene = scene; this.pages = []; this.frames = new Map(); }
+  // the texture key and frame for a canvas, packed the first time its key is asked for
+  get(key, canvas) {
+    let f = this.frames.get(key); if (f) return f;
+    const w = canvas.width + 2 * ATLAS_PAD, h = canvas.height + 2 * ATLAS_PAD;
+    if (w > ATLAS || h > ATLAS || !canvas.width || !canvas.height) {   // too big to pack (or empty): a texture of its own
+      if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, canvas);
+      f = { tex: key, frame: undefined }; this.frames.set(key, f); return f;
+    }
+    let pg = this.pages[this.pages.length - 1];
+    if (pg && pg.x + w > ATLAS) { pg.x = 0; pg.y += pg.row; pg.row = 0; }   // the next shelf
+    if (!pg || pg.y + h > ATLAS) pg = this.page();
+    const x = pg.x + ATLAS_PAD, y = pg.y + ATLAS_PAD;
+    pg.ct.context.drawImage(canvas, x, y);
+    pg.ct.add(key, 0, x, y, canvas.width, canvas.height);
+    this.upload(pg, canvas, x, y);
+    pg.x += w; pg.row = Math.max(pg.row, h); pg.used += w * h;
+    f = { tex: pg.key, frame: key }; this.frames.set(key, f); return f;
+  }
+  page() {
+    const key = `atlas${++atlasPages}`, ct = this.scene.textures.createCanvas(key, ATLAS, ATLAS);
+    ct.refresh();
+    const pg = { key, ct, x: 0, y: 0, row: 0, used: 0 }; this.pages.push(pg); return pg;
+  }
+  // just the new sprite's rectangle to the GPU (the whole page would be 16 MB a time). Phaser's canvas textures are
+  // stored flipped, so the rectangle's y counts from the bottom; its own wrappers bind and set the unpack flags, so
+  // what it thinks is bound stays true. Without WebGL the canvas renderer draws from the page canvas as it is.
+  upload(pg, canvas, x, y) {
+    const r = this.scene.game.renderer, gl = r.gl, tw = pg.ct.source[0].glTexture;
+    if (!gl || !tw) return;
+    if (!r.glTextureUnits || !r.glWrapper) { pg.ct.refresh(); return; }
+    r.glTextureUnits.bind(tw, 0);
+    r.glWrapper.updateTexturing({ texturing: { flipY: tw.flipY, premultiplyAlpha: tw.pma } });
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, tw.flipY ? ATLAS - y - canvas.height : y, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  }
+  // how full the pages are (0..n): a new city starts the atlas again once it's past a page or so of old walls
+  get fill() { return this.pages.reduce((a, pg) => a + pg.used / (ATLAS * ATLAS), 0); }
+  reset() {
+    for (const pg of this.pages) this.scene.textures.remove(pg.key);
+    for (const [k, f] of this.frames) if (f.frame === undefined) this.scene.textures.remove(k);
+    this.pages = []; this.frames.clear();
+  }
+}
+
 // ---------- the scene ----------
 class Battle extends Phaser.Scene {
   constructor() { super('battle'); }
@@ -561,6 +613,7 @@ class Battle extends Phaser.Scene {
     // object pools, refilled every frame: images and text in each layer
     this.pools = { wimg: [], wtxt: [], htxt: [], wgfx: [] };
     this.wallImgs = []; this.wallU = 0; this.mapKey = '';
+    this.atlas = new Atlas(this);
     this.camX = 0; this.camY = 0; this.camSet = false;
     this.seen = {}; this.shots = []; this.rings = []; this.decals = []; this.casings = []; this.flashT = {}; this.leadX = 0; this.leadY = 0; this.lastShot = {}; this.hitMark = 0; this.cutT = -1e9; this.cutLen = 1; this.cutLabel = ''; this.cutPow = 0; this.prevS = ''; this.kickT = -1e9; this.kickX = 0; this.kickY = 0; this.kickLen = 1; this.hurtT = -1e9;
 
@@ -602,10 +655,10 @@ class Battle extends Phaser.Scene {
 
   // ---- pooled drawing helpers ----
   img(key, canvas, x, y, depth) {
-    if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
+    const f = this.atlas.get(key, canvas);
     const pool = this.pools.wimg; let o = pool[this.ni++];
-    if (!o) { o = this.add.image(0, 0, key); this.world.add(o); pool.push(o); }
-    if (o.texture.key !== key) o.setTexture(key);
+    if (!o) { o = this.add.image(0, 0, f.tex, f.frame); this.world.add(o); pool.push(o); }
+    if (o.texture.key !== f.tex || (f.frame !== undefined && o.frame.name !== f.frame)) o.setTexture(f.tex, f.frame);
     return o.setPosition(x, y).setOrigin(Math.round(canvas.width / 2) / canvas.width, 1).setDepth(depth).setVisible(true);
   }
   text(layer, s, x, y, sc, col, align = 'left', depth = 1e6 + 1) {
@@ -749,11 +802,15 @@ class Battle extends Phaser.Scene {
   }
   buildWalls(U) {
     if (this.wallU === U && this.wallImgs.length === walls.length) return;
-    for (const o of this.wallImgs) { const k = o.texture.key; o.destroy(); this.textures.remove(k); }
+    for (const o of this.wallImgs) o.destroy();
+    if (this.atlas.fill > 0.6) {   // last cities' walls fill the pages: start them again (the pooled sprites pick theirs up again as they're drawn)
+      for (const o of this.pools.wimg) o.setTexture('__DEFAULT').setVisible(false);
+      this.atlas.reset();
+    }
+    this.wallN = (this.wallN || 0) + 1;   // (each build's walls are packed afresh: their colours follow the city's districts)
     this.wallImgs = walls.map((wl, i) => {
-      const c = wallCanvas(wl, U), key = `wall${i}@${U}@${wl.x},${wl.y}`;
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, c);
-      const o = this.add.image(Math.round(wl.x / U), Math.round(wl.y / U) - c.F, key).setOrigin(0, 0).setDepth((wl.y + wl.h) / U);
+      const c = wallCanvas(wl, U), f = this.atlas.get(`wall${this.wallN}:${i}`, c);
+      const o = this.add.image(Math.round(wl.x / U), Math.round(wl.y / U) - c.F, f.tex, f.frame).setOrigin(0, 0).setDepth((wl.y + wl.h) / U);
       this.world.add(o); return o;
     });
     this.wallU = U;
@@ -1243,18 +1300,39 @@ class Battle extends Phaser.Scene {
 // Left: move (how far you push is how fast). Right: drag to aim and fire; a tap fires the way you face.
 const STICK_R = 56, STICK_IN = 24, STICK_UP = 40;   // stick radius; its gap from the side and from the bottom
 const stickAt = (w, h) => ({ lx: STICK_IN + STICK_R, rx: w - STICK_IN - STICK_R, y: h - STICK_UP - STICK_R, top: h - STICK_UP - 2 * STICK_R });
+// a circle (filled or not) with a stroke centred on its edge, painted once as an image. Phaser traces a stroked circle
+// again every frame, and the five on screen cost a phone more than every wall in view. Painted pixel by pixel,
+// unsmoothed, like the shape it stands in for (fill: null for a bare ring)
+function ring(scene, r, fill, fa, lw, stroke, sa) {
+  const key = `ring${r}-${fill}-${fa}-${lw}-${stroke}-${sa}`;
+  if (!scene.textures.exists(key)) {
+    const S = 2 * Math.ceil(r + lw) + 2, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'), im = g.createImageData(S, S), d = im.data, rgb = v => [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    const F = rgb(fill || 0), T = rgb(stroke);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const at = Math.hypot(i + 0.5 - S / 2, j + 0.5 - S / 2);
+      let a = 0, col = F;
+      if (fill !== null && at <= r) a = fa;
+      if (Math.abs(at - r) <= lw / 2) { const na = sa + a * (1 - sa); col = T.map((v, k) => (v * sa + F[k] * a * (1 - sa)) / na); a = na; }   // the stroke over the fill
+      const o = (j * S + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = Math.round(a * 255);
+    }
+    g.putImageData(im, 0, 0); scene.textures.addCanvas(key, c);
+  }
+  return scene.add.image(0, 0, key);
+}
+
 class Sticks extends Phaser.Scene {
   constructor() { super({ key: 'sticks', active: true }); }
   create() {
     if (!TOUCH) return;
     const stick = (fill, thumb) => new VirtualJoyStick(this, { radius: STICK_R, forceMin: 0,
-      base: this.add.circle(0, 0, STICK_R, fill, 0.16).setStrokeStyle(3, fill, 0.4), thumb: this.add.circle(0, 0, 24, thumb, 0.4).setStrokeStyle(3, thumb, 0.9) });   // see-through: a sentry or rig under your thumb still shows
+      base: ring(this, STICK_R, fill, 0.16, 3, fill, 0.4), thumb: ring(this, 24, thumb, 0.4, 3, thumb, 0.9) });   // see-through: a sentry or rig under your thumb still shows
     this.move = stick(0xe8c896, 0xe8b830);
     this.move.on('update', () => {
       const t = this.move.touchCursor, f = Math.min(1, t.force / STICK_R);
       mv.dx = t.force ? Math.cos(t.rotation) * f : 0; mv.dy = t.force ? Math.sin(t.rotation) * f : 0;
     });
-    this.fireRing = this.add.circle(0, 0, Math.round(STICK_R * FIRE)).setStrokeStyle(2, 0xff7850, 0.45);   // past this ring, the aim stick fires
+    this.fireRing = ring(this, Math.round(STICK_R * FIRE), null, 0, 2, 0xff7850, 0.45);   // past this ring, the aim stick fires
     this.aim = stick(0xff7850, 0xff5a3a);
     this.aim.on('pointerdown', () => { aiming = false; });
     this.aim.on('update', () => {

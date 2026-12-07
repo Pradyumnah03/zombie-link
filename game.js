@@ -96,7 +96,7 @@ async function init() {
   await S.initPhysics();
   const rn = await import('recast-navigation');
   await rn.init();
-  Recast = { NavMeshQuery: rn.NavMeshQuery, ...(await import('@recast-navigation/generators')) };
+  Recast = { NavMeshQuery: rn.NavMeshQuery, importNavMesh: rn.importNavMesh, ...(await import('@recast-navigation/generators')) };
   globalThis.window ??= globalThis;   // the behavior tree's id helper looks for window.crypto
   BT = await import('phaser4-rex-plugins/plugins/logic/behaviortree/index.js');
   // rex's gashapon draws crate loot from a shuffled bag. It imports Phaser for one helper, and Phaser can't
@@ -110,7 +110,11 @@ async function init() {
 // so the same seed replays the same match (the balance tool, and "a bot got stuck" reports)
 const seeded = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 0, withSeal = true } = {}) {   // withSeal: false, a city with no sentries (the rules tests)
+// the navigation mesh's settings (navworker.js builds with the same ones)
+const NAV = { cs: 6, ch: 2, walkableRadius: 2 /* cells: 12 units, just over a drone's radius (10) */, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
+  maxEdgeLen: 200, maxSimplificationError: 1.3, minRegionArea: 4, mergeRegionArea: 20, maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1 };
+// buildNav: (pos, idx, NAV) => Promise<Uint8Array>, a navigation mesh built off this thread (navworker.js); without it the mesh is built here
+function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 0, withSeal = true, buildNav = null } = {}) {   // withSeal: false, a city with no sentries (the rules tests)
   let random = seeded(seed), matchSeed = seed, lootBag = null;
   let nextItem = 1;
   // loot lands on open ground: anything that would fall inside a wall is moved just clear of it
@@ -231,14 +235,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   const inWall = (x, y, pad = 0) => walls.some(w => x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);
   const inSolid = (x, y, pad = 0) => walls.some(w => !S.seeThrough(w) && x > w.x - pad && x < w.x + w.w + pad && y > w.y - pad && y < w.y + w.h + pad);   // what stops a shot
   // ---------- collision (Rapier) and navigation (Recast), rebuilt for each new city ----------
-  let phys = null, nav = null, navMesh = null;
+  let phys = null, nav = null, navMesh = null, building = null;   // building: a new city waiting for its navigation mesh
   const blocked = (a, b) => S.lineBlocked(phys, a, b);   // can a see b, or is a wall in the way?
-  function buildWorld() {
-    if (phys) phys.world.free();
-    phys = S.makeWorld(walls);
-    for (const p of [...Object.values(players), ...sentries]) p.col = p.state === 'in' ? S.addDrone(phys, p.x, p.y, p) : null;
-    // the navigation mesh: the city as 3D boxes standing on a floor (map x, y is Recast's x, z)
-    if (nav) { nav.destroy(); navMesh.destroy(); }
+  // the navigation mesh's input: the city as 3D boxes standing on a floor (map x, y is Recast's x, z)
+  function navGeometry() {
     const half = Math.max(size / 2, ...walls.map(w => Math.max(Math.abs(w.x), Math.abs(w.y), Math.abs(w.x + w.w), Math.abs(w.y + w.h))));
     const pos = [], idx = [], H = 40;
     pos.push(-half, 0, -half, half, 0, -half, half, 0, half, -half, 0, half); idx.push(0, 2, 1, 0, 3, 2);
@@ -248,10 +248,21 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
       idx.push(b + 4, b + 6, b + 5, b + 4, b + 7, b + 6, b, b + 1, b + 5, b, b + 5, b + 4, b + 1, b + 2, b + 6, b + 1, b + 6, b + 5,
         b + 2, b + 3, b + 7, b + 2, b + 7, b + 6, b + 3, b, b + 4, b + 3, b + 4, b + 7);
     }
-    const r = Recast.generateSoloNavMesh(pos, idx, { cs: 6, ch: 2, walkableRadius: 2 /* cells: 12 units, just over a drone's radius (10) */, walkableHeight: 5, walkableClimb: 1, walkableSlopeAngle: 45,
-      maxEdgeLen: 200, maxSimplificationError: 1.3, minRegionArea: 4, mergeRegionArea: 20, maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1 });
-    if (!r.success) throw new Error('navmesh: ' + r.error);
-    navMesh = r.navMesh; nav = new Recast.NavMeshQuery(navMesh);
+    return { pos, idx };
+  }
+  // bytes: the mesh already built (exported) by a worker; without them it's built here (about 100 ms for a city)
+  function buildWorld(bytes) {
+    if (phys) phys.world.free();
+    phys = S.makeWorld(walls);
+    for (const p of [...Object.values(players), ...sentries]) p.col = p.state === 'in' ? S.addDrone(phys, p.x, p.y, p) : null;
+    if (nav) { nav.destroy(); navMesh.destroy(); }
+    if (bytes) navMesh = Recast.importNavMesh(bytes).navMesh;
+    else {
+      const { pos, idx } = navGeometry(), r = Recast.generateSoloNavMesh(pos, idx, NAV);
+      if (!r.success) throw new Error('navmesh: ' + r.error);
+      navMesh = r.navMesh;
+    }
+    nav = new Recast.NavMeshQuery(navMesh);
   }
   // the corners of a walkable path from a to b (empty if there's none)
   function pathTo(a, b) {
@@ -438,7 +449,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
   }
 
   // ---------- a new match: fresh ruins and crates, everyone drops in ----------
-  function newMatch() {
+  function newMatch(offThread = false) {   // offThread: with buildNav, the mesh is built elsewhere (only from update(): a caller outside gets its city at once)
     matchNo++;
     matchSeed = (seed + Math.imul(matchNo - 1, 0x9e3779b9)) >>> 0; random = seeded(matchSeed);   // each match has its own seed (the first uses the room's seed as is, so SEED=<a logged seed> replays that match)
     // crate gear comes from a shuffled bag (rex gashapon): every piece turns up before any repeats
@@ -446,7 +457,26 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     size = sizeFor(Object.keys(players).length);
     const half = size / 2;
     sentries = [];   // (the old city's sentries go with its physics world)
-    walls = makeWalls(half); buildWorld();
+    walls = makeWalls(half);
+    if (offThread && buildNav) {   // the mesh is built on another thread; update() finishes the match on the step after it's back,
+      const b = building = { bytes: null, failed: false };   // so a new city doesn't stall every other room on this server
+      const { pos, idx } = navGeometry();
+      b.done = buildNav(pos, idx, NAV).then(bytes => { b.bytes = bytes; }, err => { console.error('navmesh worker:', err.message || err); b.failed = true; });
+      return;
+    }
+    finishMatch(null);
+  }
+  // a new city with its mesh built off this thread, ready when the promise is (for a room that's just opening: no steps yet)
+  async function newMatchOffThread() {
+    newMatch(true);
+    if (!building) return;
+    await building.done;
+    const b = building; if (!b) return;   // (disposed meanwhile)
+    building = null; finishMatch(b.bytes);
+  }
+  function finishMatch(bytes) {
+    const half = size / 2;
+    buildWorld(bytes);
     crates = [];
     const nC = Math.round((half * half) / CRATE_AREA), solid = walls.filter(w => !S.seeThrough(w)), bs = [...solid, ...walls.filter(w => w.k === 'b')];   // crates stand against anything solid, most often a block
     for (let i = 0; i < nC * 6 && crates.length < nC; i++) {
@@ -873,13 +903,19 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
 
   // ---------- the game loop ----------
   function update() {
-    tick++;
     events = [];
-    if (noise.length) noise = noise.filter(n => time - n.t < 2);
+    if (building) {   // a new city's navigation mesh is still being built: nothing moves until it's back (a few steps)
+      if (!building.bytes && !building.failed) return;
+      const b = building; building = null;
+      finishMatch(b.bytes);   // (a failed build makes it here instead)
+    } else {
+      tick++;
+      if (noise.length) noise = noise.filter(n => time - n.t < 2);
+      if (phase === 'over') { overT += DT; if (overT > BETWEEN) startLobby(); }
+      else if (phase === 'lobby') { lobbyT += DT; if (lobbyT > LOBBY) { newMatch(true); if (building) return; } }
+      else time += DT;
+    }
     const all = Object.values(players);
-    if (phase === 'over') { overT += DT; if (overT > BETWEEN) startLobby(); }
-    else if (phase === 'lobby') { lobbyT += DT; if (lobbyT > LOBBY) newMatch(); }
-    else time += DT;
     const half = size / 2;   // after newMatch, which can change the map's size
 
     const rs = raiders();
@@ -1044,7 +1080,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     if (type === 'name') p.name = String(d.name).trim().slice(0, 12) || 'Raider';
   }
   // free the WebAssembly memory (Rapier's world, Recast's mesh) when the room closes: the garbage collector can't
-  function dispose() { if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
+  function dispose() { building = null; if (phys) phys.world.free(); if (nav) { nav.destroy(); navMesh.destroy(); } phys = nav = navMesh = null; }
   function removePlayer(p) { if (p.state === 'in' && phase === 'live') endLife(p, 'left'); dropDrone(p); delete players[p.id]; syncBots(); }
   // the numbers the HUD needs that aren't stored anywhere
   const info = () => ({
@@ -1057,7 +1093,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     get pads() { return pads; }, get sentries() { return sentries; }, set sentries(v) { for (const t of sentries) if (!v.includes(t)) dropDrone(t); sentries = v; }, get walls() { return walls; }, set walls(w) { walls = w; buildWorld(); }, get gates() { return gatesLeft(); }, districtAt, get bullets() { return bullets; },
     get seed() { return matchSeed; }, get time() { return time; }, set time(t) { time = t; }, get phase() { return phase; }, get feed() { return feed; }, get size() { return size; },
     get events() { return events; }, takeLives() { const l = lives; lives = []; return l; }, takeMatches() { const m = matches; matches = []; return m; }, takeCalls() { const c = calls; calls = []; return c; }, get phys() { return phys; }, humans,
-    addPlayer, removePlayer, dispose, syncBots, newMatch, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,
+    addPlayer, removePlayer, dispose, syncBots, newMatch: () => newMatch(), newMatchOffThread, startLobby, endMatch, update, deploy, damageRaider, equip, input, info,
   };
 }
 

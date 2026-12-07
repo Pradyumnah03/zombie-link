@@ -14,6 +14,11 @@ const { WebSocketTransport } = require('@colyseus/ws-transport');
 const { schema, t, StateView } = require('@colyseus/schema');
 const { init, createMatch, TICK, EXTRACT, armorOf } = require('./game');
 const { BUILDS, PLATING } = require('./shared/sim');
+const { navPool } = require('./navworker');
+// every room's new cities get their navigation mesh from these workers, so building one doesn't stall the others
+// (NAV_WORKERS=0 builds on the game's thread, as the tools and tests do)
+const NAV_WORKERS = process.env.NAV_WORKERS !== undefined ? +process.env.NAV_WORKERS : Math.min(2, Math.max(1, require('os').availableParallelism() - 1));
+const buildNav = NAV_WORKERS > 0 ? navPool(NAV_WORKERS) : null;
 
 const PORT = +process.env.PORT || 3000;
 
@@ -172,10 +177,10 @@ class BattleRoom extends Room {
     carry: validate(Carry, (client, d) => this.match.input(client.userData.p, 'carry', d)),   // the gear kept from extracting
   };
 
-  onCreate() {
+  async onCreate() {
     this.state = new State();
     // SEED=<n> starts the room on that seed: a match the log names replays, as far as bots go (people never play the same twice)
-    this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, onWalls: (walls, districts = []) => {
+    this.match = createMatch({ seed: process.env.SEED ? +process.env.SEED >>> 0 : undefined, buildNav, onWalls: (walls, districts = []) => {
       const sw = this.state.walls; sw.clear();
       for (const w of walls) { const s = new Wall(); copy(s, WALL, w); sw.push(s); }
       const sd = this.state.districts; sd.clear();
@@ -184,7 +189,7 @@ class BattleRoom extends Room {
       console.log(`room ${this.roomId} match ${this.state.match} seed ${this.match.seed}`);   // to replay a match someone reports
     } });
     this.match.syncBots();
-    this.match.newMatch();     // a city to show behind the first matchmaking countdown
+    await this.match.newMatchOffThread();     // a city to show behind the first matchmaking countdown (built off the game's thread: a room opening doesn't stall the others)
     this.match.startLobby();
     this.setPatchRate(TICK);
     this.ticks = [];   // how long each step took (ms): for the match's log line
@@ -221,15 +226,17 @@ class BattleRoom extends Room {
   // what each phone can see: drones, loot and crates within VIEW of its drone (dropping out past VIEW_OUT),
   // its own drone always, and everything while it isn't in the field
   views() {
-    const m = this.match, st = this.state;
+    const m = this.match, st = this.state, IN = VIEW * VIEW, OUT = VIEW_OUT * VIEW_OUT;
+    const drones = [];   // [the game's drone, its schema], once a step for every phone
+    for (const q of Object.values(m.players)) { const s = st.players.get(String(q.id)); if (s) drones.push(q, s); }
     for (const client of this.clients) {
       const p = client.userData && client.userData.p, v = client.view; if (!p || !v) continue;
       const eye = eyeOf(m, p), seen = client.userData.seen;   // what this phone is sent (StateView's own has() can't be trusted
       const show = (obj, x, y) => {                          // for a drone that's in more than one phone's view)
-        const d = eye ? Math.hypot(x - eye.x, y - eye.y) : 0, has = seen.has(obj);
-        if (!has && d < VIEW) { v.add(obj); seen.add(obj); } else if (has && d > VIEW_OUT) { v.remove(obj); seen.delete(obj); }
+        const dx = eye ? x - eye.x : 0, dy = eye ? y - eye.y : 0, d = dx * dx + dy * dy, has = seen.has(obj);   // (squared)
+        if (!has && d < IN) { v.add(obj); seen.add(obj); } else if (has && d > OUT) { v.remove(obj); seen.delete(obj); }
       };
-      for (const q of Object.values(m.players)) { const s = st.players.get(String(q.id)); if (s) show(s, q === p ? (eye ? eye.x : 0) : q.x, q === p ? (eye ? eye.y : 0) : q.y); }
+      for (let i = 0; i < drones.length; i += 2) { const q = drones[i]; if (q === p) show(drones[i + 1], eye ? eye.x : 0, eye ? eye.y : 0); else show(drones[i + 1], q.x, q.y); }
       st.items.forEach(s => show(s, s.x, s.y));
       st.crates.forEach(s => show(s, s.x, s.y));
       st.sentries.forEach(s => show(s, s.x, s.y));
