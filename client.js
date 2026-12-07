@@ -815,6 +815,8 @@ class Battle extends Phaser.Scene {
 
     const waiting = st.phase !== 'live';   // the build picker: before a launch and on the results, not over a feed you're watching
     if ((buildBar.style.display === 'grid') !== waiting) { buildBar.style.display = waiting ? 'grid' : 'none'; this.barTop = waiting ? buildBar.getBoundingClientRect().top : h; }
+    const canLeave = self.s !== 'in';   // never mid-fight: only watching, on the results, or waiting for a launch
+    if ((leaveBtn.style.display === 'block') !== canLeave) leaveBtn.style.display = canLeave ? 'block' : 'none';
 
     // ---------- HUD (screen pixels) ----------
     const ui = this.ui, live = self.s === 'in';
@@ -934,6 +936,13 @@ class Sticks extends Phaser.Scene {
   }
 }
 
+// leaving: out of the room and back to the join screen (the page reloads when the room is gone)
+const leaveBtn = document.getElementById('leave');
+let leaving = false;
+const leave = () => { leaving = true; leaveBtn.style.display = 'none'; if (room) room.leave(true); else location.reload(); };
+leaveBtn.addEventListener('pointerdown', e => { e.preventDefault(); leave(); });
+addEventListener('keydown', e => { if (e.code === 'Escape' && leaveBtn.style.display === 'block') leave(); });
+
 // ---------- joining: Colyseus finds (or makes) a room with space and keeps its state in sync ----------
 document.getElementById('go').onclick = async () => {
   const name = document.getElementById('name').value.trim() || 'Raider';
@@ -963,7 +972,7 @@ document.getElementById('go').onclick = async () => {
     buildPhysics(ws); const s = scene(); if (s && s.U) s.onWalls(ws); else walls = ws;
   });
   room.onMessage('ev', evs => { const s = scene(); if (s && s.U) s.onEvents(evs); });
-  room.onLeave(() => setTimeout(() => location.reload(), 1000));
+  room.onLeave(() => setTimeout(() => location.reload(), leaving ? 0 : 1000));   // you left: straight back to the join screen
 };
 
 // for tests and the console: the room, which drone is yours, and where you're aiming
