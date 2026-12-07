@@ -296,7 +296,7 @@ function sfx(name, vol = 1) {
   const p = [...SFX[name]]; p[0] *= vol; zzfx(...p);
 }
 
-// ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and clicks, WASD moves) ----------
+// ---------- input: left thumb moves, right thumb aims and shoots (mouse aims and fires on a lock, WASD moves) ----------
 // On touch screens the sticks are Rex virtual joysticks in the bottom corners (the Sticks scene below).
 let aimA = null, aiming = false, mouseAim = false;
 const selfAt = { x: 0, y: 0 };   // where your rig is on screen (CSS px): the camera leans ahead of it, so the mouse aims from here
@@ -305,6 +305,10 @@ const DEAD = 0.15, FIRE = 0.45;
 // your trigger, sent with each step (a tap is one step's pull); the phone runs the server's cooldown on the same
 // steps, so it knows which steps a shot's recoil slows (see S.RECOIL)
 let fireHeld = false, tapShot = false, pull = false, cool = 0, recoilN = 0;
+// with a mouse, no click needed: the gun fires on its own while your aim is locked on a rig or a sentry (in range,
+// in sight: the brackets on the aim line). Firing at nothing would only tell the bots and the Seal where you are.
+// A click or space still fires whenever you like
+let autoFire = false;
 const keys = {}, mv = { dx: 0, dy: 0 };   // the move stick, sent every step through the prediction input
 const meState = () => room && me ? room.state.players.get(String(me)) : null;
 // which way you face when not aiming: your own last firm push on the move stick, known here at once
@@ -384,7 +388,7 @@ function sendSteps() {   // one input per fixed step that's due
   predictSelf();
   const n = predict.tick(performance.now()), self = meState(), W = self && self.s === 'in' && GEAR[self.weapon];
   for (let i = 0; i < n; i++) {
-    const f = fireHeld || tapShot, slowed = recoilN > 0; tapShot = false; recoilN--;
+    const f = fireHeld || tapShot || autoFire, slowed = recoilN > 0; tapShot = false; recoilN--;
     if (W) { pull = pull || f; cool -= S.STEP; if (pull && cool <= 0) { cool = 1 / W.rate; recoilN = S.RECOIL; pull = false; } }   // as the server's playerFire
     Object.assign(moveInput.data, { dx: mv.dx, dy: mv.dy, a: aimA ?? 0, aiming: aimA !== null, f, s: slowed });
     moveInput.send();
@@ -1067,10 +1071,12 @@ class Battle extends Phaser.Scene {
     // your aim line while you aim: a dotted line out to your gun's range
     // with aim assist, the line bends onto the drone your shots will lock to, and brackets mark it
     if (aimA === null) this.lock = null;
+    if (!(self.s === 'in' && aimA !== null && GEAR[self.weapon])) autoFire = false;
     if (self.s === 'in' && aimA !== null && GEAR[self.weapon]) {
       const W = GEAR[self.weapon], s = pos(self), X = Math.round(s.rx / U), Y = Math.round(s.ry / U) - 3;
       const lock = phys && S.assistTarget(self, aimA, W.range + S.RAIDER_R, [...players.filter(p => p.s === 'in' && p.id !== me), ...sents], (a, b) => S.lineBlocked(phys, a, b), { prev: this.lock && this.lock.s === 'in' ? this.lock : null });
       this.lock = lock;   // the same sticky lock the server keeps, so the brackets match where your shots go
+      autoFire = !TOUCH && mouseAim && !!lock;
       let a = aimA, rr = W.range / U;
       if (lock) {
         const t = pos(lock), TX = Math.round(t.rx / U), TY = Math.round(t.ry / U) - 3;
@@ -1470,7 +1476,7 @@ let heard = performance.now(), linkDown = false;
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { heard = performance.now(); return; }   // (a grace period on coming back)
   // put away: let go of the sticks here, and tell the room, or your rig would keep walking (and firing) the last way you pushed
-  mv.dx = mv.dy = 0; aimA = null; aiming = false; fireHeld = false; tapShot = false;
+  mv.dx = mv.dy = 0; aimA = null; aiming = false; fireHeld = false; tapShot = false; autoFire = false;
   if (room && !linkDown) try { room.send('away', {}); } catch {}
 });
 setInterval(() => {
