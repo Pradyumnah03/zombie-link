@@ -280,3 +280,21 @@ const S = (await import('../shared/sim.js')).default;
     `a match's end records the crates opened (${r && r.opened} of ${r && r.crates}, gear left ${r && r.gearLeft})`);
   m.dispose();
 }
+
+{ // reach: you search, scoop up and equip things a step away, but never through a wall
+  const g = G.createMatch(), A = g.addPlayer('A', false), B = g.addPlayer('B', false);
+  for (const p of [A, B]) p.build = '';
+  g.newMatch(); g.walls = []; g.items = [];
+  const at = (p, x, y) => Object.assign(p, { x, y, dx: 0, dy: 0, lx: x, ly: y });
+  const step = (s, f) => { for (let i = 0; i < 30 * s; i++) { f(); g.update(); } };
+  const hold = () => { at(A, 0, 0); at(B, 900, 900); };
+  g.crates = [{ x: 40, y: 0, open: false, t: 0 }]; step(1.2, hold);
+  ok(g.crates[0].open, 'a crate 40 away gets searched');
+  g.crates = []; g.items = [{ id: 9101, x: 0, y: 36, k: 's', v: 20 }, { id: 9102, x: -65, y: 0, k: 'g', v: 'rifle' }]; const s0 = A.salvage; step(0.2, hold);
+  ok(A.salvage === s0 + 20 && A.offer && A.offer.id === 9102, 'salvage 36 away is scooped up, and gear 65 away is offered');
+  g.input(A, 'equip', { id: 9102 }); step(0.1, hold);
+  ok(A.kit.weapon === 'rifle', 'and gear 65 away can be equipped');
+  g.walls = [{ x: 20, y: -40, w: 12, h: 80, k: 'w' }]; g.items = [{ id: 9103, x: 50, y: 0, k: 'g', v: 'smg' }]; g.crates = [{ x: 42, y: 30, open: false, t: 0 }]; step(1.5, hold);
+  ok(!A.offer && !g.crates[0].open, 'nothing is reached through a wall');
+  g.dispose();
+}

@@ -417,7 +417,7 @@ let lootIds = [], lootPick = 0, cardKey = '';
 // down in the next moment, until you walk off or something new comes into reach
 let hushed = null;   // { ids: Set, until: time a swap's drop still counts as part of it }
 let fightT = -1e9;   // the last time you aimed or fired: the card stays out of the way in a fight, and a moment after
-const REACH = 46;   // a little inside the server's 48 (see 'equip' in game.js), so the button never offers what the server would refuse
+const REACH = 70;   // a little inside the server's 72 (GRAB in game.js), so the button never offers what the server would refuse
 const statsOf = g => !g ? [] : g.slot === 'weapon'
   ? [['HIT', g.dmg * (g.pellets || 1) + (g.blast ? g.dmg * 0.5 : 0)], ['RATE', g.rate], ['RANGE', g.range], ['AIM', 1 - g.spread * 4], ['SPEED', 1 + (g.move || 0)]]   // HIT: one shot, every pellet (a blast counts a bit more: it hits a crowd)
   : g.slot === 'armor' ? [['ARMOR', g.ar], ['SPEED', 1 + (g.move || 0)]] : [];
@@ -447,7 +447,7 @@ addEventListener('keydown', e => {   // on a keyboard: E takes it, Q looks at th
 // what's in reach, and the card for it (rebuilt only when something on it changes)
 function updateLoot(self, st, at) {
   const near = [];
-  if (self.s === 'in') st.items.forEach((it, id) => { if (it.k === 'g' && GEAR[it.v] && Math.hypot(it.x - at.x, it.y - at.y) < REACH) near.push({ id: +id, v: it.v, d: Math.hypot(it.x - at.x, it.y - at.y) }); });
+  if (self.s === 'in') st.items.forEach((it, id) => { if (it.k === 'g' && GEAR[it.v] && Math.hypot(it.x - at.x, it.y - at.y) < REACH && !(phys && S.lineBlocked(phys, at, it))) near.push({ id: +id, v: it.v, d: Math.hypot(it.x - at.x, it.y - at.y) }); });
   near.sort((a, b) => a.d - b.d);
   const ids = near.map(n => n.id);
   if (ids.join() !== lootIds.join()) {   // the pick stays while it's in reach; else the server's offer (never what you just put down), else the nearest

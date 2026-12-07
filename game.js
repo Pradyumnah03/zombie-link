@@ -62,6 +62,9 @@ const { EXTRACT, PAD_R } = S;
 const asBot = t => t.bot && !PEOPLE;   // does a bot aim at t the way it aims at a bot?
 const RAIDERS = +process.env.RAIDERS || 8;   // bots fill each match up to this many raiders
 const { SPEED, RAIDER_R, SLOTS, GEAR, BUILDS, RELICS, PERKS } = S, SEARCH_TIME = 1;
+// how far you reach: a crate you search, salvage / med kits / relics you scoop up, and gear you can equip (the phone's loot
+// card offers gear a little inside GRAB, so its button never offers what the server would refuse)
+const SEARCH_R = 44, PICKUP_R = 40, GRAB = 72;   // (and only what you can see: never through a wall)
 // gear lives in shared/sim.js: the phone needs it too
 const STARTER = { weapon: 'pistol', armor: '', gadget: '' };   // the arm pistol and empty slots (builds add to this: shared/sim.js)
 const LOOT = Object.keys(GEAR).filter(k => !Object.values(STARTER).includes(k));
@@ -774,7 +777,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     // (t: how far through, 0 to 1; a vault takes longer, and QUICK HANDS is faster)
     for (const c of crates) {
       if (c.open) continue;
-      const by = rs.find(p => dist(p, c) < 26), base = c.vault ? VAULT_TIME : SEARCH_TIME;
+      const by = rs.find(p => dist(p, c) < SEARCH_R && !blocked(p, c)), base = c.vault ? VAULT_TIME : SEARCH_TIME;
       c.t = by ? c.t + DT / (base * (by.perks && by.perks.has('quick') ? PERKS.quick.search : 1)) : Math.max(0, c.t - DT / base);
       if (by && c.vault && !c.loud) { c.loud = true; say(`${by.name} IS CRACKING A VAULT`); }   // everyone hears it (and sees it on the map)
       if (!by) c.loud = false;
@@ -795,10 +798,10 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     // walk over med kits to heal. Gear is a choice: players get an offer to equip it,
     // bots take it if it's better than what they have.
-    for (const p of rs) { p.offer = null; if (p.ignore && (!items.includes(p.ignore) || dist(p, p.ignore) > 40)) p.ignore = null; }
+    for (const p of rs) { p.offer = null; if (p.ignore && (!items.includes(p.ignore) || dist(p, p.ignore) > GRAB + 10)) p.ignore = null; }
     for (const it of [...items]) {
       for (const p of rs) {
-        if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? 30 : 22)) continue;
+        if (!items.includes(it) || dist(p, it) > (it.k === 'g' ? GRAB : PICKUP_R) || blocked(p, it)) continue;   // (not through a wall)
         if (it.k === 'r') {
           const name = it.v === '?' ? relicFor(p) : it.v, fresh = p.have && !p.have.includes(name) && !p.relics.includes(name);
           p.relics.push(name); events.push(['p', p.id, `RELIC: ${name}${fresh ? ' (NEW)' : ''}`, '#bfe8ff']); items.splice(items.indexOf(it), 1);
@@ -851,7 +854,7 @@ function createMatch({ onWalls = () => {}, seed = (Math.random() * 2 ** 32) >>> 
     }
     if (type === 'equip') {   // take the gear you're standing on; what you had drops in its place
       const it = items.find(i => i.id === d.id && i.k === 'g');
-      if (it && p.state === 'in' && dist(p, it) < 48) equip(p, it);   // (the phone's loot card offers what's within 46)
+      if (it && p.state === 'in' && dist(p, it) < GRAB && !blocked(p, it)) equip(p, it);   // (the phone's loot card offers what's within 70)
     }
     if (type === 'build' && BUILDS[d.id]) p.build = d.id;   // used from your next launch
     if (type === 'side' && (d.id === 'human' || d.id === 'visitor')) p.side = d.id;   // the look of your drone
